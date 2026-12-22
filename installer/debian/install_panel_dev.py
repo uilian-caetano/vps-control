@@ -12,6 +12,7 @@ import re
 import shutil
 import socket
 import ssl
+import stat
 import subprocess
 import sys
 import tempfile
@@ -36,6 +37,8 @@ TIMER_UNIT = "vps-control-audit-prune.timer"
 UNITS = (FPM_UNIT, WEB_UNIT, PRUNE_UNIT, TIMER_UNIT)
 INDEPENDENT_UNITS = ("nginx.service", "php8.4-fpm.service", "ssh.service", "vps-control-agent.socket")
 PORT = 18443
+FPM_RUNTIME = Path("/run/vps-control-panel-fpm")
+WEB_RUNTIME = Path("/run/vps-control-panel-web")
 
 
 def run(*arguments, **options):
@@ -94,7 +97,7 @@ def create_files(app, config, data, units, fpm_runtime, web_runtime, web):
     write_new(config / "pool.conf", render("vps-control-panel.fpm.conf", {
         "PANEL_FPM_SOCKET": socket_path, "PANEL_DATABASE": database, "PANEL_MFA_KEY": config / "mfa/mfa.key",
     }))
-    write_new(config / "fpm.conf", f"[global]\npid = {fpm_runtime}/fpm.pid\nerror_log = /proc/self/fd/2\n"
+    write_new(config / "fpm.conf", f"[global]\npid = {fpm_runtime}/fpm.pid\nerror_log = {fpm_runtime}/error.log\n"
               f"include = {config}/pool.conf\n")
     site = render("vps-control-panel.nginx.conf", {
         "PANEL_HTTP_PORT": PORT, "PANEL_PUBLIC": app / "src/public", "PANEL_FPM_SOCKET": socket_path,
@@ -145,7 +148,7 @@ def preflight():
         require(Path(binary).is_file(), f"dependência indisponível {binary}")
     run(PHP, "-r", 'exit(extension_loaded("sodium") && extension_loaded("pdo_sqlite") ? 0 : 1);')
     for path in (APP, CONFIG, DATA, *(UNIT_DIR / unit for unit in UNITS),
-                 Path("/run/vps-control-panel-fpm"), Path("/run/vps-control-panel-web")):
+                 FPM_RUNTIME, WEB_RUNTIME):
         require(not os.path.lexists(path), f"destino ocupado {path}. Preserve o conteúdo e avalie antes de repetir")
     for unit in UNITS:
         state = subprocess.run(["/usr/bin/systemctl", "show", "-p", "LoadState", "--value", unit],
@@ -210,13 +213,16 @@ def activate():
     systemctl("enable", "--now", WEB_UNIT)
     for _ in range(50):
         try:
-            if Path("/run/vps-control-panel-fpm/panel.sock").is_socket():
+            if (FPM_RUNTIME / "panel.sock").is_socket():
                 with socket.create_connection(("127.0.0.1", PORT), timeout=0.2):
                     break
         except OSError:
             pass
         time.sleep(0.1)
     else:
+        log = FPM_RUNTIME / "error.log"
+        if log.is_file():
+            print(log.read_text(encoding="utf-8", errors="replace")[-3000:], file=sys.stderr, flush=True)
         raise RuntimeError("socket PHP-FPM ou listener HTTPS não ficou pronto")
     systemctl("start", PRUNE_UNIT)
     systemctl("enable", "--now", TIMER_UNIT)
@@ -242,12 +248,11 @@ def install(username):
             shutil.copytree(SOURCE / name, APP / name)
         (APP / "installer/debian").mkdir(parents=True)
         shutil.copyfile(Path(__file__).resolve(), APP / "installer/debian/install_panel_dev.py")
-        fpm_runtime, web_runtime = Path("/run/vps-control-panel-fpm"), Path("/run/vps-control-panel-web")
         init_tls(CONFIG, web)
         with tempfile.TemporaryDirectory(prefix="vps-panel-units-", dir="/run") as directory:
             candidates = Path(directory)
-            create_files(APP, CONFIG, DATA, candidates, fpm_runtime, web_runtime, web)
-            syntax_check(CONFIG, candidates, fpm_runtime, web_runtime, web)
+            create_files(APP, CONFIG, DATA, candidates, FPM_RUNTIME, WEB_RUNTIME, web)
+            syntax_check(CONFIG, candidates, FPM_RUNTIME, WEB_RUNTIME, web)
             bootstrap(username)
             for unit in UNITS:
                 destination = UNIT_DIR / unit
@@ -275,12 +280,77 @@ def check_templates():
         init_tls(config, web)
         create_files(SOURCE, config, data, units, root / "fpm", root / "web", web)
         syntax_check(config, units, root / "fpm", root / "web", web)
-    print("OK certificados, configuração Nginx/PHP-FPM e unidades verificadas.", flush=True)
+        # journald provides a stream socket as stderr. A configuration test with a pipe misses this failure.
+        runtime = root / "fpm"
+        runtime.mkdir(mode=0o755)
+        receiver, sender = socket.socketpair()
+        with receiver, sender, subprocess.Popen([FPM, "-F", "-y", str(config / "fpm.conf")], stderr=sender) as process:
+            try:
+                for _ in range(50):
+                    if (runtime / "panel.sock").is_socket():
+                        break
+                    require(process.poll() is None, "PHP-FPM encerrou com stderr conectado a socket Unix")
+                    time.sleep(0.1)
+                else:
+                    raise RuntimeError("PHP-FPM não abriu o socket com stderr conectado a socket Unix")
+            finally:
+                if process.poll() is None:
+                    process.terminate()
+                    try:
+                        process.wait(timeout=10)
+                    except subprocess.TimeoutExpired:
+                        process.kill()
+                        raise
+        require((runtime / "error.log").is_file(), "PHP-FPM não criou o log dedicado")
+    print("OK certificados, configurações, unidades e partida do PHP-FPM com stderr em socket Unix.", flush=True)
+
+
+def repair_fpm_log():
+    for unit in UNITS:
+        fragment = systemctl("show", "-p", "FragmentPath", "--value", unit, capture_output=True, text=True)
+        require(fragment.stdout.strip() == str(UNIT_DIR / unit), f"unidade dedicada ausente ou divergente {unit}")
+    path = CONFIG / "fpm.conf"
+    info = path.lstat()
+    require(path.resolve() == path and stat.S_ISREG(info.st_mode) and info.st_uid == 0 and info.st_nlink == 1,
+            "arquivo de configuração do PHP-FPM dedicado divergente")
+    content = path.read_text(encoding="utf-8")
+    previous = "\nerror_log = /proc/self/fd/2\n"
+    corrected = f"\nerror_log = {FPM_RUNTIME}/error.log\n"
+    active = subprocess.run(["/usr/bin/systemctl", "is-active", "--quiet", WEB_UNIT], timeout=10)
+    if corrected in content and active.returncode == 0:
+        verify()
+        return
+    for unit in (FPM_UNIT, WEB_UNIT):
+        state = systemctl("show", "-p", "ActiveState", "--value", unit, capture_output=True, text=True)
+        require(state.stdout.strip() in ("inactive", "failed"), f"unidade dedicada em uso {unit}")
+    if corrected not in content:
+        require(content.count(previous) == 1, "diretiva de log diferente da versão que precisa de reparo")
+        candidate = content.replace(previous, corrected, 1)
+        with tempfile.TemporaryDirectory(prefix=".fpm-repair-", dir=CONFIG) as directory:
+            replacement = Path(directory) / "fpm.conf"
+            write_new(replacement, candidate, stat.S_IMODE(info.st_mode))
+            backup = CONFIG / "fpm.conf.before-log-fix"
+            if os.path.lexists(backup):
+                require(backup.is_file() and not backup.is_symlink() and backup.read_text(encoding="utf-8") == content,
+                        "cópia de segurança existente divergente")
+            else:
+                write_new(backup, content, stat.S_IMODE(info.st_mode))
+            os.replace(replacement, path)
+        print(f"OK configuração de log corrigida. Cópia anterior em {backup}.", flush=True)
+    before = existing_state()
+    systemctl("reset-failed", FPM_UNIT, WEB_UNIT)
+    try:
+        activate()
+        require(existing_state() == before, "o estado de um serviço existente mudou durante a reativação")
+    except (Exception, KeyboardInterrupt):
+        stop_panel()
+        raise
+    print("OK serviços existentes preservados. CA pública em /etc/vps-control-panel/tls/ca.crt.", flush=True)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=("check-templates", "install", "verify", "deactivate", "reactivate"))
+    parser.add_argument("action", choices=("check-templates", "install", "verify", "deactivate", "reactivate", "repair-fpm-log"))
     parser.add_argument("--admin", default="admin-vps-dev")
     args = parser.parse_args()
     require(os.geteuid() == 0, "execute com sudo apenas na VM autorizada")
@@ -293,6 +363,8 @@ def main():
             install(args.admin)
         elif args.action == "verify":
             verify()
+        elif args.action == "repair-fpm-log":
+            repair_fpm_log()
         elif args.action == "deactivate":
             stop_panel()
             require(not listeners(), "a porta do painel ainda está em escuta")
