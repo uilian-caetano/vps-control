@@ -5,7 +5,7 @@
 | Versão | 0.2.0 em desenvolvimento |
 | Build | 000009 |
 | Fase 01 | Encerrada no escopo de arquitetura, agente e instalação inicial validados na VM Debian 13. |
-| Fase 02 | Etapas 1 a 3, limites, retenção e medição Lite de autenticação da Etapa 4 validados em ambiente isolado na VM Debian 13. |
+| Fase 02 | Etapas 1 a 4 validadas em ambiente isolado. Painel permanente, timer e acesso administrativo pelo túnel confirmados na VM Debian 13 DEV. |
 | Git e publicação | Entrega de desenvolvimento na branch `feature/panel-attempt-limits-audit`. |
 | Licença | MIT |
 
@@ -17,7 +17,7 @@ A primeira entrega da Fase 02 inclui site em loopback, pool PHP-FPM dedicado, ro
 
 A etapa 2 passou no ensaio da VM Debian 13 com TLS temporário em loopback e banco descartável. Foram verificados o esquema SQLite de sessões, o login, os atributos do cookie, a rotação da sessão, a rejeição de credenciais e CSRF inválidos, o logout e a revogação das demais sessões. As configurações e os serviços existentes foram preservados. O CI Debian 13 também passou no ciclo de sessão e na regressão da Fase 01. [Relatório da Fase 02](docs/reports/PHASE_02.md) · [CI da Fase 02](https://github.com/uilian-caetano/vps-control/actions/runs/51146495777)
 
-Seguem pendentes a ativação permanente do painel com HTTPS administrativo e o diagnóstico do emissor TLS usado no acesso direto ao GitHub pela VM.
+O diagnóstico do emissor TLS usado no acesso direto ao GitHub pela VM segue pendente.
 
 A etapa 3 passou na VM Debian 13 com relógio sincronizado e HTTPS temporário. O ensaio confirmou o cadastro TOTP, a rejeição de reutilização simultânea, o uso único dos códigos de recuperação e a recuperação por CLI com revogação de sessões, novo cadastro e auditoria. O ambiente descartável foi removido e as configurações e os serviços existentes foram preservados. [Relatório da Fase 02](docs/reports/PHASE_02.md#etapa-3--totp-e-recuperação-administrativa--build-000007)
 
@@ -27,4 +27,4 @@ A medição Lite de autenticação registrou 342,7 MiB de RAM média em repouso 
 
 ## Próxima atividade
 
-A revisão de encerramento acrescentou um teste de recuperação do administrador em cópia do SQLite no esquema 4. O journal da primeira ativação na VM DEV identificou a falha do PHP-FPM dedicado ao tentar abrir `stderr` como arquivo de log. A correção usa o diretório de execução do serviço e tem um bloco de retomada para o banco já migrado. A aplicação do reparo, o timer e o acesso a `/admin` pelo túnel aguardam confirmação na VM. [Registro da tentativa](docs/reports/PHASE_02.md#primeira-tentativa-de-ativação-permanente-na-vm-dev)
+O reparo da configuração de log foi aplicado na VM DEV. A verificação confirmou o painel em HTTPS, a limpeza inicial e o timer habilitado e agendado. O mantenedor confirmou acesso a `/admin` pelo túnel SSH após o TOTP. Faltam registrar o primeiro disparo do timer e o ensaio controlado de desativação e reativação após a instalação bem-sucedida. [Registro da reativação](docs/reports/PHASE_02.md#reativação-concluída-na-vm-dev)
