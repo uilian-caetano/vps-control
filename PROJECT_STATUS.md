@@ -2,28 +2,21 @@
 
 | Campo | Situação |
 | --- | --- |
-| Versão | 0.1.0 |
-| Build | 000004 |
-| Fase 01 | Encerrada no escopo de arquitetura, agente e instalação inicial validados em desenvolvimento |
-| Fase 02 | Planejamento disponível. Implementação aguardando aprovação do mantenedor. |
-| Plataforma validada | VM Debian 13 amd64 com 1 GB de RAM alocada |
-| Publicação | Código e documentação no [repositório público](https://github.com/uilian-caetano/vps-control) |
+| Versão | 0.2.0 em desenvolvimento |
+| Build | 000005 |
+| Fase 01 | Encerrada no escopo de arquitetura, agente e instalação inicial validados na VM Debian 13. |
+| Fase 02 | Etapa 1 implementada e testada no CI Debian 13. Validação na VM do mantenedor pendente. |
+| Git e publicação | Entrega de desenvolvimento na branch `feature/panel-admin-bootstrap`. |
 | Licença | MIT |
 
-## Validações consolidadas
+## Validações e pendências
 
-- Preflight com inspeção e dry-run na VM, ambos com código 0. APT atualizou índices e baixou os pacotes base. A instalação de Nginx, PHP-FPM e PDO SQLite foi verificada, com Python já disponível e backup de configuração registrado.
-- Agente Python por socket Unix, com `ping` autorizado e rejeição de UID diferente. Instalação, rollback e reinstalação testados com as contas definitivas. O journal confirmou o socket em escuta no boot e a ativação posterior do agente.
-- Fluxo Nginx → PHP-FPM → PDO SQLite confirmado por HTTP 200 e leitura após escrita em um banco em memória. O teste usou uma instância temporária do Nginx e preservou as configurações verificadas.
-- Na amostra Lite, RAM média estimada de 305,3 MiB em repouso e 306,0 MiB sob 4 req/s. Foram 120 sucessos, p95 de 2,1 ms, sem uso de swap ou novos eventos de OOM.
-- GitHub Actions Linux executou os testes de protocolo, colisões, serviços, instalação e rollback. O relatório reúne as evidências e os limites do que foi verificado. [Relatório da Fase 01](docs/reports/PHASE_01.md) · [Validação no GitHub Actions](https://github.com/uilian-caetano/vps-control/actions/runs/51127538148)
+A Fase 01 validou o agente, o preflight, o rollback e a integração temporária Nginx → PHP-FPM → SQLite. O ensaio inicial Lite registrou 305,3 MiB de RAM média em repouso e 120 requisições sem falhas sob carga local. [Relatório da Fase 01](docs/reports/PHASE_01.md)
 
-## Pendências registradas
+A primeira entrega da Fase 02 inclui site em loopback, pool PHP-FPM dedicado, rota de saúde, migração SQLite e bootstrap CLI serializado. A aplicação preserva os destinos existentes na validação temporária. O CI Debian 13 passou nos testes de rota, pool, criação sem eco, rejeição de nova criação, concorrência e restauração. O ensaio na VM do mantenedor segue pendente. [Relatório da Fase 02](docs/reports/PHASE_02.md) · [GitHub Actions](https://github.com/uilian-caetano/vps-control/actions/runs/51142186974)
 
-- Provisionamento HTTP permanente do painel com pool dedicado e SQLite em arquivo, com migrações e recuperação.
-- Diagnóstico do emissor do certificado no acesso HTTPS direto ao GitHub a partir da VM. O acesso aos repositórios APT configurados foi validado separadamente.
-- Homologação em outras arquiteturas, em VPS real e sob carga prolongada com a pilha completa do perfil Lite.
+Seguem pendentes a ativação permanente do site, a calibração do Argon2id sob concorrência, a validação do HTTPS administrativo e o diagnóstico do emissor TLS usado no acesso direto ao GitHub pela VM.
 
 ## Próxima atividade
 
-Revisão do [plano de autenticação e segurança da Fase 02](docs/security/PHASE_02_PLAN.md) pelo mantenedor. A implementação começa após aprovação.
+Validar a etapa 1 na VM Debian 13. Login HTTP, sessões, TOTP, recuperação e auditoria entram nas etapas seguintes do [plano da Fase 02](docs/security/PHASE_02_PLAN.md).

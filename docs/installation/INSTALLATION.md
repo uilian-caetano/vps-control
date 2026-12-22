@@ -49,3 +49,15 @@ sudo /usr/bin/python3 -I -B installer/debian/manage_agent.py verify
 O rollback compara identidade e conteúdo dos arquivos gerenciados antes de removê-los. Ele preserva as contas de serviço sem login e o registro em `/var/lib/vps-control-agent-installer` para reutilização segura dos IDs. Se houver arquivos alterados, interrompe para revisão. Diretórios substituídos ou com conteúdo adicional são preservados. Se `/run/vps-control` tiver sido recriado no boot, o rollback pode preservar o diretório vazio por ter outra identidade no sistema de arquivos. Confira o estado desse diretório antes de reinstalar.
 
 O instalador desta entrega usa o Python e o systemd do sistema, sem operações APT. [Decisão de arquitetura](../decisions/0005-agent-installation-rollback.md) · [Guia de SSH](../development/SSH_SETUP.md)
+
+## Validar a base do painel e o primeiro administrador
+
+A partir de uma cópia verificada do repositório em Debian 13, com Nginx, PHP-FPM 8.4, PDO SQLite, Python 3 e a conta `vps-control-panel` da Fase 01, execute no terminal:
+
+```sh
+sudo /usr/bin/python3 -I -B tests/integration/panel_base_smoke.py
+```
+
+O ensaio cria um site em loopback numa porta livre, um pool e um SQLite temporários. Quando o terminal pedir a senha do administrador de teste, digite uma frase de 15 a 128 caracteres e confirme. A senha é lida sem eco. A execução verifica a criação única, o hash e o bloqueio de outra tentativa. Ao final, compara os arquivos de configuração verificados e o estado dos serviços existentes e remove a área temporária.
+
+O comando CLI para uma futura instalação controlada é `src/bin/create-first-admin.php`. Ele precisa rodar como `vps-control-panel`, em terminal interativo, com um caminho SQLite absoluto fora da raiz web, em diretório `0700` pertencente à conta do painel. O primeiro administrador é criado no mesmo commit SQLite que marca o bootstrap como concluído. [Escopo e riscos](../security/PHASE_02_PLAN.md)

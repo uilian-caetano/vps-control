@@ -1,6 +1,6 @@
 # Fase 02 · Autenticação e segurança fundamental
 
-**Versão prevista** 0.2.0 · **Situação** Plano para aprovação.
+**Versão em desenvolvimento** 0.2.0 · **Situação** plano aprovado pelo mantenedor. [Relatório da primeira entrega](../reports/PHASE_02.md)
 
 ## Escopo e sequência
 

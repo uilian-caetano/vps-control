@@ -1,5 +1,11 @@
 # Histórico de alterações
 
+## 0.2.0 em desenvolvimento · build 000005
+
+- Base HTTP do painel em loopback, com pool PHP-FPM dedicado e raiz web restrita.
+- Migração SQLite inicial e criação do primeiro administrador por CLI com senha sem eco e hash Argon2id.
+- Testes de concorrência, restauração, proteção de banco existente e exposição de rotas.
+
 ## 0.1.0 em desenvolvimento · build 000004
 
 - Instalação permanente do agente e habilitação do socket no boot.
