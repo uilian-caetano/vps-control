@@ -6,7 +6,6 @@ namespace VpsControl;
 use DomainException;
 use PDO;
 use RuntimeException;
-use Throwable;
 
 final class Authentication
 {
@@ -15,12 +14,15 @@ final class Authentication
     private const PREAUTH_SECONDS = 600;
     // Fixed placeholder with the same cost as an administrator hash, not an account credential.
     private const DUMMY_HASH = '$argon2id$v=19$m=19456,t=2,p=1$VWs1eGpoZG96bFdRWWd6Tw$jQ05bRcCharVeoQ5QMvwqhgQFpwh1iQIujUUmOitb4E';
+    private bool $audit;
 
     public function __construct(private PDO $database, private ?Mfa $mfa = null)
     {
-        if (PanelDatabase::version($database) !== ($mfa === null ? 2 : 3)) {
+        $version = PanelDatabase::version($database);
+        if (!in_array($version, $mfa === null ? [2] : [3, 4], true)) {
             throw new RuntimeException('Migração de sessões pendente.');
         }
+        $this->audit = $version === 4;
     }
 
     public function session(?string $token, int $now): ?array
@@ -47,7 +49,7 @@ final class Authentication
         return $this->insertSession(null, $now + self::PREAUTH_SECONDS, $now + self::PREAUTH_SECONDS);
     }
 
-    public function signIn(array $anonymous, string $username, string $password, int $now): ?array
+    public function signIn(array $anonymous, string $username, string $password, int $now, ?string $origin = null): ?array
     {
         if ($anonymous['administrator_id'] !== null) {
             return null;
@@ -63,7 +65,9 @@ final class Authentication
         $administrator = $query->fetch(PDO::FETCH_ASSOC);
         $query->closeCursor();
         $storedHash = $administrator === false ? self::DUMMY_HASH : $administrator['password_hash'];
+        $id = $administrator === false ? null : (int) $administrator['id'];
         if (!password_verify($password, $storedHash) || $administrator === false) {
+            $this->auditEvent('password_rejected', $now, $id, $origin);
             return null;
         }
 
@@ -71,12 +75,14 @@ final class Authentication
             ? AdministratorBootstrap::passwordHash($password)
             : $storedHash;
 
-        $this->database->exec('BEGIN IMMEDIATE');
-        try {
+        $active = PanelDatabase::write($this->database, function () use ($id, $now, $anonymous, $storedHash, $hash, $origin): ?array {
             $query = $this->database->prepare('SELECT password_hash FROM administrators WHERE id = ?');
-            $query->execute([$administrator['id']]);
+            $query->execute([$id]);
             $currentHash = $query->fetchColumn();
             $query->closeCursor();
+            if ($currentHash !== $storedHash) {
+                return null;
+            }
             $anonymousOnly = $this->mfa === null ? '' :
                 ' AND NOT EXISTS (SELECT 1 FROM administrator_mfa_challenges c WHERE c.token_hash = administrator_sessions.token_hash)';
             $delete = $this->database->prepare(
@@ -84,35 +90,35 @@ final class Authentication
                 . $anonymousOnly,
             );
             $delete->execute([$anonymous['token_hash'], $now]);
-            if ($currentHash !== $storedHash || $delete->rowCount() !== 1) {
-                $this->database->exec('ROLLBACK');
+            if ($delete->rowCount() !== 1) {
                 return null;
             }
 
             if ($hash !== $storedHash) {
                 $update = $this->database->prepare('UPDATE administrators SET password_hash = ? WHERE id = ?');
-                $update->execute([$hash, $administrator['id']]);
+                $update->execute([$hash, $id]);
             }
-            $id = (int) $administrator['id'];
             if ($this->mfa === null) {
                 $active = $this->insertSession($id, $now + self::IDLE_SECONDS, $now + self::ABSOLUTE_SECONDS);
             } else {
                 $active = $this->insertSession(null, $now + self::PREAUTH_SECONDS, $now + self::PREAUTH_SECONDS);
                 $this->mfa->begin($id, hash('sha256', $active['token']));
             }
-            $this->database->exec('COMMIT');
+            $this->auditEvent('password_accepted', $now, $id, $origin);
             return $active;
-        } catch (Throwable $error) {
-            $this->database->exec('ROLLBACK');
-            throw $error;
+        });
+        if ($active === null) {
+            $this->auditEvent('password_rejected', $now, $id, $origin);
         }
+        return $active;
     }
 
     public function challenge(array $session, int $now): ?array
     {
         $query = $this->database->prepare(
-            'SELECT s.token_hash, s.csrf_token, c.administrator_id AS mfa_administrator_id, c.enrollment_secret, c.failures
+            'SELECT s.token_hash, s.csrf_token, c.administrator_id AS mfa_administrator_id, c.enrollment_secret, c.failures, a.username
              FROM administrator_sessions s JOIN administrator_mfa_challenges c ON s.token_hash = c.token_hash
+             JOIN administrators a ON a.id = c.administrator_id
              WHERE s.token_hash = ? AND s.administrator_id IS NULL AND s.expires_at > ?',
         );
         $query->execute([$session['token_hash'], $now]);
@@ -120,13 +126,14 @@ final class Authentication
         return $challenge === false ? null : $challenge;
     }
 
-    public function verifyChallenge(array $session, string $code, bool $recovery, int $now): ?array
+    public function verifyChallenge(array $session, string $code, bool $recovery, int $now, ?string $origin = null): ?array
     {
-        return PanelDatabase::write($this->database, function () use ($session, $code, $recovery, $now): ?array {
+        return PanelDatabase::write($this->database, function () use ($session, $code, $recovery, $now, $origin): ?array {
             $challenge = $this->challenge($session, $now);
             if ($challenge === null) {
                 return null;
             }
+            $id = (int) $challenge['mfa_administrator_id'];
             $codes = $this->mfa->complete($challenge, $code, $recovery, $now);
             if ($codes === null) {
                 if ((int) $challenge['failures'] === 4) {
@@ -137,12 +144,14 @@ final class Authentication
                     );
                     $update->execute([$challenge['token_hash']]);
                 }
+                $this->auditEvent($recovery ? 'recovery_rejected' : 'mfa_rejected', $now, $id, $origin);
                 return null;
             }
 
             $this->revoke($challenge);
-            $active = $this->insertSession((int) $challenge['mfa_administrator_id'], $now + self::IDLE_SECONDS,
+            $active = $this->insertSession($id, $now + self::IDLE_SECONDS,
                 $now + self::ABSOLUTE_SECONDS);
+            $this->auditEvent('mfa_accepted', $now, $id, $origin);
             return $active + ['recovery_codes' => $codes];
         });
     }
@@ -157,18 +166,41 @@ final class Authentication
         return $update->rowCount() === 1;
     }
 
-    public function revoke(array $session): void
+    public function revoke(array $session): bool
     {
         $delete = $this->database->prepare('DELETE FROM administrator_sessions WHERE token_hash = ?');
         $delete->execute([$session['token_hash']]);
+        return $delete->rowCount() === 1;
     }
 
-    public function revokeOtherSessions(array $session): void
+    public function signOut(array $session, int $now, string $origin): void
     {
-        $delete = $this->database->prepare(
-            'DELETE FROM administrator_sessions WHERE administrator_id = ? AND token_hash <> ?'
-        );
-        $delete->execute([$session['administrator_id'], $session['token_hash']]);
+        PanelDatabase::write($this->database, function () use ($session, $now, $origin): void {
+            if ($this->revoke($session) && $session['administrator_id'] !== null) {
+                $this->auditEvent('logout', $now, (int) $session['administrator_id'], $origin);
+            }
+        });
+    }
+
+    public function revokeOtherSessions(array $session, int $now, ?string $origin = null): void
+    {
+        PanelDatabase::write($this->database, function () use ($session, $now, $origin): void {
+            $delete = $this->database->prepare(
+                'DELETE FROM administrator_sessions WHERE administrator_id = ? AND token_hash <> ?
+                 AND EXISTS (SELECT 1 FROM administrator_sessions AS current
+                    WHERE current.token_hash = ? AND current.administrator_id = ? AND current.expires_at > ?)',
+            );
+            $delete->execute([$session['administrator_id'], $session['token_hash'], $session['token_hash'],
+                $session['administrator_id'], $now]);
+            $this->auditEvent('sessions_revoked', $now, (int) $session['administrator_id'], $origin);
+        });
+    }
+
+    private function auditEvent(string $event, int $now, ?int $administrator, ?string $origin): void
+    {
+        if ($this->audit) {
+            SecurityAudit::record($this->database, $event, $now, $administrator, $origin);
+        }
     }
 
     private function insertSession(?int $administrator, int $expiry, int $absolute): array

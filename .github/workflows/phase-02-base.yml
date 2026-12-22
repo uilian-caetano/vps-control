@@ -8,6 +8,7 @@ on:
       - "src/**"
       - "database/migrations/**"
       - "installer/templates/vps-control-panel*"
+      - "installer/templates/vps-control-audit-prune.*"
       - "tests/integration/**"
       - ".github/workflows/phase-02-base.yml"
   pull_request:
@@ -16,6 +17,7 @@ on:
       - "src/**"
       - "database/migrations/**"
       - "installer/templates/vps-control-panel*"
+      - "installer/templates/vps-control-audit-prune.*"
       - "tests/integration/**"
       - ".github/workflows/phase-02-base.yml"
 
@@ -43,6 +45,7 @@ jobs:
           php8.4 tests/integration/test_admin_bootstrap.php
           php8.4 tests/integration/test_auth_sessions.php
           php8.4 tests/integration/test_mfa.php
+          php8.4 tests/integration/test_auth_security.php
       - name: Exercitar Nginx, PHP-FPM e bootstrap em PTY
         run: |
           systemd-sysusers "$PWD/installer/templates/vps-control-sysusers.conf"

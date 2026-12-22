@@ -9,6 +9,8 @@ use ParagonIE\ConstantTime\Base32;
 use PDO;
 use RuntimeException;
 
+require_once __DIR__ . '/SecurityAudit.php';
+
 final class Mfa
 {
     private const PERIOD = 30;
@@ -130,9 +132,9 @@ final class Mfa
         return [];
     }
 
-    public function renewCodes(array $session, string $code, int $now): ?array
+    public function renewCodes(array $session, string $code, int $now, ?string $origin = null): ?array
     {
-        return PanelDatabase::write($this->database, function () use ($session, $code, $now): ?array {
+        return PanelDatabase::write($this->database, function () use ($session, $code, $now, $origin): ?array {
             $id = (int) $session['administrator_id'];
             $query = $this->database->prepare(
                 'SELECT recovery_failures FROM administrator_sessions
@@ -148,6 +150,9 @@ final class Mfa
             if (!$this->useTotp($id, $factor, $code, $now)) {
                 $this->execute('UPDATE administrator_sessions SET recovery_failures = recovery_failures + 1 WHERE token_hash = ?',
                     [$session['token_hash']]);
+                if ($origin !== null) {
+                    SecurityAudit::record($this->database, 'recovery_codes_rejected', $now, $id, $origin);
+                }
                 return null;
             }
             $this->execute('UPDATE administrator_sessions SET recovery_failures = 0 WHERE token_hash = ?', [$session['token_hash']]);
@@ -160,7 +165,7 @@ final class Mfa
     {
         $hash = AdministratorBootstrap::passwordHash($password);
         PanelDatabase::write($database, static function () use ($database, $username, $password, $hash, $now): void {
-            if (PanelDatabase::version($database) !== 3) {
+            if (PanelDatabase::version($database) < 3) {
                 throw new DomainException('Aplique a migração de MFA antes da recuperação.');
             }
             $statement = $database->prepare('SELECT id, password_hash FROM administrators WHERE username = ?');
@@ -181,10 +186,7 @@ final class Mfa
                 $statement = $database->prepare('DELETE FROM ' . $table . ' WHERE administrator_id = ?');
                 $statement->execute([$id]);
             }
-            $statement = $database->prepare(
-                "INSERT INTO administrator_mfa_events (administrator_id, event, occurred_at) VALUES (?, 'cli_recovery', ?)",
-            );
-            $statement->execute([$id, $now]);
+            SecurityAudit::recordMfa($database, 'cli_recovery', $now, $id);
         });
     }
 
@@ -246,8 +248,7 @@ final class Mfa
 
     private function event(int $id, string $event, int $now): void
     {
-        $this->execute('INSERT INTO administrator_mfa_events (administrator_id, event, occurred_at) VALUES (?, ?, ?)',
-            [$id, $event, $now]);
+        SecurityAudit::recordMfa($this->database, $event, $now, $id);
     }
 
     private function execute(string $sql, array $parameters): int

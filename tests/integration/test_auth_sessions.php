@@ -59,7 +59,7 @@ try {
     check($auth->touch($session, $now + 600), 'Active session refresh failed.');
     check($auth->session($first['token'], $now + 1200) !== null, 'Idle timeout did not refresh.');
     check($auth->session($second['token'], $now + 1200) === null, 'Idle session did not expire.');
-    $auth->revokeOtherSessions($session);
+    $auth->revokeOtherSessions($session, $now + 600);
     check($auth->session($second['token'], $now) === null, 'Other sessions remained active.');
     check($auth->session($first['token'], $now + 1200) !== null, 'Current session was revoked.');
     for ($step = 1200; $step < Authentication::ABSOLUTE_SECONDS; $step += 600) {

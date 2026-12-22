@@ -41,14 +41,18 @@ FILES = (
     "src/app/AdministratorBootstrap.php",
     "src/app/PanelDatabase.php",
     "src/app/Authentication.php",
+    "src/app/AttemptLimiter.php",
     "src/app/Mfa.php",
+    "src/app/SecurityAudit.php",
     "src/routes/auth.php",
     "src/bin/migrate-sessions.php",
+    "src/bin/auth-security.php",
     "src/bin/prepare-mfa.php",
     "src/bin/recover-admin.php",
     "src/bin/interactive-password.php",
     "database/migrations/002_admin_sessions.sql",
     "database/migrations/003_administrator_mfa.sql",
+    "database/migrations/004_auth_security.sql",
     "src/bin/create-first-admin.php",
     "src/public/index.php",
     "database/migrations/001_initial_administrator.sql",
@@ -199,37 +203,43 @@ def verify_admin(command, database, username):
             "nova tentativa de criação não foi bloqueada pelo estado do bootstrap")
 
 
+def https_request(port, tls, path, method="GET", token=None, fields=None, source="127.0.0.1", extra_headers=None):
+    headers = dict(extra_headers or {})
+    if token is not None:
+        headers["Cookie"] = f"__Host-vps_control_session={token}"
+    body = None
+    if fields is not None:
+        body = urlencode(fields)
+        headers["Content-Type"] = "application/x-www-form-urlencoded"
+    with contextlib.closing(http.client.HTTPSConnection(
+        "127.0.0.1", port, context=tls, timeout=5, source_address=(source, 0),
+    )) as client:
+        client.request(method, path, body, headers)
+        response = client.getresponse()
+        return response.status, response.read(8192).decode("utf-8"), {
+            name.lower(): value for name, value in response.getheaders()
+        }
+
+
+def csrf_token(body):
+    found = re.search(r'name="csrf" value="([a-f0-9]{64})"', body)
+    require(found is not None, "token CSRF ausente")
+    return found.group(1)
+
+
+def get_cookie(headers):
+    cookie = SimpleCookie(headers.get("set-cookie", ""))["__Host-vps_control_session"]
+    require(
+        cookie["secure"] and cookie["httponly"] and cookie["samesite"].lower() == "strict"
+        and cookie["path"] == "/" and not cookie["domain"],
+        "atributos do cookie de sessão divergentes",
+    )
+    return cookie
+
+
 def auth_flow(port, tls, username, password, app, database, mfa_key):
-    cookie_name = "__Host-vps_control_session"
-
     def request(path, method="GET", token=None, fields=None):
-        headers = {}
-        if token is not None:
-            headers["Cookie"] = f"{cookie_name}={token}"
-        body = None
-        if fields is not None:
-            body = urlencode(fields)
-            headers["Content-Type"] = "application/x-www-form-urlencoded"
-        with contextlib.closing(http.client.HTTPSConnection("127.0.0.1", port, context=tls, timeout=5)) as client:
-            client.request(method, path, body, headers)
-            response = client.getresponse()
-            return response.status, response.read(8192).decode("utf-8"), dict(
-                (name.lower(), value) for name, value in response.getheaders()
-            )
-
-    def csrf_token(body):
-        found = re.search(r'name="csrf" value="([a-f0-9]{64})"', body)
-        require(found is not None, "token CSRF ausente")
-        return found.group(1)
-
-    def get_cookie(headers):
-        cookie = SimpleCookie(headers.get("set-cookie", ""))[cookie_name]
-        require(
-            cookie["secure"] and cookie["httponly"] and cookie["samesite"].lower() == "strict"
-            and cookie["path"] == "/" and not cookie["domain"],
-            "atributos do cookie de sessão divergentes",
-        )
-        return cookie
+        return https_request(port, tls, path, method, token, fields)
 
     def login(secret_password=password, test_rejection=False):
         status, body, headers = request("/login")
@@ -343,9 +353,86 @@ def auth_flow(port, tls, username, password, app, database, mfa_key):
     require(status == 303 and get_cookie(headers)["max-age"] == "0", "logout não removeu o cookie")
     require(request("/admin", token=active)[0] == 303, "sessão encerrada ainda aceitou acesso")
     with sqlite3.connect(f"file:{database}?mode=ro", uri=True) as connection:
-        events = [event for event, in connection.execute("SELECT event FROM administrator_mfa_events ORDER BY id")]
-    require(events == ["totp_enrolled", "recovery_code_used", "cli_recovery", "totp_enrolled"], "eventos de MFA divergentes")
+        events = [event for event, in connection.execute("SELECT event FROM security_audit_events ORDER BY id")]
+    lifecycle = [event for event in events if event in {"totp_enrolled", "recovery_code_used", "cli_recovery"}]
+    require(lifecycle == ["totp_enrolled", "recovery_code_used", "cli_recovery", "totp_enrolled"] and {
+        "password_accepted", "password_rejected", "mfa_accepted", "mfa_rejected", "recovery_rejected", "sessions_revoked", "logout",
+    }.issubset(events), "eventos de autenticação e de MFA divergentes")
     print("OK recuperação pelo terminal, revogação, novo cadastro, auditoria e logout.", flush=True)
+
+
+def security_flow(port, tls, app, database):
+    def browser(origin):
+        status, body, headers = https_request(port, tls, "/login", source=origin)
+        require(status == 200, "formulário indisponível para cenário de limites")
+        return get_cookie(headers).value, csrf_token(body)
+
+    def denied(origin, client, name, sequence):
+        token, csrf = client
+        fields = {"csrf": csrf, "username": name, "password": "senha-sintetica-invalida"}
+        headers = {"X-Forwarded-For": f"192.0.2.{sequence + 1}", "Forwarded": f"for=192.0.2.{sequence + 1}"}
+        status, body, response = https_request(port, tls, "/login", "POST", token, fields, origin, headers)
+        if status == 429:
+            require(json.loads(body) == {"status": "too_many_attempts"} and 1 <= int(response["retry-after"]) <= 300,
+                    "bloqueio sem resposta genérica ou Retry-After válido")
+        return status
+
+    origins = ("127.0.0.2", "127.0.0.3")
+    clients = [browser(origin) for origin in origins]
+
+    def same_account(index):
+        slot = index % 2
+        name = "LIMITE-CONTA" if slot else "limite-conta"
+        return denied(origins[slot], clients[slot], name, index)
+
+    started = time.monotonic()
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        responses = list(executor.map(same_account, range(12)))
+    require(responses.count(401) == 10 and responses.count(429) == 2,
+            f"limite concorrente por conta divergente: {responses}")
+    print(f"OK limite por conta concorrente: 10 admitidas e 2 bloqueadas em {time.monotonic() - started:.2f} s.", flush=True)
+
+    origin = "127.0.0.4"
+    client = browser(origin)
+    for index in range(25):
+        expected = 401 if index < 24 else 429
+        require(denied(origin, client, f"limite-origem-{index}", index) == expected,
+                "limite por IP divergente com nomes e cabeçalhos variados")
+    require(denied("127.0.0.5", browser("127.0.0.5"), "limite-outra-origem", 0) == 401,
+            "limite da origem foi aplicado a um IP diferente")
+    print("OK limite por IP, isolamento entre origens e cabeçalhos de encaminhamento ignorados.", flush=True)
+
+    now = int(time.time())
+    with sqlite3.connect(database) as connection:
+        stale = connection.execute(
+            "INSERT INTO security_audit_events (event, occurred_at) VALUES ('logout', ?)", (now - 31 * 86400,),
+        ).lastrowid
+        fresh = connection.execute(
+            "INSERT INTO security_audit_events (event, occurred_at) VALUES ('logout', ?)", (now - 29 * 86400,),
+        ).lastrowid
+    command = [RUNUSER, "-u", PANEL, "--", PHP, str(app / "src/bin/auth-security.php"), "prune", str(database)]
+    subprocess.run(command, check=True, timeout=10)
+    with sqlite3.connect(f"file:{database}?mode=ro", uri=True) as connection:
+        ids = {row[0] for row in connection.execute("SELECT id FROM security_audit_events")}
+        events = connection.execute("SELECT event, origin_key FROM security_audit_events").fetchall()
+    require(stale not in ids and fresh in ids, "retenção não distinguiu evento expirado de recente")
+    require(sum(event == "limit_reached" for event, _ in events) >= 2 and all(
+        key is None or re.fullmatch(r"[0-9a-f]{64}", key) for _, key in events
+    ), "auditoria de limites ou pseudonimização divergente")
+    print("OK auditoria de limites, origem pseudonimizada e limpeza seletiva dos eventos expirados.", flush=True)
+
+
+def verify_retention_units(work, app, database):
+    units = []
+    for suffix in ("service", "timer"):
+        name = f"vps-control-audit-prune.{suffix}"
+        unit = work / name
+        content = (ROOT / "installer/templates" / name).read_text()
+        unit.write_text(content.replace("@PANEL_APP@", str(app)).replace("@PANEL_DATABASE@", str(database))
+                        .replace("@PANEL_DATABASE_DIRECTORY@", str(database.parent)))
+        units.append(str(unit))
+    subprocess.run(["/usr/bin/systemd-analyze", "verify", *units], check=True, timeout=15)
+    print("OK unidades de retenção verificadas em diretório temporário.", flush=True)
 
 
 def local_tls(work, web):
@@ -491,13 +578,18 @@ def main():
                     before_key = mfa_key.read_bytes()
                     subprocess.run(command, check=True, timeout=10, stdout=subprocess.DEVNULL)
                     require(mfa_key.read_bytes() == before_key, "nova preparação alterou a chave existente")
+                    migrate = [RUNUSER, "-u", PANEL, "--", PHP, str(app / "src/bin/auth-security.php"), "migrate", str(database)]
+                    subprocess.run(migrate, check=True, timeout=10)
+                    subprocess.run(migrate, check=True, timeout=10, stdout=subprocess.DEVNULL)
                     auth_flow(port, tls, username, password, app, database, mfa_key)
+                    security_flow(port, tls, app, database)
+                    verify_retention_units(work, app, database)
 
     require(configuration_state() == before, "configuração existente mudou durante o ensaio")
     require(service_state() == services, "um serviço existente mudou de estado ou PID")
     print("OK configurações e serviços existentes preservados; ambiente temporário removido.", flush=True)
     if args.auth:
-        print("RESULTADO: TOTP e recuperação administrativa validados em HTTPS.", flush=True)
+        print("RESULTADO: limites de autenticação e retenção da auditoria validados em HTTPS.", flush=True)
     else:
         print("RESULTADO: base do painel e bootstrap validados.", flush=True)
 

@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 use VpsControl\Authentication;
+use VpsControl\AttemptLimiter;
 use VpsControl\Mfa;
 use VpsControl\PanelDatabase;
 
@@ -20,6 +21,17 @@ function sessionCookie(string $value, int $expires = 0): void
 function redirectTo(string $path): void
 {
     header('Location: ' . $path, true, 303);
+}
+
+function temporarilyLimited(int $retry): bool
+{
+    if ($retry === 0) {
+        return false;
+    }
+    http_response_code(429);
+    header('Retry-After: ' . $retry);
+    echo '{"status":"too_many_attempts"}';
+    return true;
 }
 
 function html(string $text): string
@@ -150,9 +162,16 @@ function authRequest(string $path, string $method): void
 
     require_once __DIR__ . '/../../vendor/autoload.php';
     require_once __DIR__ . '/../app/Mfa.php';
+    require_once __DIR__ . '/../app/AttemptLimiter.php';
     $connection = PanelDatabase::open($database);
-    $mfa = new Mfa($connection, Mfa::readKey($keyPath));
+    if (PanelDatabase::version($connection) !== 4) {
+        throw new RuntimeException('Migração de segurança pendente.');
+    }
+    $key = Mfa::readKey($keyPath);
+    $mfa = new Mfa($connection, $key);
     $auth = new Authentication($connection, $mfa);
+    $limits = new AttemptLimiter($connection, $key);
+    $origin = $limits->origin($_SERVER['REMOTE_ADDR'] ?? '');
     $now = time();
     $cookie = $_COOKIE['__Host-vps_control_session'] ?? null;
     $session = $auth->session(is_string($cookie) ? $cookie : null, $now);
@@ -169,7 +188,7 @@ function authRequest(string $path, string $method): void
     }
 
     if ($path === '/logout') {
-        $auth->revoke($session);
+        $auth->signOut($session, $now, $origin);
         sessionCookie('', $now - 3600);
         redirectTo('/login');
         return;
@@ -186,6 +205,9 @@ function authRequest(string $path, string $method): void
         }
         if ($method === 'GET') {
             if ($session === null) {
+                if (temporarilyLimited($limits->form($origin, $now))) {
+                    return;
+                }
                 $session = $auth->startAnonymous($now);
                 sessionCookie($session['token']);
             }
@@ -195,10 +217,12 @@ function authRequest(string $path, string $method): void
 
         $username = $_POST['username'] ?? null;
         $password = $_POST['password'] ?? null;
-        $active = is_string($username) && is_string($password) && strlen($username) <= 64
-            && strlen($password) <= 512 && !str_contains($password, "\0")
-            ? $auth->signIn($session, $username, $password, $now)
-            : null;
+        $username = is_string($username) && strlen($username) <= 64 ? $username : '';
+        $password = is_string($password) && strlen($password) <= 512 && !str_contains($password, "\0") ? $password : '';
+        if (temporarilyLimited($limits->password($username, $origin, $now))) {
+            return;
+        }
+        $active = $auth->signIn($session, $username, $password, $now, $origin);
         if ($active === null) {
             loginForm($session['csrf_token'], true);
             return;
@@ -218,11 +242,15 @@ function authRequest(string $path, string $method): void
             return;
         }
 
+        if (temporarilyLimited($limits->factor($challenge['username'], $origin, $now, (int) $challenge['mfa_administrator_id']))) {
+            return;
+        }
+
         $code = $_POST['code'] ?? null;
         $factor = $_POST['factor'] ?? null;
         $active = $auth->verifyChallenge($session,
             is_string($code) && strlen($code) <= 35 && in_array($factor, ['totp', 'recovery'], true) ? $code : '',
-            $factor === 'recovery', $now);
+            $factor === 'recovery', $now, $origin);
         if ($active === null) {
             $challenge = $auth->challenge($session, $now);
             if ($challenge === null) {
@@ -252,8 +280,11 @@ function authRequest(string $path, string $method): void
     }
 
     if ($path === '/recovery/codes') {
+        if (temporarilyLimited($limits->factor($session['username'], $origin, $now, (int) $session['administrator_id']))) {
+            return;
+        }
         $code = $_POST['code'] ?? null;
-        $codes = $mfa->renewCodes($session, is_string($code) && strlen($code) === 6 ? $code : '', $now);
+        $codes = $mfa->renewCodes($session, is_string($code) && strlen($code) === 6 ? $code : '', $now, $origin);
         if ($codes === null) {
             http_response_code(401);
             echo '{"status":"invalid_or_unavailable_code"}';
@@ -264,7 +295,7 @@ function authRequest(string $path, string $method): void
     }
 
     if ($path === '/sessions/revoke-others') {
-        $auth->revokeOtherSessions($session);
+        $auth->revokeOtherSessions($session, $now, $origin);
         redirectTo('/admin');
         return;
     }
