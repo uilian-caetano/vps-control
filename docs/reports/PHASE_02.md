@@ -1,6 +1,8 @@
-# Fase 02 · Base do painel e primeiro administrador
+# Fase 02 · Autenticação e segurança fundamental
 
-**Versão em desenvolvimento** 0.2.0 · **Build** 000005
+**Versão em desenvolvimento** 0.2.0 · **Build atual** 000006
+
+## Etapa 1 · Base e primeiro administrador · build 000005
 
 O mantenedor aprovou o [plano de autenticação e segurança](../security/PHASE_02_PLAN.md). Nesta entrega, o site em loopback encaminha apenas `/healthz` ao pool PHP-FPM dedicado, com a identidade Unix `vps-control-panel`. A raiz web é `src/public`. As definições do site e do pool são modelos para ativação em ambiente isolado.
 
@@ -24,3 +26,13 @@ O mantenedor executou o bloco no MobaXterm. A conferência SHA-256 dos arquivos 
 | Isolamento | Configurações e estado dos serviços existentes preservados, ambiente temporário removido |
 
 O administrador criado pertenceu ao banco descartável do ensaio. Login HTTP, sessões, segundo fator, recuperação administrativa e ativação permanente pertencem às etapas seguintes. [Procedimento de validação](../installation/INSTALLATION.md#validar-a-base-do-painel-e-o-primeiro-administrador)
+
+## Etapa 2 · Login e sessões · build 000006
+
+O login valida a senha com Argon2id somente em HTTPS. A pré-sessão protege o formulário com CSRF e é substituída por uma sessão nova após login válido. A aplicação define cookie `Secure`, `HttpOnly` e `SameSite=Strict`. O servidor aplica 20 minutos de inatividade e duração absoluta de oito horas. Logout e encerramento de outras sessões revogam os registros correspondentes no SQLite.
+
+A migração 002 é aplicada explicitamente e preserva o hash do administrador existente. Os testes verificaram rehash após autenticação, expiração por inatividade e por prazo absoluto, rotação, revogação e preservação da regra de bootstrap único.
+
+O CI Debian 13 executou Nginx, PHP-FPM e o fluxo de login com um certificado TLS temporário conferido pelo cliente. Validou rejeição de senha e CSRF inválidos, proteção da área administrativa, atributos do cookie, rejeição do identificador anterior, logout e revogação de outra sessão. A regressão da Fase 01 passou. [CI da Fase 02](https://github.com/uilian-caetano/vps-control/actions/runs/51146495777) · [CI da Fase 01](https://github.com/uilian-caetano/vps-control/actions/runs/51146495644)
+
+A validação na VM do mantenedor, a calibração do custo Argon2id sob concorrência e o TLS permanente seguem pendentes. TOTP, recuperação, limitação de tentativas e auditoria permanecem nas etapas posteriores. [Decisão de arquitetura](../decisions/0007-http-auth-and-sessions.md)

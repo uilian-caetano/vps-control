@@ -61,3 +61,15 @@ sudo /usr/bin/python3 -I -B tests/integration/panel_base_smoke.py
 O ensaio cria um site em loopback numa porta livre, um pool e um SQLite temporários. Quando o terminal pedir a senha do administrador de teste, digite uma frase de 15 a 128 caracteres e confirme. A senha é lida sem eco. A execução verifica a criação única, o hash e o bloqueio de outra tentativa. Ao final, compara os arquivos de configuração verificados e o estado dos serviços existentes e remove a área temporária.
 
 O comando CLI para uma futura instalação controlada é `src/bin/create-first-admin.php`. Ele precisa rodar como `vps-control-panel`, em terminal interativo, com um caminho SQLite absoluto fora da raiz web, em diretório `0700` pertencente à conta do painel. O primeiro administrador é criado no mesmo commit SQLite que marca o bootstrap como concluído. [Escopo e riscos](../security/PHASE_02_PLAN.md)
+
+## Validar login HTTPS e sessões
+
+Em Debian 13, a partir de uma cópia revisada do repositório, execute o ensaio isolado:
+
+```sh
+sudo /usr/bin/python3 -I -B tests/integration/panel_base_smoke.py --auth
+```
+
+O ensaio requer OpenSSL, Nginx, PHP-FPM 8.4, PDO SQLite, Python e as contas da Fase 01. Ele gera um certificado temporário e o usa como confiança apenas no cliente de teste. A conta e a senha de ensaio são descartáveis. O site, o pool e o banco temporários ficam separados das configurações instaladas.
+
+Em uma aplicação futura, faça uma cópia consistente do SQLite antes de executar a migração de sessões. Use `sudo runuser -u vps-control-panel -- /usr/bin/php8.4 src/bin/migrate-sessions.php /caminho/privado/panel.sqlite3` somente a partir de uma cópia revisada. A rota administrativa exige HTTPS explícito do Nginx. A validação local antecede a ativação permanente e os controles de MFA e limitação de tentativas. [Relatório da Fase 02](../reports/PHASE_02.md)

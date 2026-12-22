@@ -3,10 +3,10 @@
 | Campo | Situação |
 | --- | --- |
 | Versão | 0.2.0 em desenvolvimento |
-| Build | 000005 |
+| Build | 000006 |
 | Fase 01 | Encerrada no escopo de arquitetura, agente e instalação inicial validados na VM Debian 13. |
-| Fase 02 | Etapa 1 validada no CI e na VM Debian 13 do mantenedor. |
-| Git e publicação | Entrega de desenvolvimento na branch `feature/panel-admin-bootstrap`. |
+| Fase 02 | Etapa 1 validada na VM. Etapa 2 implementada, com validação na VM pendente. |
+| Git e publicação | Entrega de desenvolvimento na branch `feature/panel-auth-sessions`. |
 | Licença | MIT |
 
 ## Validações e pendências
@@ -17,6 +17,8 @@ A primeira entrega da Fase 02 inclui site em loopback, pool PHP-FPM dedicado, ro
 
 Seguem pendentes a ativação permanente do site, a calibração do Argon2id sob concorrência, a validação do HTTPS administrativo e o diagnóstico do emissor TLS usado no acesso direto ao GitHub pela VM.
 
+A etapa 2 inclui login HTTPS, migração SQLite, rotação do identificador, expiração, logout e revogação das demais sessões. O ensaio usa TLS temporário em loopback e banco descartável. O CI Debian 13 passou no ciclo de sessão e a regressão da Fase 01 permaneceu verde. [Relatório da Fase 02](docs/reports/PHASE_02.md) · [CI da Fase 02](https://github.com/uilian-caetano/vps-control/actions/runs/51146495777)
+
 ## Próxima atividade
 
-A próxima etapa do [plano da Fase 02](docs/security/PHASE_02_PLAN.md) cobre login HTTP e sessões. TOTP, recuperação e auditoria entram nas etapas seguintes.
+Validar o login e o ciclo das sessões na VM Debian 13. TOTP, recuperação e auditoria entram nas etapas seguintes do [plano da Fase 02](docs/security/PHASE_02_PLAN.md).

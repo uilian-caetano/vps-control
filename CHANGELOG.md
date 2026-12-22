@@ -1,5 +1,11 @@
 # Histórico de alterações
 
+## 0.2.0 em desenvolvimento · build 000006
+
+- Login HTTPS com verificação Argon2id e rehash quando aplicável.
+- Sessões no SQLite com cookie seguro, rotação, expiração, logout e encerramento de outras sessões.
+- Migração explícita de sessões e ensaio isolado de HTTPS em Debian 13.
+
 ## 0.2.0 em desenvolvimento · build 000005
 
 - Base HTTP do painel em loopback, com pool PHP-FPM dedicado e raiz web restrita.
