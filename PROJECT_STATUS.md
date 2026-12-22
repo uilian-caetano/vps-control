@@ -27,4 +27,4 @@ A medição Lite de autenticação registrou 342,7 MiB de RAM média em repouso 
 
 ## Próxima atividade
 
-A revisão de encerramento acrescentou um teste de recuperação do administrador em cópia do SQLite no esquema 4. A ativação permanente na VM de desenvolvimento foi autorizada. A execução e as evidências de HTTPS no navegador, timer de retenção e rollback continuam pendentes. A avaliação de capacidade em produção permanece para homologação. [Procedimento de ativação](docs/installation/INSTALLATION.md#ativar-o-painel-dev-em-loopback)
+A revisão de encerramento acrescentou um teste de recuperação do administrador em cópia do SQLite no esquema 4. Na primeira tentativa de ativação permanente na VM DEV, o bootstrap e as migrações passaram. A verificação de prontidão do PHP-FPM e do HTTPS excedeu o prazo, e o instalador desativou o serviço web. O timer e o acesso a `/admin` pelo túnel ainda precisam de confirmação. A próxima atividade é diagnosticar a partida das unidades pelo journal e retomar a ativação usando o banco já migrado. [Registro da tentativa](docs/reports/PHASE_02.md#primeira-tentativa-de-ativação-permanente-na-vm-dev)

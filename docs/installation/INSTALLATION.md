@@ -156,3 +156,17 @@ sudo /usr/bin/python3 -I -B /opt/vps-control-panel/installer/debian/install_pane
 ```
 
 O rollback operacional desabilita e para o painel e o timer, preservando o banco, as chaves e os arquivos de configuração. A reativação usa os mesmos dados. Caso a preparação falhe antes do início da ativação, o instalador retira os destinos recém-criados. Caso a ativação falhe, o painel é desativado e os arquivos novos ficam disponíveis para diagnóstico. O instalador recusa sobrescrever esses destinos em uma nova execução.
+
+### Diagnosticar a ativação do painel DEV
+
+Após uma falha de prontidão do socket ou do listener, colete o journal e o estado das unidades pelo terminal Debian:
+
+```sh
+sudo journalctl -b --no-pager -n 80 \
+  -u vps-control-panel-fpm.service -u vps-control-panel-web.service
+systemctl show vps-control-audit-prune.timer \
+  -p ActiveState -p UnitFileState -p LastTriggerUSec -p NextElapseUSecRealtime
+sudo ss -ltn 'sport = :18443'
+```
+
+O journal orienta a correção antes de retomar a ativação com o banco já criado. Depois que `verify` confirmar o serviço dedicado, execute o túnel em um terminal local do MobaXterm. Substitua os três campos `PORTA_SSH`, `USUARIO_SSH` e `HOST_SSH` pelos dados da sessão SSH já configurada.
