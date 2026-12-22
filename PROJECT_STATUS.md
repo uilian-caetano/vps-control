@@ -2,11 +2,12 @@
 
 | Campo | Situação |
 | --- | --- |
-| Versão | 0.2.0 em desenvolvimento |
-| Build | 000009 |
+| Versão | 0.3.0 em desenvolvimento |
+| Build | 000010 |
 | Fase 01 | Encerrada no escopo de arquitetura, agente e instalação inicial validados na VM Debian 13. |
 | Fase 02 | Encerrada no escopo DEV. Painel permanente em HTTPS, disparo automático do timer e rollback operacional validados na VM Debian 13. |
-| Git e publicação | Entrega de desenvolvimento na branch `feature/panel-attempt-limits-audit`. |
+| Fase 03 | Coletor e testes de leitura implementados. Ensaio na VM DEV pendente. |
+| Git e publicação | Entrega de desenvolvimento na branch `feature/monitoring-collector`. |
 | Licença | MIT |
 
 ## Validações e pendências
@@ -29,4 +30,4 @@ Na VM DEV, o `LAST` do systemd confirmou o disparo automático do timer antes do
 
 ## Próxima atividade
 
-A Fase 03 prevê dashboard e monitoramento. O plano de implementação, os riscos e a validação isolada na VM Debian 13 estão disponíveis para aprovação antes do início do código. [Plano da Fase 03](docs/reports/PHASE_03_PLAN.md)
+A primeira etapa da Fase 03 inclui uma CLI sem root para métricas locais e testes de leitura. A próxima verificação é executar o bloco offline na VM Debian 13 DEV. O histórico persistente e o dashboard pertencem às etapas seguintes. [Relatório da Fase 03](docs/reports/PHASE_03.md) · [Plano da Fase 03](docs/reports/PHASE_03_PLAN.md)

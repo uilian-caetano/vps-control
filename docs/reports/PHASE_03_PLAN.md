@@ -1,6 +1,6 @@
 # Fase 03 · Plano de dashboard e monitoramento
 
-**Versão prevista** 0.3.0 · **Estado** proposta para aprovação.
+**Versão prevista** 0.3.0 · **Estado** aprovado pelo mantenedor. [Relatório de implementação](PHASE_03.md)
 
 O painel administrativo mostrará o estado da VM, o histórico recente e falhas de coleta. O perfil Lite usa como ponto de partida uma coleta por minuto, sete dias de retenção e a meta de até aproximadamente 500 MiB de RAM em repouso. [Roadmap](../../ROADMAP.md) · [Orçamento de recursos](../architecture/RESOURCE_BUDGET.md)
 

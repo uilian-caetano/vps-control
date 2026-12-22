@@ -1,5 +1,10 @@
 # Histórico de alterações
 
+## 0.3.0 em desenvolvimento · build 000010
+
+- Coletor de métricas do Debian por CLI, com leitura de CPU, carga, RAM, swap, disco, inodes e tempo de atividade.
+- Testes de leituras parciais, reinício, socket do agente e comparação com `/proc` e `df` sob conta sem root.
+
 ## 0.2.0 em desenvolvimento · build 000009
 
 - Instalação do painel DEV com HTTPS em loopback, instâncias dedicadas e timer de retenção.
