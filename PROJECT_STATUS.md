@@ -8,9 +8,9 @@
 | Estrutura e documentação | Implementadas e verificadas |
 | Aplicação, agente e instalador | Planejados |
 | Licença | MIT, confirmada pelo mantenedor |
-| Última atividade | Organização e verificação inicial do repositório |
+| Última atividade | Primeiro push da branch main, com conferência do commit remoto |
 | Git local | Branch `main`. Identidade do commit inicial limitada a essa operação. |
-| Publicação | Pendente de conta GitHub e autorização explícita |
+| Publicação | [Repositório público no GitHub](https://github.com/uilian-caetano/vps-control), com a branch main sincronizada |
 
 ## Verificações
 

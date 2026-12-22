@@ -21,7 +21,7 @@ A branch local é `main`. O commit de fundação usa identidade do projeto e end
 
 O nome pretendido é `vps-control`, em repositório público sob MIT. A descrição proposta é *A lightweight, security-focused and open-source VPS management panel for Linux servers.* Tópicos iniciais sugeridos incluem `vps-management`, `self-hosted`, `hosting-panel`, `debian`, `nginx`, `php`, `python`, `sqlite` e `devops`.
 
-A lista de arquivos candidatos pode ser conferida com `git ls-tree -r --name-only HEAD` após o commit inicial. Ela abrange documentação, modelos de contribuição, configuração genérica do repositório e pastas planejadas. Conta, disponibilidade do nome, criação do repositório e primeiro push permanecem pendentes. A primeira publicação depende de aprovação explícita.
+A lista de arquivos candidatos pode ser conferida com `git ls-tree -r --name-only HEAD` após o commit inicial. Ela abrange documentação, modelos de contribuição, configuração genérica do repositório e pastas planejadas. O mantenedor autorizou a publicação inicial. O [repositório público](https://github.com/uilian-caetano/vps-control) recebeu o commit inicial `f25fc25` na branch `main`. O identificador remoto foi conferido com `git ls-remote`. A chave pessoal e o inventário local ficaram fora do Git.
 
 ## Próxima entrega proposta
 
