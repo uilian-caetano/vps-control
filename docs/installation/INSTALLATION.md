@@ -170,3 +170,13 @@ sudo ss -ltn 'sport = :18443'
 ```
 
 O journal orienta a correção antes de retomar a ativação com o banco já criado. Depois que `verify` confirmar o serviço dedicado, execute o túnel em um terminal local do MobaXterm. Substitua os três campos `PORTA_SSH`, `USUARIO_SSH` e `HOST_SSH` pelos dados da sessão SSH já configurada.
+
+### Retomar a ativação após a falha do log do PHP-FPM
+
+Para a instalação da revisão `6712dad` com `failed to open error_log (/proc/self/fd/2)` e saída `78/CONFIG`, execute o bloco offline de reparo no terminal Debian. Ele corrige a configuração do serviço dedicado, guarda a cópia anterior em `/etc/vps-control-panel/fpm.conf.before-log-fix` e reativa o painel e o timer com o banco já migrado. Para uma revisão que já contenha a correção, o comando equivalente a partir do projeto é:
+
+```sh
+sudo /usr/bin/python3 -I -B installer/debian/install_panel_dev.py repair-fpm-log
+```
+
+Depois de `RESULTADO: painel HTTPS em loopback e timer ativos`, confira as evidências do túnel e do acesso administrativo no navegador. O PHP-FPM dedicado grava em `/run/vps-control-panel-fpm/error.log` durante a execução, enquanto a auditoria administrativa mantém a retenção no SQLite.
