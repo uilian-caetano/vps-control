@@ -17,19 +17,27 @@ def children(pid):
     return [int(child) for child in Path(f"/proc/{pid}/task/{pid}/children").read_text().split()]
 
 
-def pss_mib(pids):
-    memory = 0
+def process_memory(pids):
+    pss = rss = 0
+    have_pss = True
     for pid in pids:
         try:
+            with Path(f"/proc/{pid}/status").open() as status:
+                for line in status:
+                    if line.startswith("VmRSS:"):
+                        rss += int(line.split()[1])
+                        break
             with Path(f"/proc/{pid}/smaps_rollup").open() as status:
                 for line in status:
                     if line.startswith("Pss:"):
-                        memory += int(line.split()[1])
+                        pss += int(line.split()[1])
                         break
+        except PermissionError:
+            have_pss = False
         except (FileNotFoundError, ProcessLookupError):
             # An ondemand worker can exit between reading its PID and its memory usage.
             continue
-    return memory / 1024
+    return pss / 1024 if have_pss else None, rss / 1024
 
 
 def vm_sample():
@@ -64,7 +72,7 @@ def collect_window(title, duration, nginx, fpm, load=None):
         for tick in range(duration * 10 + 1):
             time.sleep(max(0, start + tick / 10 - time.monotonic()))
             workers = children(fpm)
-            memory.append((pss_mib([nginx]), pss_mib([fpm, *workers]), len(workers)))
+            memory.append((process_memory([nginx]), process_memory([fpm, *workers]), len(workers)))
             if tick % 10 == 0:
                 vm.append(vm_sample())
         if pending:
@@ -73,13 +81,17 @@ def collect_window(title, duration, nginx, fpm, load=None):
         else:
             results = []
     after = vm_counters()
-    print(f"=== {title} | {duration} s | VM a cada 1 s, PSS a cada 0,1 s ===", flush=True)
+    print(f"=== {title} | {duration} s | VM a cada 1 s, processos a cada 0,1 s ===", flush=True)
     sampled_cpu = [cpu_percent(left, right) for left, right in zip(vm, vm[1:])]
     print(f"CPU da VM: média={cpu_percent(vm[0], vm[-1]):.1f}%; pico amostrado={max(sampled_cpu):.1f}%")
-    for label, rows, index in (("RAM estimada da VM", vm, 2), ("Swap usada", vm, 3),
-                               ("PSS Nginx temporário", memory, 0), ("PSS PHP-FPM temporário (master + workers)", memory, 1)):
-        values = [row[index] for row in rows]
+    for label, values in (("RAM estimada da VM", [row[2] for row in vm]), ("Swap usada", [row[3] for row in vm])):
         print(f"{label}: média={mean(values):.1f} MiB; pico amostrado={max(values):.1f} MiB")
+    for index, label in enumerate(("Nginx temporário", "PHP-FPM temporário (master + workers)")):
+        modes = [row[index] for row in memory]
+        use_pss = all(pss is not None for pss, _ in modes)
+        values = [pss if use_pss else rss for pss, rss in modes]
+        measure = "PSS" if use_pss else "RSS somado"
+        print(f"{label}, {measure}: média={mean(values):.1f} MiB; pico amostrado={max(values):.1f} MiB")
     print(f"Pico de workers PHP-FPM residentes no pool: {max(row[2] for row in memory)}")
     print("Contadores da VM (delta): " + ", ".join(f"{name}={after[name] - before[name]}" for name in before), flush=True)
     return results
