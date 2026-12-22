@@ -23,4 +23,12 @@ Para uma coleta avulsa, a partir de uma cópia acessível à conta do painel:
 sudo runuser -u vps-control-panel -- /usr/bin/python3 -I -B agent/src/collect_metrics.py
 ```
 
-Passe a saída anterior pela entrada padrão com `--previous-stdin` para obter o delta de CPU. Os testes automatizados cobrem reinício, entradas inválidas, leituras parciais e respostas do agente. O CI no Debian 13 aprovou os testes e a comparação com `/proc` e `df` sob a conta sem root. O ensaio na VM do mantenedor permanece pendente. O histórico SQLite, a coleta periódica e a interface administrativa serão tratados nas próximas etapas do plano aprovado. [CI da Fase 03](https://github.com/uilian-caetano/vps-control/actions/runs/51200822518) · [Plano da Fase 03](PHASE_03_PLAN.md)
+Passe a saída anterior pela entrada padrão com `--previous-stdin` para obter o delta de CPU. O CI no Debian 13 aprovou os testes automatizados e a comparação com `/proc` e `df` sob a conta sem root. [CI da Fase 03](https://github.com/uilian-caetano/vps-control/actions/runs/51200822518)
+
+### Resultado na VM Debian 13 DEV
+
+O SHA-256 do bloco da revisão `c24a415` foi conferido. Os seis testes passaram, incluindo os casos de leituras ausentes ou parciais, contadores inválidos, reinício, espaço reservado e resposta do agente em socket de teste.
+
+As duas amostras com `vps-control-panel` confirmaram CPU indisponível na primeira leitura e **5,69% de CPU** no intervalo seguinte. O ensaio registrou **967,1 MiB de RAM total** e **305,3 MiB usados** e confrontou RAM, swap, disco, inodes, carga média e tempo de atividade com as fontes do Debian. Esses valores descrevem o intervalo amostrado.
+
+A comparação antes e depois confirmou a preservação das configurações selecionadas e do estado dos serviços. A Etapa 1 está validada no escopo de leitura na VM DEV. O histórico SQLite, a coleta periódica e a interface administrativa pertencem às próximas etapas. [Plano da Fase 03](PHASE_03_PLAN.md)

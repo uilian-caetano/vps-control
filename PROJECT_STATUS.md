@@ -6,7 +6,7 @@
 | Build | 000010 |
 | Fase 01 | Encerrada no escopo de arquitetura, agente e instalação inicial validados na VM Debian 13. |
 | Fase 02 | Encerrada no escopo DEV. Painel permanente em HTTPS, disparo automático do timer e rollback operacional validados na VM Debian 13. |
-| Fase 03 | Coletor e testes de leitura implementados. Ensaio na VM DEV pendente. |
+| Fase 03 | Etapa 1, coletor e testes de leitura, validada na VM Debian 13 DEV. |
 | Git e publicação | Entrega de desenvolvimento na branch `feature/monitoring-collector`. |
 | Licença | MIT |
 
@@ -30,4 +30,4 @@ Na VM DEV, o `LAST` do systemd confirmou o disparo automático do timer antes do
 
 ## Próxima atividade
 
-A primeira etapa da Fase 03 inclui uma CLI sem root para métricas locais e testes de leitura. A próxima verificação é executar o bloco offline na VM Debian 13 DEV. O histórico persistente e o dashboard pertencem às etapas seguintes. [Relatório da Fase 03](docs/reports/PHASE_03.md) · [Plano da Fase 03](docs/reports/PHASE_03_PLAN.md)
+Os seis testes do coletor passaram na VM Debian 13 DEV. A coleta com a conta `vps-control-panel` foi conferida com as fontes do Debian, e o ensaio confirmou a preservação das configurações e dos serviços. A Etapa 2 prevê histórico SQLite privado, retenção e coleta periódica de teste. [Relatório da Fase 03](docs/reports/PHASE_03.md#resultado-na-vm-debian-13-dev) · [Plano da Fase 03](docs/reports/PHASE_03_PLAN.md)
