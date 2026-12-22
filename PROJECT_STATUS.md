@@ -3,7 +3,7 @@
 | Campo | Situação |
 | --- | --- |
 | Versão | 0.2.0 em desenvolvimento |
-| Build | 000008 |
+| Build | 000009 |
 | Fase 01 | Encerrada no escopo de arquitetura, agente e instalação inicial validados na VM Debian 13. |
 | Fase 02 | Etapas 1 a 3, limites, retenção e medição Lite de autenticação da Etapa 4 validados em ambiente isolado na VM Debian 13. |
 | Git e publicação | Entrega de desenvolvimento na branch `feature/panel-attempt-limits-audit`. |
@@ -27,4 +27,4 @@ A medição Lite de autenticação registrou 342,7 MiB de RAM média em repouso 
 
 ## Próxima atividade
 
-A revisão de encerramento acrescentou um teste de recuperação do administrador em cópia do SQLite no esquema 4. Aguarda autorização a ativação permanente na VM de desenvolvimento, com verificação de HTTPS no navegador, timer de retenção e rollback da configuração. A avaliação de capacidade em produção permanece para homologação. [Relatório da Fase 02](docs/reports/PHASE_02.md#critérios-para-o-encerramento-da-fase-02)
+A revisão de encerramento acrescentou um teste de recuperação do administrador em cópia do SQLite no esquema 4. A ativação permanente na VM de desenvolvimento foi autorizada. A execução e as evidências de HTTPS no navegador, timer de retenção e rollback continuam pendentes. A avaliação de capacidade em produção permanece para homologação. [Procedimento de ativação](docs/installation/INSTALLATION.md#ativar-o-painel-dev-em-loopback)

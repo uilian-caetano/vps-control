@@ -1,6 +1,6 @@
 # Fase 02 · Autenticação e segurança fundamental
 
-**Versão em desenvolvimento** 0.2.0 · **Build atual** 000008
+**Versão em desenvolvimento** 0.2.0 · **Build atual** 000009
 
 ## Etapa 1 · Base e primeiro administrador · build 000005
 
@@ -122,3 +122,5 @@ Foram concluídos sete logins com TOTP e sete rejeições HTTP `401` esperadas, 
 | Recuperação e rollback da instalação permanente | Pendente. A cópia sintética verifica a recuperação dos dados. A instalação candidata precisa demonstrar o retorno ao estado anterior em caso de falha de configuração ou ativação. |
 
 A próxima ativação proposta fica restrita à VM de desenvolvimento. O ensaio deve usar um endereço administrativo em loopback, porta dedicada e acesso pelo túnel SSH autorizado. O certificado deve corresponder ao nome usado no navegador e ter confiança configurada para o teste. O site, o pool e o timer devem ter arquivos próprios. Antes da ativação, confirme destinos livres, valide a configuração candidata, registre o estado inicial dos serviços e verifique a restauração do banco com a chave guardada separadamente. [Nginx · Configuração HTTPS](https://nginx.org/en/docs/http/configuring_https_servers.html) · [Plano e riscos da Fase 02](../security/PHASE_02_PLAN.md)
+
+O mantenedor autorizou a ativação permanente na VM DEV. O instalador usa instâncias dedicadas, verificação de colisões, HTTPS em `127.0.0.1:18443` e retenção pelo timer horário. O rollback desativa as unidades próprias e preserva os dados. O CI Debian 13 verificou o certificado e a sintaxe das configurações e unidades geradas, além de executar os ensaios de regressão. A ativação e a verificação no navegador aguardam execução pelo mantenedor. [Procedimento de ativação](../installation/INSTALLATION.md#ativar-o-painel-dev-em-loopback) · [CI da Fase 02](https://github.com/uilian-caetano/vps-control/actions/runs/51187493481)

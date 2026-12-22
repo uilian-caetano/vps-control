@@ -1,5 +1,10 @@
 # Histórico de alterações
 
+## 0.2.0 em desenvolvimento · build 000009
+
+- Instalação do painel DEV com HTTPS em loopback, instâncias dedicadas e timer de retenção.
+- Verificação da instalação e desativação reversível do painel e do timer, com dados preservados.
+
 ## 0.2.0 em desenvolvimento · build 000008
 
 - Limites transacionais de autenticação por conta, IP e painel, com HTTP 429 e tempo de espera.

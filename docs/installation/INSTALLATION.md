@@ -126,3 +126,33 @@ sudo /usr/bin/python3 -I -B tests/integration/panel_base_smoke.py --measure-lite
 O ensaio usa Nginx e PHP-FPM temporários em HTTPS sobre loopback, com banco SQLite, certificado e contas sintéticos. Mantém o pool `ondemand` limitado a dois workers e os parâmetros Argon2id da aplicação. Depois que o pool entra em repouso, mede 30 segundos de base e 30 segundos sob carga. Dois clientes enviam senhas simultaneamente em sete rodadas, com intervalo de quatro segundos. Cada rodada verifica um login válido com TOTP e acesso à área administrativa e uma rejeição de senha com HTTP `401`.
 
 O relatório mostra CPU, RAM estimada, swap e contadores de paginação e OOM da VM. Para os processos temporários, mostra PSS ou, quando o kernel restringe essa leitura, RSS somado. RSS pode contar páginas compartilhadas mais de uma vez. A latência inclui HTTPS em loopback e apresenta mediana, p95 e máximo amostrados. Registre o tamanho da amostra ao interpretar os percentis. A sessão de teste confere a preservação dos serviços e configurações instalados e descarta os arquivos temporários. [Relatório da Fase 02](../reports/PHASE_02.md)
+
+## Ativar o painel DEV em loopback
+
+O bloco offline de ativação contém código revisado e as dependências PHP fixadas. Na VM autorizada, execute o bloco pela sessão SSH existente e crie a senha de `admin-vps-dev` no terminal, sem eco. A instalação requer Debian 13, systemd, os pacotes da Fase 01 e as contas `vps-control-panel` e `www-data`. Valida a disponibilidade da porta `18443` e recusa destinos já ocupados. O código e os arquivos do painel ficam em `/opt/vps-control-panel` e `/etc/vps-control-panel`, e o SQLite privado fica em `/var/lib/vps-control-panel`. Instâncias dedicadas do Nginx e PHP-FPM e unidades próprias permitem ativação e rollback sem recarregar os serviços existentes.
+
+O HTTPS escuta em `127.0.0.1:18443`. A instalação gera um certificado válido para `127.0.0.1` e `localhost`, com validade de até 365 dias. A chave de emissão da CA fica em diretório temporário durante a instalação. Para testar pelo navegador, transfira apenas `/etc/vps-control-panel/tls/ca.crt` pelo SFTP da sessão autorizada ou salve no Windows o PEM exibido por `cat /etc/vps-control-panel/tls/ca.crt`. Use a CA em um perfil separado do navegador dedicado ao teste. [Nginx · Configuração HTTPS](https://nginx.org/en/docs/http/configuring_https_servers.html)
+
+Em um terminal **local** do MobaXterm, abra o túnel com os dados da sessão SSH existente. Use a verificação habitual da chave do host. O processo fica aberto enquanto o túnel estiver em uso. [MobaXterm · Documentação](https://mobaxterm.mobatek.net/documentation.html)
+
+```sh
+ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:18443:127.0.0.1:18443 -p PORTA_SSH USUARIO_SSH@HOST_SSH
+```
+
+Em outro terminal local, `curl --cacert ./ca.crt https://127.0.0.1:18443/healthz` deve retornar `{"status":"ok"}`. No perfil separado do navegador, importe o certificado público da CA, acesse `https://127.0.0.1:18443/login` e confirme que a conexão é confiável. Cadastre o TOTP para `admin-vps-dev`, guarde os códigos de recuperação e verifique o acesso a `/admin` e o logout. Preserve a senha, a semente e os códigos de recuperação fora das evidências compartilhadas.
+
+No Debian, confira o listener, as unidades e o próximo disparo do timer:
+
+```sh
+sudo /usr/bin/python3 -I -B /opt/vps-control-panel/installer/debian/install_panel_dev.py verify
+sudo systemctl show vps-control-audit-prune.service -p Result -p ExecMainStatus
+```
+
+O instalador executa o serviço de limpeza uma vez e habilita o timer horário. Para ensaiar a desativação e a reativação do painel dedicado na VM de desenvolvimento, execute:
+
+```sh
+sudo /usr/bin/python3 -I -B /opt/vps-control-panel/installer/debian/install_panel_dev.py deactivate &&
+sudo /usr/bin/python3 -I -B /opt/vps-control-panel/installer/debian/install_panel_dev.py reactivate
+```
+
+O rollback operacional desabilita e para o painel e o timer, preservando o banco, as chaves e os arquivos de configuração. A reativação usa os mesmos dados. Caso a preparação falhe antes do início da ativação, o instalador retira os destinos recém-criados. Caso a ativação falhe, o painel é desativado e os arquivos novos ficam disponíveis para diagnóstico. O instalador recusa sobrescrever esses destinos em uma nova execução.
