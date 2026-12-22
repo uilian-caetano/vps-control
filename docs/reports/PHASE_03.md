@@ -1,6 +1,6 @@
 # Fase 03 · Dashboard e monitoramento
 
-**Versão em desenvolvimento** 0.3.0 · **Build** 000010.
+**Versão em desenvolvimento** 0.3.0 · **Build** 000011.
 
 ## Etapa 1 · Coletor e testes de leitura
 
@@ -31,4 +31,10 @@ O SHA-256 do bloco da revisão `c24a415` foi conferido. Os seis testes passaram,
 
 As duas amostras com `vps-control-panel` confirmaram CPU indisponível na primeira leitura e **5,69% de CPU** no intervalo seguinte. O ensaio registrou **967,1 MiB de RAM total** e **305,3 MiB usados** e confrontou RAM, swap, disco, inodes, carga média e tempo de atividade com as fontes do Debian. Esses valores descrevem o intervalo amostrado.
 
-A comparação antes e depois confirmou a preservação das configurações selecionadas e do estado dos serviços. A Etapa 1 está validada no escopo de leitura na VM DEV. O histórico SQLite, a coleta periódica e a interface administrativa pertencem às próximas etapas. [Plano da Fase 03](PHASE_03_PLAN.md)
+A comparação antes e depois confirmou a preservação das configurações selecionadas e do estado dos serviços. A Etapa 1 está validada no escopo de leitura na VM DEV. O histórico e a interface seguem em etapas separadas. [Plano da Fase 03](PHASE_03_PLAN.md)
+
+## Etapa 2 · Histórico SQLite e retenção
+
+Build 000011. O histórico oferece janelas de 1 h, 24 h e 7 dias. O teste sintético preenche 10.080 minutos, avança um minuto e confere o descarte do mais antigo. Também cobre concorrência, relógio atrasado, lacunas, banco desconhecido, permissões Unix e rollback da expiração em falha de escrita. [ADR 0010](../decisions/0010-metrics.md)
+
+No Windows, 13 testes passaram e 10 foram pulados por requisitos de plataforma. O CI usa a opção --direct de tests/integration/metrics_periodic.py para conferir a gravação sem systemd. Na VM, a execução padrão solicita duas coletas com timer transitório de 60 s, confere intervalo de 55 a 65 s e CPU, remove o banco e compara configurações selecionadas e estado dos serviços. Validação periódica na VM pendente. Nenhuma instalação permanente nesta etapa.

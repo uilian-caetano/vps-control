@@ -1,0 +1,17 @@
+[Unit]
+Description=VPS Control local metrics
+
+[Service]
+Type=oneshot
+User=vps-control-panel
+StateDirectory=vps-control-metrics
+StateDirectoryMode=0700
+UMask=0077
+ExecStart=/usr/bin/python3 -I -B /opt/vps-control-panel/agent/src/metrics_history.py /var/lib/vps-control-metrics
+TimeoutStartSec=15s
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+NoNewPrivileges=yes
+InaccessiblePaths=-/var/lib/vps-control-panel -/etc/vps-control-panel
+RestrictAddressFamilies=AF_UNIX

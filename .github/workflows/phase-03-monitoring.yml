@@ -3,9 +3,9 @@ name: Testes do coletor da Fase 03
 on:
   push:
     branches: [main, "feature/**", "fix/**"]
-    paths: ["agent/**", "tests/integration/collector_read_smoke.py", ".github/workflows/phase-03-monitoring.yml"]
+    paths: ["agent/**", "tests/integration/collector_read_smoke.py", "tests/integration/metrics_periodic.py", "database/metrics_v1.sql", "installer/templates/vps-control-metrics.*", ".github/workflows/phase-03-monitoring.yml"]
   pull_request:
-    paths: ["agent/**", "tests/integration/collector_read_smoke.py", ".github/workflows/phase-03-monitoring.yml"]
+    paths: ["agent/**", "tests/integration/collector_read_smoke.py", "tests/integration/metrics_periodic.py", "database/metrics_v1.sql", "installer/templates/vps-control-metrics.*", ".github/workflows/phase-03-monitoring.yml"]
 
 permissions:
   contents: read
@@ -28,3 +28,5 @@ jobs:
         run: python3 -m unittest discover -s agent/tests -v
       - name: Comparar coleta sem root com proc e df
         run: python3 -I -B tests/integration/collector_read_smoke.py
+      - name: Conferir banco temporário sem root
+        run: python3 -I -B tests/integration/metrics_periodic.py --direct

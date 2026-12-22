@@ -1,5 +1,9 @@
 # Histórico de alterações
 
+## 0.3.0 em desenvolvimento · build 000011
+
+- Histórico SQLite privado com retenção de sete dias, modelos systemd e ensaio temporário de coleta por minuto.
+
 ## 0.3.0 em desenvolvimento · build 000010
 
 - Coletor de métricas do Debian por CLI, com leitura de CPU, carga, RAM, swap, disco, inodes e tempo de atividade.

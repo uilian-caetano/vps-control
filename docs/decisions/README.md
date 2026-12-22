@@ -10,4 +10,6 @@
 - [ADR 0008 · TOTP e recuperação do administrador](0008-totp-and-admin-recovery.md)
 - [ADR 0009 · Limites de autenticação e retenção da auditoria](0009-auth-limits-and-audit-retention.md)
 
+- [ADR 0010 · Histórico de métricas](0010-metrics.md)
+
 Registre contexto, decisão, consequências e status em cada ADR.
