@@ -29,4 +29,4 @@ Na VM DEV, o `LAST` do systemd confirmou o disparo automático do timer antes do
 
 ## Próxima atividade
 
-A Fase 03 prevê dashboard e monitoramento. O plano e os riscos serão apresentados antes da implementação, que aguarda aprovação do mantenedor. [Roadmap](ROADMAP.md)
+A Fase 03 prevê dashboard e monitoramento. O plano de implementação, os riscos e a validação isolada na VM Debian 13 estão disponíveis para aprovação antes do início do código. [Plano da Fase 03](docs/reports/PHASE_03_PLAN.md)
