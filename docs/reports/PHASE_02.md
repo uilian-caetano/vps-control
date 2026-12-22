@@ -111,3 +111,14 @@ O mantenedor executou pelo MobaXterm o ensaio da revisão `a5169f0`, com SHA-256
 | Tentativa com senha inválida | 7 | 61,3 ms | 87,3 ms | 87,3 ms |
 
 Foram concluídos sete logins com TOTP e sete rejeições HTTP `401` esperadas, com zero respostas inesperadas. A RAM média da VM subiu 27,9 MiB sob carga e ficou abaixo de 500 MiB em repouso, a meta inicial do perfil Lite. O p95 coincidiu com o maior valor observado em cada série curta. A medição caracteriza o custo Argon2id atual nesse perfil local e de curta duração. Os serviços e as configurações existentes foram preservados, e o ambiente de ensaio foi removido. [Procedimento de medição](../installation/INSTALLATION.md#medir-a-autenticação-no-perfil-lite) · [CI da Fase 02](https://github.com/uilian-caetano/vps-control/actions/runs/51158603305)
+
+### Critérios para o encerramento da Fase 02
+
+| Critério | Evidência e situação |
+| --- | --- |
+| Primeiro administrador, migrações e recuperação de dados | Bootstrap e migrações validados. O teste de integração acrescenta uma cópia consistente do SQLite no esquema 4 com `VACUUM INTO` e verifica a integridade, a recuperação do administrador na cópia, a revogação do estado anterior e o novo cadastro TOTP. O banco de origem permanece válido. [SQLite · VACUUM INTO](https://www.sqlite.org/lang_vacuum.html#vacuuminto) |
+| Autenticação, sessões, auditoria e consumo | Login com segundo fator, recuperação, limites, retenção e medição Lite validados no ambiente isolado da VM. |
+| HTTPS administrativo no navegador e ativação permanente | Pendente. O ensaio anterior validou HTTPS com cliente automatizado e certificado temporário. A instalação precisa validar a confiança do certificado no navegador e o pool, o socket e o timer nos serviços permanentes. |
+| Recuperação e rollback da instalação permanente | Pendente. A cópia sintética verifica a recuperação dos dados. A instalação candidata precisa demonstrar o retorno ao estado anterior em caso de falha de configuração ou ativação. |
+
+A próxima ativação proposta fica restrita à VM de desenvolvimento. O ensaio deve usar um endereço administrativo em loopback, porta dedicada e acesso pelo túnel SSH autorizado. O certificado deve corresponder ao nome usado no navegador e ter confiança configurada para o teste. O site, o pool e o timer devem ter arquivos próprios. Antes da ativação, confirme destinos livres, valide a configuração candidata, registre o estado inicial dos serviços e verifique a restauração do banco com a chave guardada separadamente. [Nginx · Configuração HTTPS](https://nginx.org/en/docs/http/configuring_https_servers.html) · [Plano e riscos da Fase 02](../security/PHASE_02_PLAN.md)

@@ -88,14 +88,52 @@ try {
     $session = $auth->session($attempt['token'], $now);
     check($auth->verifyChallenge($session, $replacement[0], true, $now + 600) === null,
         'Desafio expirado consumiu código.');
-    check($auth->verifyChallenge($session, $replacement[0], true, $now) !== null, 'Código novo não funcionou.');
+    $recovered = $auth->verifyChallenge($session, $replacement[0], true, $now);
+    check($recovered !== null, 'Código novo não funcionou.');
     $attempt = start($auth, $password, $now);
     check($auth->verifyChallenge($auth->session($attempt['token'], $now), $replacement[0], true, $now) === null,
         'Código de recuperação foi reutilizado.');
     $events = $database->query('SELECT event FROM administrator_mfa_events ORDER BY id')->fetchAll(PDO::FETCH_COLUMN);
     check($events === ['totp_enrolled', 'recovery_codes_replaced', 'recovery_code_used'], 'Auditoria de MFA incompleta.');
+
+    PanelDatabase::migrateAuthSecurity($database);
+    $snapshot = $directory . DIRECTORY_SEPARATOR . 'restored.sqlite3';
+    $copy = $database->prepare('VACUUM INTO ?');
+    $copy->execute([$snapshot]);
+    $copy->closeCursor();
+    chmod($snapshot, 0600);
+    $restored = PanelDatabase::open($snapshot);
+    check(PanelDatabase::version($restored) === 4 && $restored->query('PRAGMA integrity_check')->fetchColumn() === 'ok',
+        'A cópia restaurada não passou na verificação de integridade.');
+
+    $newPassword = 'synthetic replacement password after restoring SQLite';
+    Mfa::recoverAdministrator($restored, 'validacao-admin', $newPassword, $now);
+    $restoredMfa = new Mfa($restored, $key);
+    $restoredAuth = new Authentication($restored, $restoredMfa);
+    check($restoredAuth->session($recovered['token'], $now) === null &&
+        $restoredAuth->session($attempt['token'], $now) === null &&
+        (int) $restored->query('SELECT COUNT(*) FROM administrator_totp')->fetchColumn() === 0 &&
+        (int) $restored->query('SELECT COUNT(*) FROM administrator_recovery_codes')->fetchColumn() === 0,
+        'A recuperação da cópia restaurada manteve sessão, desafio, semente ou código antigo.');
+    $anonymous = $restoredAuth->startAnonymous($now);
+    check($restoredAuth->signIn($restoredAuth->session($anonymous['token'], $now), 'validacao-admin', $password, $now) === null,
+        'A senha antiga ainda funciona na cópia recuperada.');
+    $pending = start($restoredAuth, $newPassword, $now);
+    $session = $restoredAuth->session($pending['token'], $now);
+    $freshSeed = $restoredMfa->enrollment($restoredAuth->challenge($session, $now));
+    check($freshSeed !== null && $freshSeed !== $seed, 'A cópia recuperada não exigiu uma semente nova.');
+    $active = $restoredAuth->verifyChallenge($session, TOTP::createFromSecret($freshSeed)->at($now), false, $now);
+    check($active !== null && count($active['recovery_codes']) === 8 &&
+        (int) $restored->query("SELECT COUNT(*) FROM security_audit_events WHERE event = 'cli_recovery'")->fetchColumn() === 1,
+        'O novo cadastro na cópia restaurada ou o evento de recuperação falhou.');
+    check((new Authentication($database, $mfa))->session($recovered['token'], $now) !== null &&
+        $database->query('SELECT password_hash FROM administrators')->fetchColumn() === $hash,
+        'A recuperação na cópia alterou o banco original.');
+
+    $copy = $restoredAuth = $restoredMfa = $restored = null;
     $wrongKey = $legacy = $mfa = $auth = $database = null;
     echo "OK migração de MFA, proteção da semente, expiração, limite por desafio, rotação e consumo único.\n";
+    echo "OK restauração do SQLite, recuperação do administrador e novo TOTP em cópia isolada.\n";
 } finally {
     foreach (glob($directory . DIRECTORY_SEPARATOR . '*') as $file) {
         unlink($file);

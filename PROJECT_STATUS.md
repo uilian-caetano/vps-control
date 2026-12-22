@@ -27,4 +27,4 @@ A medição Lite de autenticação registrou 342,7 MiB de RAM média em repouso 
 
 ## Próxima atividade
 
-A ativação permanente do painel e do timer de retenção segue pendente. A medição atual caracteriza o perfil Lite em execução local curta. A avaliação de capacidade em produção permanece para homologação. [Plano da Fase 02](docs/security/PHASE_02_PLAN.md)
+A revisão de encerramento acrescentou um teste de recuperação do administrador em cópia do SQLite no esquema 4. Aguarda autorização a ativação permanente na VM de desenvolvimento, com verificação de HTTPS no navegador, timer de retenção e rollback da configuração. A avaliação de capacidade em produção permanece para homologação. [Relatório da Fase 02](docs/reports/PHASE_02.md#critérios-para-o-encerramento-da-fase-02)
