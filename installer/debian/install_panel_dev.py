@@ -3,6 +3,7 @@
 import argparse
 import contextlib
 import fcntl
+import hashlib
 import http.client
 import os
 from pathlib import Path
@@ -108,10 +109,11 @@ def create_files(app, config, data, units, fpm_runtime, web_runtime, web):
     base = "NoNewPrivileges=yes\nPrivateTmp=yes\nPrivateDevices=yes\nProtectHome=yes\nProtectSystem=strict\nUMask=0077\n"
     write_new(units / FPM_UNIT, f"[Unit]\nDescription=VPS Control DEV PHP-FPM\n[Service]\nType=exec\n"
               f"RuntimeDirectory={fpm_runtime.name}\nRuntimeDirectoryMode=0755\n"
-              f"ExecStart={FPM} -F -y {config}/fpm.conf\n{base}ReadWritePaths={data}\nRestrictAddressFamilies=AF_UNIX\n")
+              f"ExecStart={FPM} -F -y {config}/fpm.conf\nRestart=on-failure\n{base}"
+              f"ReadWritePaths={data}\nRestrictAddressFamilies=AF_UNIX\n")
     write_new(units / WEB_UNIT, f"[Unit]\nDescription=VPS Control DEV HTTPS\nRequires={FPM_UNIT}\nAfter={FPM_UNIT}\n"
               f"[Service]\nType=exec\nUser={web.pw_name}\nGroup=www-data\nRuntimeDirectory={web_runtime.name}\n"
-              f"ExecStart={NGINX} -e stderr -p {web_runtime}/ -c {config}/nginx.conf\n{base}"
+              f"ExecStart={NGINX} -e stderr -p {web_runtime}/ -c {config}/nginx.conf\nRestart=on-failure\n{base}"
               "RestrictAddressFamilies=AF_UNIX AF_INET\nCapabilityBoundingSet=\n[Install]\nWantedBy=multi-user.target\n")
     for unit in (PRUNE_UNIT, TIMER_UNIT):
         write_new(units / unit, render(unit, {"PANEL_APP": app, "PANEL_DATABASE": database, "PANEL_DATABASE_DIRECTORY": data}))
@@ -122,7 +124,16 @@ def systemctl(*args, **options):
 
 
 def existing_state():
-    return systemctl("show", "-p", "MainPID,ActiveState", *INDEPENDENT_UNITS, capture_output=True).stdout
+    services = systemctl("show", "-p", "MainPID,ActiveState", *INDEPENDENT_UNITS, capture_output=True).stdout
+    files = {}
+    for root in ("/etc/nginx", "/etc/php/8.4/fpm", "/etc/ssh", "/etc/vps-control"):
+        for path in Path(root).rglob("*"):
+            if path.is_symlink():
+                files[path] = os.readlink(path)
+            elif path.is_file():
+                with path.open("rb") as source:
+                    files[path] = hashlib.file_digest(source, "sha256").hexdigest()
+    return services, files
 
 
 def preflight():
@@ -147,16 +158,14 @@ def preflight():
 
 
 def syntax_check(config, units, fpm_runtime, web_runtime, web):
-    fpm_runtime.mkdir(mode=0o755)
-    web_runtime.mkdir(mode=0o700)
-    os.chown(web_runtime, web.pw_uid, web.pw_gid)
-    try:
+    with contextlib.ExitStack() as cleanup:
+        for directory, mode in ((fpm_runtime, 0o755), (web_runtime, 0o700)):
+            directory.mkdir(mode=mode)
+            cleanup.callback(shutil.rmtree, directory)
+        os.chown(web_runtime, web.pw_uid, web.pw_gid)
         run(FPM, "-t", "-y", config / "fpm.conf")
         run(RUNUSER, "-u", web.pw_name, "--", NGINX, "-t", "-e", "stderr", "-p", f"{web_runtime}/", "-c", config / "nginx.conf")
         run("/usr/bin/systemd-analyze", "verify", *(units / unit for unit in UNITS))
-    finally:
-        shutil.rmtree(web_runtime)
-        shutil.rmtree(fpm_runtime)
 
 
 def bootstrap(username):
@@ -170,12 +179,16 @@ def bootstrap(username):
     run(*prefix, APP / "src/bin/auth-security.php", "migrate", database)
 
 
+def listeners():
+    return run("/usr/bin/ss", "-H", "-ltn", f"sport = :{PORT}", capture_output=True, text=True).stdout.splitlines()
+
+
 def verify():
     for unit in (FPM_UNIT, WEB_UNIT, TIMER_UNIT):
         systemctl("is-active", "--quiet", unit)
     for unit in (WEB_UNIT, TIMER_UNIT):
         systemctl("is-enabled", "--quiet", unit)
-    sockets = run("/usr/bin/ss", "-H", "-ltn", f"sport = :{PORT}", capture_output=True, text=True).stdout.splitlines()
+    sockets = listeners()
     require(len(sockets) == 1 and sockets[0].split()[3] == f"127.0.0.1:{PORT}", "listener divergente do loopback")
     context = ssl.create_default_context(cafile=str(CONFIG / "tls/ca.crt"))
     for path, status in (("/healthz", 200), ("/login", 200), ("/admin", 303), ("/private/panel.sqlite3", 404),
@@ -197,10 +210,14 @@ def activate():
     systemctl("enable", "--now", WEB_UNIT)
     for _ in range(50):
         try:
-            with socket.create_connection(("127.0.0.1", PORT), timeout=0.2):
-                break
+            if Path("/run/vps-control-panel-fpm/panel.sock").is_socket():
+                with socket.create_connection(("127.0.0.1", PORT), timeout=0.2):
+                    break
         except OSError:
-            time.sleep(0.1)
+            pass
+        time.sleep(0.1)
+    else:
+        raise RuntimeError("socket PHP-FPM ou listener HTTPS não ficou pronto")
     systemctl("start", PRUNE_UNIT)
     systemctl("enable", "--now", TIMER_UNIT)
     verify()
@@ -214,19 +231,29 @@ def install(username):
     require((SOURCE / "vendor/autoload.php").is_file(), "dependências Composer ausentes no pacote")
     with open("/dev/tty", "rb", buffering=0):
         pass
-    for root, mode in ((APP, 0o755), (CONFIG, 0o755), (DATA, 0o700), (CONFIG / "mfa", 0o700)):
-        root.mkdir(mode=mode)
-    for root in (DATA, CONFIG / "mfa"):
-        os.chown(root, panel.pw_uid, panel.pw_gid)
-    for name in ("src", "database", "vendor"):
-        shutil.copytree(SOURCE / name, APP / name)
-    (APP / "installer/debian").mkdir(parents=True)
-    shutil.copyfile(Path(__file__).resolve(), APP / "installer/debian/install_panel_dev.py")
-    fpm_runtime, web_runtime = Path("/run/vps-control-panel-fpm"), Path("/run/vps-control-panel-web")
-    init_tls(CONFIG, web)
-    create_files(APP, CONFIG, DATA, UNIT_DIR, fpm_runtime, web_runtime, web)
-    syntax_check(CONFIG, UNIT_DIR, fpm_runtime, web_runtime, web)
-    bootstrap(username)
+    with contextlib.ExitStack() as cleanup:
+        for root, mode in ((APP, 0o755), (CONFIG, 0o755), (DATA, 0o700)):
+            root.mkdir(mode=mode)
+            cleanup.callback(shutil.rmtree, root)
+        (CONFIG / "mfa").mkdir(mode=0o700)
+        for root in (DATA, CONFIG / "mfa"):
+            os.chown(root, panel.pw_uid, panel.pw_gid)
+        for name in ("src", "database", "vendor"):
+            shutil.copytree(SOURCE / name, APP / name)
+        (APP / "installer/debian").mkdir(parents=True)
+        shutil.copyfile(Path(__file__).resolve(), APP / "installer/debian/install_panel_dev.py")
+        fpm_runtime, web_runtime = Path("/run/vps-control-panel-fpm"), Path("/run/vps-control-panel-web")
+        init_tls(CONFIG, web)
+        with tempfile.TemporaryDirectory(prefix="vps-panel-units-", dir="/run") as directory:
+            candidates = Path(directory)
+            create_files(APP, CONFIG, DATA, candidates, fpm_runtime, web_runtime, web)
+            syntax_check(CONFIG, candidates, fpm_runtime, web_runtime, web)
+            bootstrap(username)
+            for unit in UNITS:
+                destination = UNIT_DIR / unit
+                write_new(destination, (candidates / unit).read_text(encoding="utf-8"))
+                cleanup.callback(destination.unlink)
+        cleanup.pop_all()
     systemctl("daemon-reload")
     try:
         activate()
@@ -268,6 +295,7 @@ def main():
             verify()
         elif args.action == "deactivate":
             stop_panel()
+            require(not listeners(), "a porta do painel ainda está em escuta")
             print("OK painel e timer desativados. Dados e configurações preservados.", flush=True)
         else:
             try:
