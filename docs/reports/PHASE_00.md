@@ -13,7 +13,7 @@ Fundação do projeto com pastas reservadas por componente, governança, requisi
 - Verificação TCP do encaminhamento SSH com o cliente de rede do PowerShell.
 - Checagem de estrutura, links Markdown, versão/build, exclusões do Git e revisão dos candidatos ao índice por caminhos e padrões de segredos.
 
-O relatório privado registra resultados do virtualizador, SSH e ferramentas do ambiente. A validação TCP foi bem-sucedida. A VM ainda está sem snapshot e o teste autenticado permanece bloqueado pela verificação da chave do host e pela disponibilidade de identidade compatível.
+O relatório privado registra resultados do virtualizador, SSH e ferramentas do ambiente. O snapshot foi criado com a VM desligada. Depois de iniciá-la, foram verificados o alcance TCP e a identidade do servidor SSH usando a impressão digital anteriormente registrada no cliente. A sessão autenticada foi confirmada no cliente. O mantenedor executou o inventário de leitura da VM Debian 13 pela sessão SSH e confirmou o acesso sudo. Os resultados do ambiente estão registrados localmente.
 
 ## Git e publicação
 

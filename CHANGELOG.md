@@ -1,5 +1,11 @@
 # Histórico de alterações
 
+## 0.1.0 em desenvolvimento · build 000002
+
+- Preflight Debian com inspeção, dry-run e códigos de saída documentados.
+- Contrato inicial do agente local com autenticação do processo cliente e limites de mensagens e tempo.
+- Inventário de desenvolvimento e validação SSH concluídos para encerrar a Fase 00.
+
 ## 0.0.1 · build 000001
 
 - Estrutura inicial para aplicação, agente, instalador, configurações, banco, testes, documentação e distribuição.

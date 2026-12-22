@@ -1,0 +1,15 @@
+# Fase 01 · Abertura
+
+**Versão alvo** 0.1.0 · **Build** 000002
+
+Objetivo desta etapa: verificar pré-requisitos do ambiente sem modificá-lo e documentar a primeira interface entre o painel e o agente. Dependências de produção da etapa de instalação foram conferidas no catálogo do Debian 13.
+
+- O [preflight](../../installer/debian/preflight.sh) oferece inspeção local e consulta de candidatos do APT. Os pisos do perfil Lite são provisórios.
+- O [contrato do agente](../architecture/AGENT_PROTOCOL.md) define transporte, identidade, limites, respostas e a operação `ping` planejada.
+- A [decisão de arquitetura](../decisions/0003-preflight-and-agent-contract.md) registra o recorte da entrega.
+
+## Verificação desta entrega
+
+A sintaxe e a interface foram verificadas no Git Bash. Ajuda, opção inválida e host incompatível retornaram os códigos esperados. Um ambiente simulado testou inspeção e dry-run bem-sucedidos, candidato APT ausente, porta ocupada, pouco espaço, arquitetura incompatível, caminho de instalação anterior e versão Debian incompatível. A execução do preflight na VM Debian permanece pendente.
+
+A implementação do serviço do agente, a instalação de pacotes e a configuração do servidor permanecem pendentes. A VM de desenvolvimento manteve seu snapshot base e foi usada nesta sessão para fechar o inventário da Fase 00.

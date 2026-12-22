@@ -2,22 +2,21 @@
 
 | Campo | Situação |
 | --- | --- |
-| Versão | 0.0.1 |
-| Build | 000001 |
-| Fase | 00 · Preparação |
-| Estrutura e documentação | Implementadas e verificadas |
-| Aplicação, agente e instalador | Planejados |
-| Licença | MIT, confirmada pelo mantenedor |
-| Última atividade | Primeiro push da branch main, com conferência do commit remoto |
-| Git local | Branch `main`. Identidade do commit inicial limitada a essa operação. |
-| Publicação | [Repositório público no GitHub](https://github.com/uilian-caetano/vps-control), com a branch main sincronizada |
+| Versão | 0.1.0 em desenvolvimento |
+| Build | 000002 |
+| Fase | 01 · Arquitetura e instalador inicial |
+| Última atividade | Fase 00 concluída. Preflight e contrato inicial do agente preparados. |
+| Instalador | Inspeção e dry-run implementados. Instalação e rollback planejados. |
+| Agente e aplicação | Contrato inicial documentado. Serviços e painel planejados. |
+| Git e publicação | Fase 01 na branch `feature/debian-preflight`. [Repositório público no GitHub](https://github.com/uilian-caetano/vps-control) |
+| Licença | MIT |
 
 ## Verificações
 
-A ferramenta do virtualizador identificou a VM em execução e confirmou que a VM ainda está sem snapshot. A porta SSH respondeu via TCP. A autenticação SSH foi autorizada e segue pendente de uma referência confiável da chave do host e de um cliente ou agente compatível com a identidade disponível. O inventário Debian depende dessa validação.
+Na Fase 00, o snapshot foi criado com a VM desligada. A porta SSH respondeu, a impressão digital do servidor coincidiu com a referência do cliente e a sessão autenticada foi confirmada. O inventário do Debian e a validação de sudo foram concluídos com a saída do mantenedor. O inventário específico permanece em `.local/`. [Relatório da Fase 00](docs/reports/PHASE_00.md)
 
-A primeira entrega contém documentação e estrutura. Consulte o [relatório da Fase 00](docs/reports/PHASE_00.md) e o [roadmap](ROADMAP.md). Os resultados específicos do ambiente são locais.
+Na Fase 01, os pacotes base foram verificados no catálogo Debian. O preflight passou na validação de sintaxe, da interface de linha de comando e de cenários simulados. A execução em Debian real ainda deve ser homologada. [Relatório da Fase 01](docs/reports/PHASE_01.md)
 
-## Próxima atividade
+## Próxima atividade autorizada
 
-Concluir os itens pendentes da Fase 00. A Fase 01 propõe detalhar o contrato do agente e elaborar o preflight do instalador Debian, mediante aprovação do mantenedor.
+Executar e homologar o preflight na VM, implementar a operação local `ping` e preparar a instalação inicial com proteção de configurações. A [Fase 02](ROADMAP.md) depende da entrega da Fase 01 e da aprovação do mantenedor.
