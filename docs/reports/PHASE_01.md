@@ -1,6 +1,20 @@
-# Fase 01 · Abertura
+# Fase 01 · Arquitetura e instalador inicial
 
-**Versão em desenvolvimento** 0.1.0 · **Build atual** 000004
+**Versão** 0.1.0 · **Build** 000004 · **Estado** encerrada no ambiente de desenvolvimento.
+
+## Encerramento
+
+| Entrega | Resultado |
+| --- | --- |
+| Preflight e pacotes base | Inspeção e dry-run com código 0 em Debian 13 amd64. Download APT confirmado. Pacotes base instalados com backup anterior, configuração verificada e serviços ativos. |
+| Agente local | `ping` e rejeição de UID indevido validados. Instalação permanente, rollback e reinstalação confirmados na VM. O journal após reboot sustentou a ativação sob demanda. |
+| Integração web inicial | HTTP 200 com Nginx temporário, FastCGI, PHP-FPM e gravação e leitura via PDO SQLite em memória. |
+| Base Lite | 305,3 MiB em repouso e 306,0 MiB em carga, em média. Duas janelas de 30 s, 120 requisições bem-sucedidas a 4 req/s, p95 de 2,1 ms e swap sem uso. |
+| Revisão | Código da entrega conferido contra a execução bem-sucedida do CI Linux. Sintaxe shell, testes aplicáveis ao Windows, integridade Git e exclusão de arquivos privados conferidas no encerramento. |
+
+O fechamento cobre Debian 13 amd64 na VM de desenvolvimento. Permanecem pendentes o provisionamento HTTP permanente do painel, SQLite persistente com migrações e restauração, o diagnóstico da confiança TLS para o GitHub na VM e a homologação em outras arquiteturas, VPS real e carga prolongada. O rollback validado cobre o agente. O backup anterior à instalação dos pacotes base foi verificado quanto à leitura, com restauração ainda fora do ensaio.
+
+[Plano e riscos da Fase 02](../security/PHASE_02_PLAN.md)
 
 ## Preflight · build 000002
 
@@ -24,7 +38,7 @@ O mantenedor executou o script do commit `5f6556d`, reconstruído em um arquivo 
 | `--inspect` | Código 0, sem bloqueios |
 | `--dry-run` | Código 0, sem bloqueios. O índice APT local apresentou candidatos para Nginx, PHP-FPM, extensão SQLite e Python. |
 
-As tentativas anteriores pararam durante a obtenção do arquivo. O Wget da VM rejeitou o certificado do destino HTTPS por emissor desconhecido, e as tentativas com SFTP não encontraram o arquivo nos caminhos consultados. A transferência do conteúdo pelo próprio bloco de terminal permitiu validar o preflight sem alterar a confiança TLS. O acesso HTTPS da VM ao GitHub e o download efetivo de pacotes APT continuam fora da evidência desta execução.
+As tentativas anteriores pararam durante a obtenção do arquivo. O Wget da VM rejeitou o certificado do destino HTTPS por emissor desconhecido, e as tentativas com SFTP não encontraram o arquivo nos caminhos consultados. A transferência do conteúdo pelo próprio bloco de terminal permitiu validar o preflight sem alterar a confiança TLS. Esse ensaio não avaliou a confiança HTTPS para o GitHub nem o download de pacotes APT. O teste posterior de APT está documentado adiante.
 
 O preflight foi executado na VM de desenvolvimento, que mantém o snapshot base.
 

@@ -2,6 +2,8 @@
 
 Cada fase depende da avaliação da entrega anterior e da aprovação do mantenedor. As versões são previsões.
 
+A [Fase 01](docs/reports/PHASE_01.md) foi encerrada na versão 0.1.0, build 000004, no escopo de desenvolvimento. O [plano da Fase 02](docs/security/PHASE_02_PLAN.md) aguarda aprovação.
+
 | Fase | Versão | Entrega |
 | --- | --- | --- |
 | 00 | 0.0.1 | Organização, inventário, documentação e GitHub |
