@@ -93,4 +93,17 @@ O mantenedor executou o teste em uma área temporária. O bloco chegou à mensag
 | `php8.4-sqlite3` | `8.4.29-1~deb13u1` | `trixie-security/main` |
 | `python3` | `3.13.5-1` | `trixie/main` |
 
-O teste confirmou o acesso às fontes APT configuradas e o download dos quatro pacotes. Os repositórios acessados usaram HTTP. A confiança TLS no GitHub, a resolução completa das dependências e a instalação do painel ficam fora da evidência do teste.
+O teste confirmou o acesso às fontes APT configuradas e o download dos quatro pacotes por HTTP. A confiança TLS da VM no GitHub ficou fora da evidência do teste.
+
+### Instalação dos pacotes base na VM Debian 13
+
+A simulação foi repetida depois de atualizar os índices do sistema. O APT previu 12 pacotes novos, zero atualizações e zero remoções. As portas TCP 80 e 443 estavam sem escuta antes da instalação. O mantenedor criou um backup local dos caminhos de configuração existentes e do inventário de pacotes antes de aplicar o plano. O caminho particular do backup foi registrado apenas na documentação local.
+
+| Verificação | Resultado |
+| --- | --- |
+| `dpkg-query` | Nginx `1.26.3-3+deb13u12`, PHP-FPM e PHP SQLite `8.4.29-1~deb13u1`, e Python `3.13.5-1` com estado `ii`. O Python já estava instalado. |
+| `nginx -t` | Sintaxe e teste da configuração aprovados |
+| `php-fpm8.4 -t` | Teste da configuração aprovado |
+| Estado final | `nginx`, `php8.4-fpm` e `vps-control-agent.socket` ativos |
+
+A evidência cobre a instalação dos pacotes e os testes de configuração e estado dos serviços. A integração HTTP/PHP, o uso de SQLite pelo runtime do painel e a medição de recursos do perfil Lite seguem pendentes.
