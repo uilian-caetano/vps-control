@@ -28,9 +28,20 @@ jobs:
           persist-credentials: false
       - name: Testar o agente e a preparação do instalador
         run: |
+          command -v php
           python3 -m unittest discover -s agent/tests -v
           python3 -m unittest discover -s tests/installer -v
           sh -n installer/debian/preflight.sh
       - name: Validar unidades systemd
         run: |
           systemd-analyze verify installer/templates/vps-control-agent.socket installer/templates/vps-control-agent.service
+      - name: Validar contas e permissões em uma árvore descartável
+        run: |
+          sandbox=$(mktemp -d)
+          staged="$sandbox/review"
+          python3 installer/debian/prepare_agent.py --target-root "$sandbox" stage "$staged"
+          sudo systemd-sysusers --root="$staged" vps-control.conf
+          sudo systemd-tmpfiles --root="$staged" --create vps-control.conf
+          group_id=$(awk -F: '$1 == "vps-control-ipc" && $4 == "vps-control-panel" { print $3 }' "$staged/etc/group")
+          test -n "$group_id"
+          test "$(stat -c '%a:%u:%g' "$staged/run/vps-control")" = "750:0:$group_id"
