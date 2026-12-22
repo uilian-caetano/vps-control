@@ -67,8 +67,17 @@ O mantenedor executou no MobaXterm o bloco de validação com os arquivos do ins
 | Configurações verificadas | Estado inicial dos caminhos de SSH, Nginx e PHP-FPM conferidos pelo bloco preservado |
 | Estado final | Serviço ativo como `vps-control-agent`, socket ativo e `UnitFileState=enabled` |
 
-### Primeira verificação após reboot
+### Verificação após reboot
 
-Na sessão após o reboot relatado, o socket apresentou `UnitFileState=enabled`, `ActiveState=active` e `SubState=running`. O agente já tinha `ActiveState=active` e um PID antes do `ping` de teste. A checagem que exige o estado `listening` antes da primeira conexão encerrou o bloco antes do envio do `ping`.
+O journal exibiu IDs distintos para o boot anterior e o atual. O ID do boot atual corresponde ao que foi exibido na verificação inicial. Os seguintes tempos são relativos ao boot atual.
 
-A captura mostra um único ID de boot. Ela documenta o socket habilitado e ativo na sessão observada, mas não fornece a comparação entre os boots nem demonstra que o `ping` foi o gatilho após o reboot. O próximo diagnóstico é consultar a sequência de eventos no journal, as dependências e a origem das unidades carregadas. O download de pacotes para o painel permanece pendente. [Guia de instalação](../installation/INSTALLATION.md) · [Decisão de arquitetura](../decisions/0005-agent-installation-rollback.md)
+| Tempo | Evento |
+| --- | --- |
+| 10,118 s | Socket Unix entrou em escuta |
+| 54,569 s | systemd iniciou a ativação do serviço |
+| 54,611 s | Serviço iniciou |
+| 54,753 s | Agente registrou um `ping` autorizado com `outcome=ok` |
+
+O systemd indicou `TriggeredBy=vps-control-agent.socket`, carregou o arquivo definitivo do serviço e mostrou `DropInPaths`, `WantedBy` e `RequiredBy` vazios. O intervalo de aproximadamente 44,45 s entre a escuta e o início da ativação, seguido do `ping` bem-sucedido, sustenta que o serviço foi ativado sob demanda pelo socket. A auditoria registra o UID do cliente e a operação, mas não identifica o programa que enviou a solicitação.
+
+Isso explica o estado `running` do socket e o serviço ativo no começo do teste manual. A checagem do teste manual encerrou o bloco antes de enviar outro `ping`. O download de pacotes para o painel permanece pendente. [Guia de instalação](../installation/INSTALLATION.md) · [Decisão de arquitetura](../decisions/0005-agent-installation-rollback.md)
