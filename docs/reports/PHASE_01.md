@@ -112,4 +112,21 @@ A evidência cobre a instalação dos pacotes e os testes de configuração e es
 
 O mantenedor rodou o ensaio com um Nginx temporário em loopback e o socket Unix do PHP-FPM já em execução. O Nginx encaminhou a requisição por FastCGI e recebeu HTTP 200. O JSON confirmou `sapi=fpm-fcgi`, driver PDO `sqlite` e SQLite `3.46.1`. O valor lido do banco em memória foi o mesmo inserido pelo script.
 
-O bloco conferiu as configurações de Nginx e PHP-FPM e os PIDs principais antes e depois. Ambos permaneceram iguais e a instância e os arquivos temporários foram removidos. A evidência cobre o fluxo com a configuração temporária e SQLite em memória. O provisionamento HTTP permanente do painel, a persistência em arquivo e as medições do perfil Lite seguem fora deste ensaio.
+O bloco conferiu as configurações de Nginx e PHP-FPM e os PIDs principais antes e depois. Ambos permaneceram iguais e a instância e os arquivos temporários foram removidos. A evidência cobre o fluxo com a configuração temporária e SQLite em memória. O provisionamento HTTP permanente do painel e a persistência em arquivo seguem fora deste ensaio.
+
+### Medição inicial do perfil Lite na VM Debian 13
+
+O mantenedor mediu 30 segundos em repouso e 30 segundos sob carga, com amostras a cada segundo. A VM tinha 967,1 MiB de RAM visível. A carga usou dois clientes locais, limitados a quatro requisições por segundo, contra uma instância temporária do Nginx que encaminhou as requisições ao PHP-FPM existente. Cada requisição gravou e leu um valor de teste via PDO SQLite em memória.
+
+| Métrica | Repouso | Carga controlada |
+| --- | --- | --- |
+| CPU da VM, média / pico amostrado | 1,1% / 2,5% | 1,3% / 2,6% |
+| RAM estimada da VM, média / pico amostrado | 305,3 / 305,5 MiB | 306,0 / 307,0 MiB |
+| Swap usada, média / pico amostrado | 0,0 / 0,0 MiB | 0,0 / 0,0 MiB |
+| Memória média do cgroup Nginx existente | 3,2 MiB | 3,2 MiB |
+| Memória média do cgroup PHP-FPM | 10,6 MiB | 10,7 MiB |
+| Memória média do cgroup agente | 7,2 MiB | 7,2 MiB |
+
+Os contadores `pswpin`, `pswpout` e `oom_kill` ficaram estáveis nas duas janelas. Foram 120 requisições bem-sucedidas, sem falhas, a 4,00 req/s. A latência local foi de 1,2 ms na mediana, 2,1 ms no p95 e 5,7 ms no máximo. O bloco confirmou os PIDs e as configurações preservados e removeu a instância e os arquivos temporários.
+
+A RAM da VM foi estimada por `MemTotal - MemAvailable`. As medições por cgroup descrevem os serviços existentes e não são adicionadas ao total da VM. O Nginx temporário e os clientes aparecem na medição global durante a carga. A base instalada ficou abaixo da meta inicial de 500 MiB em repouso, no escopo desta amostra curta e antes da implementação dos demais componentes do perfil Lite. A carga local com SQLite em memória não estabelece capacidade de produção.

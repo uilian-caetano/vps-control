@@ -5,7 +5,7 @@
 | Versão | 0.1.0 em desenvolvimento |
 | Build | 000004 |
 | Fase | 01 · Arquitetura e instalador inicial |
-| Última atividade | Fluxo Nginx → PHP-FPM → PDO SQLite validado na VM Debian 13. |
+| Última atividade | Consumo inicial da base do perfil Lite medido na VM Debian 13, em repouso e sob carga controlada. |
 | Instalador | Preflight, instalação, rollback e reinstalação do agente validados na VM Debian 13. |
 | Agente e aplicação | `ping` do agente validado por socket Unix no Debian 13. Painel e demais operações planejados. |
 | Git e publicação | Fase 01 na branch `feature/debian-preflight`. [Repositório público no GitHub](https://github.com/uilian-caetano/vps-control) |
@@ -31,6 +31,8 @@ Na VM Debian 13, o teste APT chegou ao fim após atualizar índices em uma pasta
 
 Na VM, uma instância temporária do Nginx recebeu HTTP 200 do PHP-FPM existente por FastCGI. O runtime `fpm-fcgi` gravou e leu o valor de teste com PDO SQLite 3.46.1 em memória. O bloco confirmou a preservação das configurações verificadas e dos PIDs de Nginx e PHP-FPM e removeu os arquivos temporários. [Relatório da Fase 01](docs/reports/PHASE_01.md)
 
+Na medição inicial do perfil Lite, a RAM média estimada da VM foi 305,3 MiB em repouso e 306,0 MiB sob carga de 4 requisições por segundo. As 120 requisições passaram, com p95 de 2,1 ms, sem uso de swap ou novos eventos de OOM no intervalo. [Relatório da Fase 01](docs/reports/PHASE_01.md)
+
 ## Próxima atividade
 
-Medir o consumo dos serviços do perfil Lite em repouso e sob carga controlada. A [Fase 02](ROADMAP.md) depende da entrega da Fase 01 e da aprovação do mantenedor.
+Revisar a entrega da Fase 01. A [Fase 02](ROADMAP.md) depende da aprovação do mantenedor.
