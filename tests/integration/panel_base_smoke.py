@@ -149,7 +149,8 @@ def scripted_bootstrap(command):
         exited = True
         require(not expected and os.waitstatus_to_exitcode(status) == 0
                 and b"OK primeiro administrador criado." in transcript,
-                "o bootstrap interativo não terminou com sucesso")
+                "o bootstrap interativo não terminou com sucesso: "
+                + transcript.replace(password, b"[redacted]").decode("utf-8", errors="replace")[-600:])
         require(password not in transcript, "a senha de teste apareceu na saída do terminal")
     finally:
         os.close(fd)
@@ -262,7 +263,7 @@ def main():
 
                 database = data / "panel.sqlite3"
                 username = "admin-validacao"
-                command = [RUNUSER, "--pty", "-u", PANEL, "--", PHP, "-I", "-B",
+                command = [RUNUSER, "--pty", "-u", PANEL, "--", PHP,
                            str(app / "src/bin/create-first-admin.php"), str(database), username]
                 print("=== PRIMEIRO ADMINISTRADOR EM BANCO TEMPORÁRIO ===", flush=True)
                 if args.ci:
