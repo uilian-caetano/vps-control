@@ -34,4 +34,17 @@ O preflight foi executado na VM de desenvolvimento, que mantém o snapshot base.
 - `prepare_agent.py` inspeciona os destinos. Se houver colisões, preserva os arquivos existentes e interrompe a preparação. A área de revisão contém as unidades do systemd, o agente, as configurações de identidades e diretório e um manifesto SHA-256.
 - Os testes em Linux exercitaram o socket Unix com clientes Python e PHP, rejeição de UID, prazo, formato e tamanho de mensagens. Os testes do instalador verificaram manifesto, conflitos, links simbólicos e limpeza após falha. O CI verificou a sintaxe das unidades e aplicou os arquivos de contas e diretório numa árvore descartável, confirmando o grupo dedicado e o modo `0750`. [Execução do GitHub Actions](https://github.com/uilian-caetano/vps-control/actions/runs/51122499043)
 
-A ativação de ponta a ponta pelo systemd no Debian 13, a instalação de pacotes e o rollback permanecem pendentes. [Decisão de arquitetura](../decisions/0004-agent-activation-and-staging.md) · [Guia de preparação](../installation/INSTALLATION.md)
+### Ensaio de ativação pelo systemd na VM Debian 13
+
+O mantenedor executou no MobaXterm o ensaio com uma cópia conferida por SHA-256 do agente e das duas unidades do commit `ab482ca`. As unidades adaptadas usaram nomes, caminhos em `/run` e identidades de teste. O agente rodou com UID sem privilégios, separado do UID autorizado a enviar o `ping`.
+
+| Verificação | Resultado |
+| --- | --- |
+| Integridade do agente e dos modelos | SHA-256 confirmado |
+| Socket Unix temporário | Em escuta, modo `0660` |
+| Serviço antes e depois do primeiro cliente | Inativo antes da conexão e ativado sob demanda pelo systemd |
+| Cliente com UID autorizado | Resposta JSON com `ok: true` e `status: ok` |
+| Cliente com UID não autorizado | Conexão encerrada sem resposta do protocolo |
+| Encerramento | Unidades paradas e arquivos temporários removidos |
+
+O ensaio validou a integração com o systemd e a autorização no socket Unix. O uso das identidades definitivas de serviço, a instalação permanente, o download de pacotes e o rollback ainda precisam de validação. [Decisão de arquitetura](../decisions/0004-agent-activation-and-staging.md) · [Guia de preparação](../installation/INSTALLATION.md)

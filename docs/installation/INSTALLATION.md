@@ -27,4 +27,4 @@ python3 installer/debian/prepare_agent.py stage ./agent-install-review
 
 O comando de preparação gera o agente, as unidades do systemd, os arquivos `sysusers.d` e `tmpfiles.d` e o `manifest.json` com caminhos, modos e SHA-256. O comando recusa uma área de revisão existente e escreve apenas na nova pasta indicada.
 
-A ativação em Debian deverá verificar os destinos novamente, conferir as permissões do socket e testar a comunicação de ponta a ponta. Instalação de pacotes, ativação, rollback e desinstalação permanecem planejados. [Perfis](../architecture/RESOURCE_BUDGET.md) · [Guia de SSH](../development/SSH_SETUP.md)
+O ensaio na VM Debian 13 validou a ativação sob demanda e o `ping` com unidades temporárias. Antes da instalação permanente, confira novamente os destinos, as permissões e as identidades definitivas. Instalação de pacotes, ativação permanente, rollback e desinstalação permanecem planejados. [Perfis](../architecture/RESOURCE_BUDGET.md) · [Guia de SSH](../development/SSH_SETUP.md)
