@@ -51,7 +51,13 @@ jobs:
       - name: Exercitar Nginx, PHP-FPM e bootstrap em PTY
         run: |
           systemd-sysusers "$PWD/installer/templates/vps-control-sysusers.conf"
-          python3 -I -B installer/debian/install_panel_dev.py check-templates
+          if ! python3 -I -B installer/debian/install_panel_dev.py check-templates >/tmp/panel-dev-check.log 2>&1; then
+            cat /tmp/panel-dev-check.log
+            detail=$(tail -n 8 /tmp/panel-dev-check.log | tr '\n' ' ')
+            printf '::error::%s\n' "$detail"
+            exit 1
+          fi
+          cat /tmp/panel-dev-check.log
           python3 tests/integration/panel_base_smoke.py --ci
           python3 tests/integration/panel_base_smoke.py --auth
           python3 -I -B tests/integration/panel_base_smoke.py --measure-lite

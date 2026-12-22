@@ -79,7 +79,7 @@ def init_tls(config, web):
                 "-addext", "keyUsage=critical,keyCertSign,cRLSign", "-keyout", ca_key, "-out", ca, stderr=quiet)
             run(OPENSSL, "req", "-new", "-newkey", "rsa:2048", "-noenc", "-subj", "/CN=localhost",
                 "-keyout", key, "-out", csr, stderr=quiet)
-        run(OPENSSL, "x509", "-req", "-in", csr, "-CA", ca, "-CAkey", ca_key, "-CAserial", scratch / "ca.srl",
+        run(OPENSSL, "x509", "-req", "-in", csr, "-CA", ca, "-CAkey", ca_key, "-CAserial", scratch / "ca.srl", "-CAcreateserial",
             "-days", "365", "-sha256", "-extfile", extensions, "-out", tls / "server.crt")
         run(OPENSSL, "verify", "-purpose", "sslserver", "-verify_ip", "127.0.0.1", "-CAfile", ca, tls / "server.crt")
     os.chown(key, 0, web.pw_gid)
