@@ -5,8 +5,8 @@
 | Versão | 0.1.0 em desenvolvimento |
 | Build | 000004 |
 | Fase | 01 · Arquitetura e instalador inicial |
-| Última atividade | Instalação permanente, rollback e reinstalação do agente implementados e testados no CI Linux. |
-| Instalador | Preflight validado na VM. Instalação e rollback do agente testados no CI. Validação permanente no Debian 13 pendente. |
+| Última atividade | Instalação permanente, rollback e reinstalação do agente validados na VM Debian 13. |
+| Instalador | Preflight, instalação, rollback e reinstalação do agente validados na VM Debian 13. |
 | Agente e aplicação | `ping` do agente validado por socket Unix no Debian 13. Painel e demais operações planejados. |
 | Git e publicação | Fase 01 na branch `feature/debian-preflight`. [Repositório público no GitHub](https://github.com/uilian-caetano/vps-control) |
 | Licença | MIT |
@@ -23,6 +23,8 @@ O ensaio na VM Debian 13 confirmou ativação sob demanda, socket com modo `0660
 
 O CI Linux executou instalação, `ping` com as contas definitivas, rollback e reinstalação com os mesmos IDs. Os testes de colisão verificaram a preservação de configurações. [Execução do GitHub Actions](https://github.com/uilian-caetano/vps-control/actions/runs/51127538148)
 
+Na VM Debian 13, o mantenedor confirmou a instalação com as contas definitivas, o `ping` autorizado, a rejeição de outro UID, o rollback e a reinstalação com os mesmos IDs. As configurações de SSH, Nginx e PHP-FPM verificadas pelo bloco foram preservadas. O agente terminou ativo e o socket habilitado para o boot. [Relatório da Fase 01](docs/reports/PHASE_01.md)
+
 ## Próxima atividade autorizada
 
-Validar instalação, rollback e reinstalação do agente na VM Debian 13. Confirmar o acesso aos repositórios antes de instalar pacotes do painel. A [Fase 02](ROADMAP.md) depende da entrega da Fase 01 e da aprovação do mantenedor.
+Confirmar a ativação após reboot em uma janela autorizada e o acesso aos repositórios antes de instalar pacotes do painel. A [Fase 02](ROADMAP.md) depende da entrega da Fase 01 e da aprovação do mantenedor.

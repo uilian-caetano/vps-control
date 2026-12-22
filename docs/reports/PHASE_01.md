@@ -55,4 +55,16 @@ O instalador verifica destinos existentes, cria ou valida as contas definitivas 
 
 Os testes em Linux cobriram colisão antes de aplicar arquivos, tentativa de escrita concorrente, preservação de configuração editada, falha de ativação, recuperação de instalação interrompida e reinstalação. No runner Ubuntu, o systemd executou o agente com as contas definitivas, o socket respondeu ao `ping`, a rejeição de outro UID foi conferida e os arquivos do agente foram revertidos. A reinstalação reutilizou as contas. [Execução do GitHub Actions](https://github.com/uilian-caetano/vps-control/actions/runs/51127538148)
 
-A VM Debian 13 ainda precisa executar a sequência com instalação permanente. O download de pacotes para o painel permanece uma verificação posterior. [Guia de instalação](../installation/INSTALLATION.md) · [Decisão de arquitetura](../decisions/0005-agent-installation-rollback.md)
+### Validação da instalação permanente na VM Debian 13
+
+O mantenedor executou no MobaXterm o bloco de validação com os arquivos do instalador e do agente conferidos por SHA-256. O ensaio percorreu a instalação, o rollback e a reinstalação na mesma sessão.
+
+| Verificação | Resultado |
+| --- | --- |
+| Instalação com as contas definitivas | Socket habilitado, modo `0660`, `ping` aceito para o UID autorizado e rejeitado para outro UID |
+| Rollback | Unidades inativas, arquivos gerenciados removidos e IDs de serviço preservados no registro |
+| Reinstalação | IDs reutilizados e resultados de `ping` e autorização repetidos |
+| Configurações verificadas | Estado inicial dos caminhos de SSH, Nginx e PHP-FPM conferidos pelo bloco preservado |
+| Estado final | Serviço ativo como `vps-control-agent`, socket ativo e `UnitFileState=enabled` |
+
+A ativação após reboot e o download de pacotes para o painel permanecem verificações separadas. [Guia de instalação](../installation/INSTALLATION.md) · [Decisão de arquitetura](../decisions/0005-agent-installation-rollback.md)
