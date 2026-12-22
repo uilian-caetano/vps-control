@@ -180,3 +180,40 @@ sudo /usr/bin/python3 -I -B installer/debian/install_panel_dev.py repair-fpm-log
 ```
 
 Depois de `RESULTADO: painel HTTPS em loopback e timer ativos`, confira as evidências do túnel e do acesso administrativo no navegador. O PHP-FPM dedicado grava em `/run/vps-control-panel-fpm/error.log` durante a execução, enquanto a auditoria administrativa mantém a retenção no SQLite.
+
+### Confirmar o disparo do timer e testar o rollback
+
+No terminal Debian, colete primeiro a evidência do timer. A reativação também executa a limpeza diretamente, então registre os horários antes do ensaio de rollback.
+
+```sh
+systemctl list-timers --all --no-pager vps-control-audit-prune.timer
+systemctl show vps-control-audit-prune.timer -p LastTriggerUSec -p NextElapseUSecRealtime
+sudo journalctl --no-pager -o short-iso -n 30 -u vps-control-audit-prune.service
+```
+
+Um horário na coluna `LAST` confirma que houve disparo automático. Confira no journal a execução bem-sucedida no horário indicado. O serviço de limpeza pode informar zero eventos expirados. Se `LAST` estiver vazio, aguarde o horário `NEXT` e faça a leitura novamente. [systemctl list-timers](https://www.freedesktop.org/software/systemd/man/latest/systemctl.html)
+
+O ensaio abaixo interrompe por alguns instantes o painel DEV. Ele verifica o estado inicial, confirma a desativação do painel e do timer, reativa os dois e confere a identidade do arquivo SQLite. Se uma verificação falhar durante a interrupção, o bloco tenta reativar o painel antes de sair.
+
+```sh
+sudo -v && sudo /bin/bash -s <<'ROLLBACK_PANEL_DEV'
+set -eu
+panelctl=(/usr/bin/python3 -I -B /opt/vps-control-panel/installer/debian/install_panel_dev.py)
+database=/var/lib/vps-control-panel/panel.sqlite3
+"${panelctl[@]}" verify
+before=$(stat -c '%d:%i' "$database")
+trap '"${panelctl[@]}" reactivate' EXIT
+"${panelctl[@]}" deactivate
+for unit in vps-control-panel-web.service vps-control-panel-fpm.service vps-control-audit-prune.timer; do
+    state=$(systemctl show -p ActiveState --value "$unit")
+    printf '%s %s\n' "$unit" "$state"
+    test "$state" = inactive
+done
+"${panelctl[@]}" reactivate
+trap - EXIT
+test "$(stat -c '%d:%i' "$database")" = "$before"
+printf '%s\n' 'OK mesmo arquivo SQLite após o rollback.'
+ROLLBACK_PANEL_DEV
+```
+
+Após a reativação, confirme `/admin` pelo túnel com a sessão existente ou refaça o login com TOTP se ela tiver expirado. Preserve os horários do timer, o resultado da limpeza e a saída do rollback no registro da fase.

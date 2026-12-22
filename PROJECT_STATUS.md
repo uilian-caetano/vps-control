@@ -5,7 +5,7 @@
 | Versão | 0.2.0 em desenvolvimento |
 | Build | 000009 |
 | Fase 01 | Encerrada no escopo de arquitetura, agente e instalação inicial validados na VM Debian 13. |
-| Fase 02 | Etapas 1 a 4 validadas em ambiente isolado. Painel permanente, timer e acesso administrativo pelo túnel confirmados na VM Debian 13 DEV. |
+| Fase 02 | Etapas 1 a 4 validadas em ambiente isolado. Painel permanente, agendamento do timer e acesso HTTPS pelo Firefox validados na VM Debian 13 DEV. |
 | Git e publicação | Entrega de desenvolvimento na branch `feature/panel-attempt-limits-audit`. |
 | Licença | MIT |
 
@@ -27,4 +27,4 @@ A medição Lite de autenticação registrou 342,7 MiB de RAM média em repouso 
 
 ## Próxima atividade
 
-O reparo da configuração de log foi aplicado na VM DEV. A verificação confirmou o painel em HTTPS, a limpeza inicial e o timer habilitado e agendado. O mantenedor confirmou acesso a `/admin` pelo túnel SSH após o TOTP. Faltam registrar o primeiro disparo do timer e o ensaio controlado de desativação e reativação após a instalação bem-sucedida. [Registro da reativação](docs/reports/PHASE_02.md#reativação-concluída-na-vm-dev)
+O reparo da configuração de log foi aplicado na VM DEV. A verificação confirmou o painel em HTTPS, a limpeza inicial e o timer habilitado e agendado. A CA e o IP foram validados pelo túnel no Windows. O mantenedor confirmou acesso a `/admin` no Firefox sem aviso de certificado, após importar a CA. Faltam registrar um disparo automático do timer e o teste controlado de desativação e reativação. [Validação do timer e do rollback](docs/installation/INSTALLATION.md#confirmar-o-disparo-do-timer-e-testar-o-rollback)
