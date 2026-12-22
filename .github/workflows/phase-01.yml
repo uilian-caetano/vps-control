@@ -1,0 +1,36 @@
+name: Testes da Fase 01
+
+on:
+  push:
+    branches: [main, "feature/**", "fix/**"]
+    paths:
+      - "agent/**"
+      - "installer/**"
+      - "tests/installer/**"
+      - ".github/workflows/phase-01.yml"
+  pull_request:
+    paths:
+      - "agent/**"
+      - "installer/**"
+      - "tests/installer/**"
+      - ".github/workflows/phase-01.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+      - name: Testar o agente e a preparação do instalador
+        run: |
+          python3 -m unittest discover -s agent/tests -v
+          python3 -m unittest discover -s tests/installer -v
+          sh -n installer/debian/preflight.sh
+      - name: Validar unidades systemd
+        run: |
+          systemd-analyze verify installer/templates/vps-control-agent.socket installer/templates/vps-control-agent.service

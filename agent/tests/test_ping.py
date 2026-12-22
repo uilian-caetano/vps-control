@@ -1,0 +1,191 @@
+import json
+import logging
+import os
+import shutil
+import socket
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import unittest
+from pathlib import Path
+
+from agent.src import server
+
+REQUEST_ID = "4a1be4bf-8a33-4511-82fa-e9b6ce567193"
+PING = {"version": 1, "request_id": REQUEST_ID, "operation": "ping", "params": {}}
+PONG = {"version": 1, "request_id": REQUEST_ID, "ok": True, "result": {"status": "ok"}}
+
+
+def wire(request=PING):
+    return json.dumps(request).encode("utf-8") + b"\n"
+
+
+class ProtocolTests(unittest.TestCase):
+    def test_ping(self):
+        self.assertEqual(server.parse_request(wire()), (REQUEST_ID, "ok"))
+
+    def test_structured_errors(self):
+        cases = (
+            ({"version": 2}, "unsupported_version"),
+            ({"version": True}, "invalid_request"),
+            ({"params": {"secret": "not logged"}}, "invalid_request"),
+            ({"params": []}, "invalid_request"),
+            ({"operation": "unregistered"}, "unknown_operation"),
+            ({"operation": 1}, "invalid_request"),
+            ({"extra": 1}, "invalid_request"),
+        )
+        for changes, result in cases:
+            with self.subTest(changes=changes):
+                self.assertEqual(server.parse_request(wire(PING | changes)), (REQUEST_ID, result))
+
+    def test_malformed_requests_do_not_echo_ids(self):
+        for request in (
+            b"{",
+            b"\xff",
+            b"[]",
+            b'{"version":1,"version":2}',
+            b'{"params":{"duplicate":1,"duplicate":2}}',
+            b'{"version":NaN}',
+            b"[" * 2000,
+            wire(PING | {"request_id": REQUEST_ID.upper()}),
+        ):
+            with self.subTest(request=request[:80]):
+                self.assertEqual(server.parse_request(request), (None, "invalid_request"))
+
+
+@unittest.skipUnless(sys.platform.startswith("linux"), "requires Linux SO_PEERCRED")
+class ConnectionTests(unittest.TestCase):
+    def exchange(self, payload, expected_uid=None, wait=0.5):
+        sender, receiver = socket.socketpair()
+        uid = os.getuid() if expected_uid is None else expected_uid
+        worker = threading.Thread(
+            target=server.handle_connection,
+            args=(receiver, uid, time.monotonic() + wait),
+        )
+        try:
+            with sender:
+                sender.settimeout(2)
+                sender.sendall(payload)
+                sender.shutdown(socket.SHUT_WR)
+                worker.start()
+                with sender.makefile("rb") as stream:
+                    try:
+                        return stream.read()
+                    except ConnectionResetError:
+                        # Linux can reset when the peer closes with unread bytes.
+                        return b""
+        finally:
+            receiver.close()
+            if worker.ident is not None:
+                worker.join(2)
+                self.assertFalse(worker.is_alive())
+
+    def test_authorized_peer_receives_one_line_then_eof(self):
+        expected = json.dumps(PONG, separators=(",", ":")).encode("utf-8") + b"\n"
+        self.assertEqual(self.exchange(wire() + wire()), expected)
+
+    def test_wrong_uid_is_rejected_before_request_is_parsed(self):
+        with self.assertLogs(server.LOG, level=logging.INFO) as logs:
+            self.assertEqual(self.exchange(wire(), expected_uid=os.getuid() + 1), b"")
+        self.assertIn("outcome=unauthorized_peer", logs.output[0])
+        self.assertNotIn(REQUEST_ID, logs.output[0])
+
+    def test_error_does_not_echo_parameters(self):
+        with self.assertLogs(server.LOG, level=logging.INFO) as logs:
+            answer = json.loads(self.exchange(wire(PING | {"params": {"text": "private_value"}})))
+        self.assertEqual(answer["error"], {"code": "invalid_request"})
+        self.assertNotIn("private_value", logs.output[0])
+        self.assertNotIn("private_value", json.dumps(answer))
+
+    def test_frame_at_limit_and_over_limit(self):
+        valid = wire().rstrip(b"\n")
+        exact = valid + b" " * (server.MAX_MESSAGE - len(valid) - 1) + b"\n"
+        self.assertEqual(json.loads(self.exchange(exact)), PONG)
+        self.assertEqual(self.exchange(exact[:-1] + b" \n"), b"")
+
+    def test_eof_without_terminator(self):
+        self.assertEqual(self.exchange(wire()[:-1]), b"")
+
+    def test_total_timeout_closes_partial_frame(self):
+        sender, receiver = socket.socketpair()
+        worker = threading.Thread(
+            target=server.handle_connection,
+            args=(receiver, os.getuid(), time.monotonic() + 0.2),
+        )
+        with sender:
+            sender.settimeout(2)
+            sender.sendall(b"{")
+            with self.assertLogs(server.LOG, level=logging.INFO) as logs:
+                worker.start()
+                self.assertEqual(sender.recv(1), b"")
+        worker.join(2)
+        self.assertFalse(worker.is_alive())
+        self.assertIn("outcome=timeout", logs.output[0])
+
+
+@unittest.skipUnless(sys.platform.startswith("linux"), "requires a Linux Unix listener")
+class UnixSocketTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.path = str(Path(temp.name) / "agent.sock")
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as listener:
+            listener.bind(self.path)
+            listener.listen(8)
+            fd = listener.fileno()
+            code = """
+import os
+import sys
+from agent.src import server
+fd = int(sys.argv[1])
+os.dup2(fd, 3, inheritable=True)
+if fd != 3:
+    os.close(fd)
+os.environ.update(LISTEN_PID=str(os.getpid()), LISTEN_FDS="1")
+server.SOCKET_PATH = sys.argv[2]
+with server.activated_listener() as listener:
+    server.serve(listener, os.getuid())
+"""
+            daemon = subprocess.Popen(
+                [sys.executable, "-c", code, str(fd), self.path], pass_fds=(fd,),
+            )
+        self.addCleanup(self.stop_daemon, daemon)
+
+    @staticmethod
+    def stop_daemon(daemon):
+        daemon.terminate()
+        try:
+            daemon.wait(timeout=3)
+        except subprocess.TimeoutExpired:
+            daemon.kill()
+            daemon.wait()
+
+    def test_listening_unix_socket(self):
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as client:
+            client.settimeout(3)
+            client.connect(self.path)
+            client.sendall(wire())
+            with client.makefile("rb") as stream:
+                self.assertEqual(json.loads(stream.readline()), PONG)
+                self.assertEqual(stream.read(), b"")
+
+    @unittest.skipUnless(shutil.which("php"), "requires PHP CLI")
+    def test_php_client(self):
+        code = """
+$socket = stream_socket_client('unix://' . $argv[1], $errno, $error, 3);
+if ($socket === false) { exit(1); }
+stream_set_timeout($socket, 3);
+fwrite($socket, $argv[2] . "\\n");
+echo stream_get_contents($socket);
+"""
+        output = subprocess.check_output(
+            ["php", "-r", code, self.path, wire().decode("utf-8").strip()],
+            timeout=5,
+        )
+        self.assertEqual(json.loads(output), PONG)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,18 @@
+[Unit]
+Description=VPS Control local agent
+Requires=vps-control-agent.socket
+After=vps-control-agent.socket
+
+[Service]
+Type=exec
+User=vps-control-agent
+Group=vps-control-agent
+ExecStart=/usr/bin/python3 -I -B /opt/vps-control/agent/server.py
+NoNewPrivileges=yes
+PrivateDevices=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+RestrictAddressFamilies=AF_UNIX
+CapabilityBoundingSet=
+UMask=0077

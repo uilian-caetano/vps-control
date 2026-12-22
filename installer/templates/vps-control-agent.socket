@@ -1,0 +1,15 @@
+[Unit]
+Description=VPS Control local agent socket
+After=systemd-tmpfiles-setup.service
+ConditionPathIsDirectory=/run/vps-control
+
+[Socket]
+ListenStream=/run/vps-control/agent.sock
+SocketUser=vps-control-agent
+SocketGroup=vps-control-ipc
+SocketMode=0660
+Backlog=8
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target

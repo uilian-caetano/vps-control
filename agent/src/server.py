@@ -1,0 +1,210 @@
+"""Local VPS Control agent for a systemd-activated Linux Unix socket."""
+
+import json
+import logging
+import os
+import socket
+import struct
+import time
+from concurrent.futures import ThreadPoolExecutor
+from threading import BoundedSemaphore
+from uuid import UUID
+
+VERSION = 1
+MAX_MESSAGE = 8192
+DEADLINE_SECONDS = 2.0
+MAX_CONNECTIONS = 4
+SOCKET_PATH = "/run/vps-control/agent.sock"
+PANEL_USER = "vps-control-panel"
+CREDENTIALS = struct.Struct("@iII")
+FIELDS = {"version", "request_id", "operation", "params"}
+LOG = logging.getLogger("vps-control-agent")
+
+
+def unique_members(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("duplicate JSON member")
+        result[key] = value
+    return result
+
+
+def invalid_constant(_value):
+    raise ValueError("invalid JSON number")
+
+
+def request_id_from(request):
+    value = request.get("request_id")
+    if not isinstance(value, str) or len(value) != 36:
+        return None
+    try:
+        return value if str(UUID(value)) == value else None
+    except ValueError:
+        return None
+
+
+def parse_request(frame):
+    """Return the validated correlation ID and the outcome to send."""
+    try:
+        request = json.loads(
+            frame.decode("utf-8"),
+            object_pairs_hook=unique_members,
+            parse_constant=invalid_constant,
+        )
+    except (ValueError, RecursionError):
+        return None, "invalid_request"
+
+    if not isinstance(request, dict):
+        return None, "invalid_request"
+    request_id = request_id_from(request)
+    if request_id is None or request.keys() != FIELDS:
+        return request_id, "invalid_request"
+    if type(request["version"]) is not int:
+        return request_id, "invalid_request"
+    if request["version"] != VERSION:
+        return request_id, "unsupported_version"
+    if not isinstance(request["operation"], str) or not isinstance(request["params"], dict):
+        return request_id, "invalid_request"
+    if request["operation"] != "ping":
+        return request_id, "unknown_operation"
+    if request["params"]:
+        return request_id, "invalid_request"
+    return request_id, "ok"
+
+
+def set_remaining_timeout(conn, deadline):
+    remaining = deadline - time.monotonic()
+    if remaining <= 0:
+        raise TimeoutError("request deadline elapsed")
+    conn.settimeout(remaining)
+
+
+def read_frame(conn, deadline):
+    frame = bytearray()
+    while len(frame) < MAX_MESSAGE:
+        set_remaining_timeout(conn, deadline)
+        chunk = conn.recv(MAX_MESSAGE - len(frame))
+        if not chunk:
+            return None
+        head, delimiter, _ = chunk.partition(b"\n")
+        frame.extend(head)
+        if delimiter:
+            return bytes(frame)
+    return None
+
+
+def handle_connection(conn, allowed_uid, deadline):
+    """Handle at most one request and always close the accepted socket."""
+    uid, request_id, outcome = None, None, "transport_error"
+    with conn:
+        try:
+            # The kernel supplies these credentials; no request field carries authority.
+            raw = conn.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, CREDENTIALS.size)
+            _, uid, _ = CREDENTIALS.unpack(raw)
+            if uid != allowed_uid:
+                outcome = "unauthorized_peer"
+                return
+
+            frame = read_frame(conn, deadline)
+            if frame is None:
+                outcome = "incomplete_or_oversized"
+                return
+            request_id, outcome = parse_request(frame)
+            if request_id is None:
+                return
+
+            response = {"version": VERSION, "request_id": request_id, "ok": outcome == "ok"}
+            if outcome == "ok":
+                response["result"] = {"status": "ok"}
+            else:
+                response["error"] = {"code": outcome}
+            encoded = json.dumps(response, separators=(",", ":")).encode("utf-8") + b"\n"
+            set_remaining_timeout(conn, deadline)
+            conn.sendall(encoded)
+        except TimeoutError:
+            outcome = "timeout"
+        except (OSError, struct.error):
+            outcome = "transport_error"
+        finally:
+            LOG.info(
+                "uid=%s request_id=%s operation=%s outcome=%s",
+                uid if uid is not None else "-",
+                request_id or "-",
+                "ping" if outcome == "ok" else "-",
+                outcome,
+            )
+
+
+def serve(listener, allowed_uid):
+    slots = BoundedSemaphore(MAX_CONNECTIONS)
+
+    def handle_and_release(conn, deadline):
+        try:
+            handle_connection(conn, allowed_uid, deadline)
+        finally:
+            slots.release()
+
+    with ThreadPoolExecutor(max_workers=MAX_CONNECTIONS, thread_name_prefix="ping") as workers:
+        while True:
+            # Keep connections beyond the active limit in the systemd listener backlog.
+            slots.acquire()
+            try:
+                conn, _ = listener.accept()
+            except BaseException:
+                slots.release()
+                raise
+            try:
+                workers.submit(handle_and_release, conn, time.monotonic() + DEADLINE_SECONDS)
+            except BaseException:
+                conn.close()
+                slots.release()
+                raise
+
+
+def activated_listener():
+    if (
+        os.environ.get("LISTEN_PID") != str(os.getpid())
+        or os.environ.get("LISTEN_FDS") != "1"
+    ):
+        raise RuntimeError("one systemd activation socket is required")
+
+    listener = socket.socket(fileno=3)
+    try:
+        listener.set_inheritable(False)
+        if (
+            listener.family != socket.AF_UNIX
+            or listener.type != socket.SOCK_STREAM
+            or not listener.getsockopt(socket.SOL_SOCKET, socket.SO_ACCEPTCONN)
+            or listener.getsockname() != SOCKET_PATH
+        ):
+            raise RuntimeError("unexpected activation socket")
+    except BaseException:
+        listener.close()
+        raise
+    return listener
+
+
+def main():
+    logging.basicConfig(level=logging.INFO, format="%(name)s %(message)s")
+    if not hasattr(socket, "SO_PEERCRED") or os.geteuid() == 0:
+        LOG.error("requires Linux peer credentials and an unprivileged service account")
+        return 1
+    import pwd
+
+    try:
+        allowed_uid = pwd.getpwnam(PANEL_USER).pw_uid
+        if allowed_uid == 0 or allowed_uid == os.geteuid():
+            raise RuntimeError("the panel must have a separate unprivileged UID")
+        with activated_listener() as listener:
+            serve(listener, allowed_uid)
+    except (KeyError, OSError, RuntimeError) as error:
+        LOG.error("startup or listener failure: %s", type(error).__name__)
+        return 1
+    except KeyboardInterrupt:
+        return 0
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
