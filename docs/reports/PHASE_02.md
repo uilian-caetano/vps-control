@@ -88,10 +88,26 @@ O mantenedor executou pelo MobaXterm o ensaio da revisão `d19c2fa`. O SHA-256 d
 | Retenção e auditoria | A CLI removeu um evento expirado e preservou o evento recente. O ensaio conferiu os eventos de limite, a pseudonimização da origem e as unidades systemd em diretório temporário. |
 | Regressão e isolamento | Cadastro TOTP, recuperação e logout passaram novamente. O ambiente temporário foi removido, com configurações e serviços existentes preservados. |
 
-Os limites e a retenção da Etapa 4 estão validados no escopo do ensaio isolado. A ativação permanente do painel e do timer e a medição completa de autenticação sob carga no perfil Lite seguem pendentes. [Procedimento de validação](../installation/INSTALLATION.md#validar-limites-de-autenticação-e-retenção)
+Os limites e a retenção da Etapa 4 estão validados no escopo do ensaio isolado. A ativação permanente do painel e do timer segue pendente. [Procedimento de validação](../installation/INSTALLATION.md#validar-limites-de-autenticação-e-retenção)
 
-### Protocolo de medição da autenticação no perfil Lite
+### Medição da autenticação no perfil Lite na VM Debian 13
 
-O ensaio preparado mede 30 segundos de repouso e 30 segundos de carga com Nginx e PHP-FPM isolados em HTTPS sobre loopback. Em sete rodadas, dois clientes enviam simultaneamente uma senha válida e uma inválida. O cliente com credenciais válidas confirma o TOTP, entra na área administrativa e encerra a sessão. O outro verifica a rejeição HTTP `401`. As rodadas são programadas a cada quatro segundos e os limites permanecem ativos.
+O mantenedor executou pelo MobaXterm o ensaio da revisão `a5169f0`, com SHA-256 confirmado. A VM tinha 2 CPUs disponíveis, 967,1 MiB de RAM e 1.022,0 MiB de swap. O Argon2id usou 19.456 KiB, duas iterações e uma thread. Foram medidos 30 segundos em repouso e 30 segundos sob carga com Nginx e PHP-FPM temporários em HTTPS sobre loopback. Em sete rodadas, programadas a cada quatro segundos, dois clientes enviaram simultaneamente uma senha válida e uma inválida, com os limites de autenticação ativos.
 
-O protocolo registra CPU, RAM, swap, paginação e OOM da VM, memória dos processos temporários, contagem de workers e latências. O ensaio completo passou no CI Debian 13. Os resultados da VM do mantenedor estão pendentes. [Procedimento de medição](../installation/INSTALLATION.md#medir-a-autenticação-no-perfil-lite) · [CI da Fase 02](https://github.com/uilian-caetano/vps-control/actions/runs/51158603305)
+| Métrica | Repouso | Carga de autenticação |
+| --- | ---: | ---: |
+| CPU da VM, média / pico amostrado | 1,6% / 2,6% | 2,0% / 7,0% |
+| RAM estimada da VM, média / pico amostrado | 342,7 / 345,9 MiB | 370,6 / 374,8 MiB |
+| Swap usada, média / pico amostrado | 0,0 / 0,0 MiB | 0,0 / 0,0 MiB |
+| PSS do Nginx temporário, média / pico amostrado | 3,2 / 3,2 MiB | 3,2 / 3,2 MiB |
+| PSS do PHP-FPM temporário, master e workers, média / pico amostrado | 12,3 / 12,3 MiB | 50,2 / 55,7 MiB |
+| Pico de workers residentes do pool | 0 | 2 |
+| Variação de `pswpin`, `pswpout` e `oom_kill` | 0, 0, 0 | 0, 0, 0 |
+
+| Latência local | Amostras | Mediana | p95 | Máximo |
+| --- | ---: | ---: | ---: | ---: |
+| POST da senha | 14 | 50,0 ms | 87,2 ms | 87,2 ms |
+| Login completo com TOTP até `/admin` | 7 | 72,0 ms | 135,4 ms | 135,4 ms |
+| Tentativa com senha inválida | 7 | 61,3 ms | 87,3 ms | 87,3 ms |
+
+Foram concluídos sete logins com TOTP e sete rejeições HTTP `401` esperadas, com zero respostas inesperadas. A RAM média da VM subiu 27,9 MiB sob carga e ficou abaixo de 500 MiB em repouso, a meta inicial do perfil Lite. O p95 coincidiu com o maior valor observado em cada série curta. A medição caracteriza o custo Argon2id atual nesse perfil local e de curta duração. Os serviços e as configurações existentes foram preservados, e o ambiente de ensaio foi removido. [Procedimento de medição](../installation/INSTALLATION.md#medir-a-autenticação-no-perfil-lite) · [CI da Fase 02](https://github.com/uilian-caetano/vps-control/actions/runs/51158603305)

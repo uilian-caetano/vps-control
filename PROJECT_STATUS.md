@@ -5,7 +5,7 @@
 | Versão | 0.2.0 em desenvolvimento |
 | Build | 000008 |
 | Fase 01 | Encerrada no escopo de arquitetura, agente e instalação inicial validados na VM Debian 13. |
-| Fase 02 | Etapas 1 a 3 e o escopo de limites e retenção da Etapa 4 validados em ambiente isolado na VM Debian 13. |
+| Fase 02 | Etapas 1 a 3, limites, retenção e medição Lite de autenticação da Etapa 4 validados em ambiente isolado na VM Debian 13. |
 | Git e publicação | Entrega de desenvolvimento na branch `feature/panel-attempt-limits-audit`. |
 | Licença | MIT |
 
@@ -17,12 +17,14 @@ A primeira entrega da Fase 02 inclui site em loopback, pool PHP-FPM dedicado, ro
 
 A etapa 2 passou no ensaio da VM Debian 13 com TLS temporário em loopback e banco descartável. Foram verificados o esquema SQLite de sessões, o login, os atributos do cookie, a rotação da sessão, a rejeição de credenciais e CSRF inválidos, o logout e a revogação das demais sessões. As configurações e os serviços existentes foram preservados. O CI Debian 13 também passou no ciclo de sessão e na regressão da Fase 01. [Relatório da Fase 02](docs/reports/PHASE_02.md) · [CI da Fase 02](https://github.com/uilian-caetano/vps-control/actions/runs/51146495777)
 
-Seguem pendentes a ativação permanente do painel com HTTPS administrativo, a calibração do Argon2id sob concorrência e o diagnóstico do emissor TLS usado no acesso direto ao GitHub pela VM.
+Seguem pendentes a ativação permanente do painel com HTTPS administrativo e o diagnóstico do emissor TLS usado no acesso direto ao GitHub pela VM.
 
 A etapa 3 passou na VM Debian 13 com relógio sincronizado e HTTPS temporário. O ensaio confirmou o cadastro TOTP, a rejeição de reutilização simultânea, o uso único dos códigos de recuperação e a recuperação por CLI com revogação de sessões, novo cadastro e auditoria. O ambiente descartável foi removido e as configurações e os serviços existentes foram preservados. [Relatório da Fase 02](docs/reports/PHASE_02.md#etapa-3--totp-e-recuperação-administrativa--build-000007)
 
 A etapa 4 passou na VM para limites por conta, origem e painel e retenção da auditoria por 30 dias. No ensaio HTTPS concorrente, 10 tentativas foram admitidas e 2 bloqueadas para a mesma conta, em 0,28 s. A CLI removeu o evento expirado e preservou o recente. O ambiente temporário foi removido e as configurações e os serviços existentes foram preservados. [Relatório da Fase 02](docs/reports/PHASE_02.md)
 
+A medição Lite de autenticação registrou 342,7 MiB de RAM média em repouso e 370,6 MiB em carga, com pico de 374,8 MiB e sem uso de swap ou ocorrências de OOM. Foram sete logins com TOTP e sete rejeições esperadas, com mediana de 72,0 ms para o login completo. O ensaio mediu o custo Argon2id atual em 30 segundos por cenário. [Medição da autenticação no perfil Lite](docs/reports/PHASE_02.md#medição-da-autenticação-no-perfil-lite-na-vm-debian-13)
+
 ## Próxima atividade
 
-Executar na VM o protocolo de medição da autenticação sob carga no perfil Lite, preparado para 30 segundos de repouso e 30 segundos de carga em HTTPS local. A ativação permanente do painel e do timer de retenção segue pendente. [Procedimento de medição](docs/installation/INSTALLATION.md#medir-a-autenticação-no-perfil-lite)
+A ativação permanente do painel e do timer de retenção segue pendente. A medição atual caracteriza o perfil Lite em execução local curta. A avaliação de capacidade em produção permanece para homologação. [Plano da Fase 02](docs/security/PHASE_02_PLAN.md)
