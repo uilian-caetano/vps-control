@@ -8,9 +8,11 @@ use PDO;
 use RuntimeException;
 use Throwable;
 
+require_once __DIR__ . '/PanelDatabase.php';
+
 final class AdministratorBootstrap
 {
-    private const APPLICATION_ID = 0x56505343;
+    private const HASH_OPTIONS = ['memory_cost' => 19456, 'time_cost' => 2, 'threads' => 1];
     private const SCHEMA_VERSION = 1;
 
     public static function username(string $name): string
@@ -31,19 +33,20 @@ final class AdministratorBootstrap
             throw new RuntimeException('Argon2id indisponível neste PHP.');
         }
 
-        return password_hash($password, PASSWORD_ARGON2ID, [
-            'memory_cost' => 19456,
-            'time_cost' => 2,
-            'threads' => 1,
-        ]);
+        return password_hash($password, PASSWORD_ARGON2ID, self::HASH_OPTIONS);
+    }
+
+    public static function passwordNeedsRehash(string $hash): bool
+    {
+        return password_needs_rehash($hash, PASSWORD_ARGON2ID, self::HASH_OPTIONS);
     }
 
     public static function checkAvailable(string $database): void
     {
-        $path = self::databasePath($database);
-        if (self::exists($path)) {
-            $connection = self::connect($path, readOnly: true);
-            if (self::schemaVersion($connection) === self::SCHEMA_VERSION) {
+        $path = PanelDatabase::path($database);
+        if (PanelDatabase::exists($path)) {
+            $connection = PanelDatabase::open($path, readOnly: true);
+            if (PanelDatabase::version($connection) > 0) {
                 self::requireUninitialized($connection);
             }
         }
@@ -57,8 +60,8 @@ final class AdministratorBootstrap
         }
 
         self::checkAvailable($database);
-        $path = self::databasePath($database);
-        if (!self::exists($path)) {
+        $path = PanelDatabase::path($database);
+        if (!PanelDatabase::exists($path)) {
             $oldMask = umask(0077);
             try {
                 $file = @fopen($path, 'xb');
@@ -70,16 +73,16 @@ final class AdministratorBootstrap
             }
         }
 
-        $connection = self::connect($path);
+        $connection = PanelDatabase::open($path);
         $connection->exec('BEGIN IMMEDIATE');
         try {
-            if (self::schemaVersion($connection) === 0) {
+            if (PanelDatabase::version($connection) === 0) {
                 $migration = file_get_contents(__DIR__ . '/../../database/migrations/001_initial_administrator.sql');
                 if ($migration === false) {
                     throw new RuntimeException('Migração inicial indisponível.');
                 }
                 $connection->exec($migration);
-                $connection->exec('PRAGMA application_id = ' . self::APPLICATION_ID);
+                $connection->exec('PRAGMA application_id = ' . PanelDatabase::APPLICATION_ID);
                 $connection->exec('PRAGMA user_version = ' . self::SCHEMA_VERSION);
             }
 
@@ -108,77 +111,5 @@ final class AdministratorBootstrap
         if ((int) $closed === 1) {
             throw new DomainException('O bootstrap do administrador já foi concluído.');
         }
-    }
-
-    private static function schemaVersion(PDO $connection): int
-    {
-        $applicationId = (int) $connection->query('PRAGMA application_id')->fetchColumn();
-        $version = (int) $connection->query('PRAGMA user_version')->fetchColumn();
-        if ($applicationId === self::APPLICATION_ID && $version === self::SCHEMA_VERSION) {
-            return $version;
-        }
-        if ($applicationId === 0 && $version === 0 &&
-            (int) $connection->query('SELECT COUNT(*) FROM sqlite_master')->fetchColumn() === 0) {
-            return 0;
-        }
-
-        throw new DomainException('Banco existente com esquema desconhecido ou incompatível.');
-    }
-
-    private static function exists(string $path): bool
-    {
-        clearstatcache(true, $path);
-        return file_exists($path) || is_link($path);
-    }
-
-    private static function databasePath(string $path): string
-    {
-        $parent = dirname($path);
-        $directory = realpath($parent);
-        if ($directory === false || $directory !== $parent || !is_dir($directory) ||
-            !preg_match('/\A[a-zA-Z0-9_-]+\.sqlite3\z/', basename($path))) {
-            throw new DomainException('Informe um caminho absoluto e canônico para um arquivo .sqlite3.');
-        }
-        $public = realpath(__DIR__ . '/../public');
-        if ($public !== false && ($directory === $public ||
-            str_starts_with($directory, $public . DIRECTORY_SEPARATOR))) {
-            throw new DomainException('O SQLite precisa ficar fora da raiz web.');
-        }
-        if (PHP_OS_FAMILY !== 'Windows') {
-            if (!function_exists('posix_geteuid') || (fileperms($directory) & 0777) !== 0700 ||
-                fileowner($directory) !== posix_geteuid()) {
-                throw new DomainException('O diretório privado deve pertencer ao usuário atual e ter modo 0700.');
-            }
-        }
-
-        return $directory . DIRECTORY_SEPARATOR . basename($path);
-    }
-
-    private static function connect(string $path, bool $readOnly = false): PDO
-    {
-        if (!self::exists($path)) {
-            throw new RuntimeException('Não foi possível criar o arquivo SQLite exclusivo.');
-        }
-        foreach ([$path, $path . '-journal', $path . '-wal', $path . '-shm'] as $file) {
-            if (!self::exists($file)) {
-                continue;
-            }
-            if (is_link($file) || !is_file($file)) {
-                throw new DomainException('SQLite ou arquivo auxiliar não é um arquivo regular.');
-            }
-            if (PHP_OS_FAMILY !== 'Windows') {
-                $info = stat($file);
-                if ($info === false || $info['uid'] !== posix_geteuid() || $info['nlink'] !== 1 ||
-                    ($info['mode'] & 0777) !== 0600) {
-                    throw new DomainException('SQLite e arquivos auxiliares precisam ter modo 0600 e dono exclusivo.');
-                }
-            }
-        }
-
-        return new PDO('sqlite:' . $path, null, null, [
-            PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
-            PDO::ATTR_TIMEOUT => 5,
-            PDO::SQLITE_ATTR_OPEN_FLAGS => $readOnly ? PDO::SQLITE_OPEN_READONLY : PDO::SQLITE_OPEN_READWRITE,
-        ]);
     }
 }

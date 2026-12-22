@@ -29,7 +29,7 @@ jobs:
       - name: Preparar ferramentas descartáveis
         run: |
           apt-get update --error-on=any
-          apt-get install -y --no-install-recommends ca-certificates git nginx php8.4-cli php8.4-fpm php8.4-sqlite3 python3 systemd util-linux
+          apt-get install -y --no-install-recommends ca-certificates git nginx php8.4-cli php8.4-fpm php8.4-sqlite3 python3 systemd util-linux openssl
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
         with:
           persist-credentials: false
@@ -38,7 +38,9 @@ jobs:
           php8.4 -l src/bin/create-first-admin.php
           php8.4 -l src/public/index.php
           php8.4 tests/integration/test_admin_bootstrap.php
+          php8.4 tests/integration/test_auth_sessions.php
       - name: Exercitar Nginx, PHP-FPM e bootstrap em PTY
         run: |
           systemd-sysusers "$PWD/installer/templates/vps-control-sysusers.conf"
           python3 tests/integration/panel_base_smoke.py --ci
+          python3 tests/integration/panel_base_smoke.py --auth
