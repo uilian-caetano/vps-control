@@ -40,8 +40,9 @@ jobs:
           sandbox=$(mktemp -d)
           staged="$sandbox/review"
           python3 installer/debian/prepare_agent.py --target-root "$sandbox" stage "$staged"
+          sudo chown -R root:root "$sandbox"
           sudo systemd-sysusers --root="$staged" vps-control.conf
           sudo systemd-tmpfiles --root="$staged" --create vps-control.conf
-          group_id=$(awk -F: '$1 == "vps-control-ipc" && $4 == "vps-control-panel" { print $3 }' "$staged/etc/group")
+          group_id=$(sudo awk -F: '$1 == "vps-control-ipc" && $4 == "vps-control-panel" { print $3 }' "$staged/etc/group")
           test -n "$group_id"
-          test "$(stat -c '%a:%u:%g' "$staged/run/vps-control")" = "750:0:$group_id"
+          test "$(sudo stat -c '%a:%u:%g' "$staged/run/vps-control")" = "750:0:$group_id"
