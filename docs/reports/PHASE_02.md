@@ -77,4 +77,15 @@ O painel aplica limites de cinco minutos por conta, IP e painel, compartilhados 
 
 Os quatro testes de integração PHP passaram no Windows com PHP 8.4. O CI Debian 13 confirmou dez tentativas admitidas e duas bloqueadas em logins concorrentes para a mesma conta, limitação por IP, origem independente, descarte seletivo de eventos antigos e validade das unidades systemd. Também executou novamente cadastro TOTP, recuperação e regressão da Fase 01. [CI da Fase 02](https://github.com/uilian-caetano/vps-control/actions/runs/51156049218) · [CI da Fase 01](https://github.com/uilian-caetano/vps-control/actions/runs/51156049178)
 
-O ensaio na VM do mantenedor, a ativação permanente do painel e do timer e a medição completa sob concorrência no perfil Lite seguem pendentes. [Procedimento de validação](../installation/INSTALLATION.md#validar-limites-de-autenticação-e-retenção)
+### Ensaio na VM Debian 13
+
+O mantenedor executou pelo MobaXterm o ensaio da revisão `d19c2fa`. O SHA-256 do pacote foi confirmado. Nginx e PHP-FPM aprovaram as configurações temporárias, e o site respondeu HTTP 200 em loopback com o pool dedicado.
+
+| Verificação | Resultado |
+| --- | --- |
+| Limites e expiração | Os testes automatizados na VM passaram para conta, origem, limite global e expiração das janelas. |
+| Concorrência HTTPS | Das 12 tentativas para a mesma conta, 10 foram admitidas e 2 receberam HTTP `429`, em um lote de 0,28 s. O ensaio confirmou limite por IP, isolamento entre origens e desconsideração dos cabeçalhos de encaminhamento enviados pelo cliente. |
+| Retenção e auditoria | A CLI removeu um evento expirado e preservou o evento recente. O ensaio conferiu os eventos de limite, a pseudonimização da origem e as unidades systemd em diretório temporário. |
+| Regressão e isolamento | Cadastro TOTP, recuperação e logout passaram novamente. O ambiente temporário foi removido, com configurações e serviços existentes preservados. |
+
+Os limites e a retenção da Etapa 4 estão validados no escopo do ensaio isolado. A ativação permanente do painel e do timer e a medição completa de autenticação sob carga no perfil Lite seguem pendentes. [Procedimento de validação](../installation/INSTALLATION.md#validar-limites-de-autenticação-e-retenção)

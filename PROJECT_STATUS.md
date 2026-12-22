@@ -5,7 +5,7 @@
 | Versão | 0.2.0 em desenvolvimento |
 | Build | 000008 |
 | Fase 01 | Encerrada no escopo de arquitetura, agente e instalação inicial validados na VM Debian 13. |
-| Fase 02 | Etapas 1 a 3 validadas na VM Debian 13. Limites de autenticação e retenção da Etapa 4 implementados, com validação na VM pendente. |
+| Fase 02 | Etapas 1 a 3 e o escopo de limites e retenção da Etapa 4 validados em ambiente isolado na VM Debian 13. |
 | Git e publicação | Entrega de desenvolvimento na branch `feature/panel-attempt-limits-audit`. |
 | Licença | MIT |
 
@@ -21,8 +21,8 @@ Seguem pendentes a ativação permanente do painel com HTTPS administrativo, a c
 
 A etapa 3 passou na VM Debian 13 com relógio sincronizado e HTTPS temporário. O ensaio confirmou o cadastro TOTP, a rejeição de reutilização simultânea, o uso único dos códigos de recuperação e a recuperação por CLI com revogação de sessões, novo cadastro e auditoria. O ambiente descartável foi removido e as configurações e os serviços existentes foram preservados. [Relatório da Fase 02](docs/reports/PHASE_02.md#etapa-3--totp-e-recuperação-administrativa--build-000007)
 
-A etapa 4 adiciona limites por conta, origem e painel e retenção da auditoria por 30 dias. A migração preserva o histórico existente. A CLI e o timer de retenção foram preparados para uma ativação posterior. [Relatório da Fase 02](docs/reports/PHASE_02.md)
+A etapa 4 passou na VM para limites por conta, origem e painel e retenção da auditoria por 30 dias. No ensaio HTTPS concorrente, 10 tentativas foram admitidas e 2 bloqueadas para a mesma conta, em 0,28 s. A CLI removeu o evento expirado e preservou o recente. O ambiente temporário foi removido e as configurações e os serviços existentes foram preservados. [Relatório da Fase 02](docs/reports/PHASE_02.md)
 
 ## Próxima atividade
 
-Validar os limites e a limpeza de auditoria na VM Debian 13. A medição completa de autenticação sob carga no perfil Lite e os demais critérios de aceitação da fase seguem no plano. [Plano da Fase 02](docs/security/PHASE_02_PLAN.md)
+A próxima validação prevista é a medição completa da autenticação sob carga no perfil Lite. A ativação permanente do painel e do timer de retenção segue pendente. [Plano da Fase 02](docs/security/PHASE_02_PLAN.md)
