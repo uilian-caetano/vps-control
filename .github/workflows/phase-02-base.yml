@@ -9,6 +9,7 @@ on:
       - "database/migrations/**"
       - "installer/templates/vps-control-panel*"
       - "installer/templates/vps-control-audit-prune.*"
+      - "installer/debian/install_panel_dev.py"
       - "tests/integration/**"
       - ".github/workflows/phase-02-base.yml"
   pull_request:
@@ -18,6 +19,7 @@ on:
       - "database/migrations/**"
       - "installer/templates/vps-control-panel*"
       - "installer/templates/vps-control-audit-prune.*"
+      - "installer/debian/install_panel_dev.py"
       - "tests/integration/**"
       - ".github/workflows/phase-02-base.yml"
 
@@ -49,6 +51,7 @@ jobs:
       - name: Exercitar Nginx, PHP-FPM e bootstrap em PTY
         run: |
           systemd-sysusers "$PWD/installer/templates/vps-control-sysusers.conf"
+          python3 -I -B installer/debian/install_panel_dev.py check-templates
           python3 tests/integration/panel_base_smoke.py --ci
           python3 tests/integration/panel_base_smoke.py --auth
           python3 -I -B tests/integration/panel_base_smoke.py --measure-lite
