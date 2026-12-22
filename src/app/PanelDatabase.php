@@ -16,7 +16,7 @@ final class PanelDatabase
     {
         $applicationId = (int) $connection->query('PRAGMA application_id')->fetchColumn();
         $version = (int) $connection->query('PRAGMA user_version')->fetchColumn();
-        if ($applicationId === self::APPLICATION_ID && in_array($version, [1, 2], true)) {
+        if ($applicationId === self::APPLICATION_ID && in_array($version, [1, 2, 3], true)) {
             return $version;
         }
         if ($applicationId === 0 && $version === 0 &&
@@ -26,24 +26,41 @@ final class PanelDatabase
 
         throw new DomainException('Banco existente com esquema desconhecido ou incompatível.');
     }
-
-
     public static function migrateSessions(PDO $database): void
     {
-        $database->exec('BEGIN IMMEDIATE');
-        try {
+        self::migrate($database, 1, 2, '002_admin_sessions.sql');
+    }
+
+    public static function migrateMfa(PDO $database): void
+    {
+        self::migrate($database, 2, 3, '003_administrator_mfa.sql');
+    }
+
+    private static function migrate(PDO $database, int $from, int $to, string $filename): void
+    {
+        self::write($database, static function () use ($database, $from, $to, $filename): void {
             $version = self::version($database);
-            if ($version === 1) {
-                $sql = file_get_contents(__DIR__ . '/../../database/migrations/002_admin_sessions.sql');
+            if ($version < $from) {
+                throw new DomainException('Aplique as migrações anteriores primeiro.');
+            }
+            if ($version === $from) {
+                $sql = file_get_contents(__DIR__ . '/../../database/migrations/' . $filename);
                 if ($sql === false) {
                     throw new RuntimeException('Arquivo de migração indisponível.');
                 }
                 $database->exec($sql);
-                $database->exec('PRAGMA user_version = 2');
-            } elseif ($version !== 2) {
-                throw new DomainException('Crie o primeiro administrador antes da migração de sessões.');
+                $database->exec('PRAGMA user_version = ' . $to);
             }
+        });
+    }
+
+    public static function write(PDO $database, callable $operation): mixed
+    {
+        $database->exec('BEGIN IMMEDIATE');
+        try {
+            $result = $operation();
             $database->exec('COMMIT');
+            return $result;
         } catch (Throwable $error) {
             $database->exec('ROLLBACK');
             throw $error;

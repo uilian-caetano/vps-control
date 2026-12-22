@@ -2,7 +2,13 @@
 declare(strict_types=1);
 
 use VpsControl\Authentication;
+use VpsControl\Mfa;
 use VpsControl\PanelDatabase;
+
+const AUTH_METHODS = [
+    '/login' => ['GET', 'POST'], '/mfa' => ['GET', 'POST'], '/admin' => ['GET'],
+    '/logout' => ['POST'], '/sessions/revoke-others' => ['POST'], '/recovery/codes' => ['POST'],
+];
 
 function sessionCookie(string $value, int $expires = 0): void
 {
@@ -57,7 +63,66 @@ function adminPage(array $session): void
 <p>Sessão ativa para $name.</p>
 <form method="post" action="/logout"><input type="hidden" name="csrf" value="$token"><button>Sair</button></form>
 <form method="post" action="/sessions/revoke-others"><input type="hidden" name="csrf" value="$token"><button>Encerrar outras sessões</button></form>
+<form method="post" action="/recovery/codes"><input type="hidden" name="csrf" value="$token">
+<p><label>Código atual do autenticador <input name="code" inputmode="numeric" required maxlength="6" pattern="[0-9]{6}"></label></p>
+<button>Substituir códigos de recuperação</button></form>
 </main></html>
+HTML;
+}
+
+function mfaForm(array $challenge, ?string $secret, bool $failed = false): void
+{
+    header('Content-Type: text/html; charset=UTF-8');
+    if ($failed) {
+        http_response_code(401);
+    }
+    $csrf = html($challenge['csrf_token']);
+    $message = $failed ? '<p role="alert">Código inválido, expirado ou já usado.</p>' : '';
+    $title = $secret === null ? 'Confirmar segundo fator' : 'Configurar autenticador';
+    $setup = '';
+    $recovery = '';
+    if ($secret === null) {
+        $recovery = <<<HTML
+<form method="post" action="/mfa">
+<input type="hidden" name="csrf" value="$csrf"><input type="hidden" name="factor" value="recovery">
+<p><label>Código de recuperação <input name="code" required maxlength="35" autocomplete="off"></label></p>
+<button>Usar código de recuperação</button>
+</form>
+HTML;
+    } else {
+        $seed = html($secret);
+        $setup = "<p>Adicione uma conta por chave manual no aplicativo autenticador. Selecione TOTP, 6 dígitos e 30 segundos.</p>"
+            . "<p>Chave <code id=\"totp-secret\">$seed</code></p>";
+    }
+    echo <<<HTML
+<!doctype html>
+<html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>$title</title><main><h1>$title</h1>
+$message
+$setup
+<form method="post" action="/mfa">
+<input type="hidden" name="csrf" value="$csrf"><input type="hidden" name="factor" value="totp">
+<p><label>Código do autenticador <input name="code" inputmode="numeric" required pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code"></label></p>
+<button>Confirmar</button></form>
+$recovery
+<form method="post" action="/logout"><input type="hidden" name="csrf" value="$csrf"><button>Cancelar</button></form>
+</main></html>
+HTML;
+}
+
+function recoveryCodesPage(array $codes): void
+{
+    header('Content-Type: text/html; charset=UTF-8');
+    $list = '';
+    foreach ($codes as $code) {
+        $list .= '<li><code>' . html($code) . '</code></li>';
+    }
+    echo <<<HTML
+<!doctype html>
+<html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Códigos de recuperação</title><main><h1>Códigos de recuperação</h1>
+<p>Guarde estes códigos em local seguro. Cada código pode ser usado uma vez e esta é a única exibição deste conjunto.</p>
+<ul>$list</ul><p><a href="/admin">Voltar à administração</a></p></main></html>
 HTML;
 }
 
@@ -69,25 +134,30 @@ function authRequest(string $path, string $method): void
         return;
     }
 
-    $methods = ['/login' => ['GET', 'POST'], '/admin' => ['GET'], '/logout' => ['POST'], '/sessions/revoke-others' => ['POST']];
-    if (!in_array($method, $methods[$path], true)) {
+    if (!in_array($method, AUTH_METHODS[$path], true)) {
         http_response_code(405);
-        header('Allow: ' . implode(', ', $methods[$path]));
+        header('Allow: ' . implode(', ', AUTH_METHODS[$path]));
         return;
     }
     header("Content-Security-Policy: default-src 'none'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'");
     header('Referrer-Policy: no-referrer');
 
     $database = getenv('VPS_CONTROL_DATABASE', true);
-    if (!is_string($database) || $database === '') {
-        throw new RuntimeException('Caminho do banco não configurado.');
+    $keyPath = getenv('VPS_CONTROL_MFA_KEY', true);
+    if (!is_string($database) || $database === '' || !is_string($keyPath) || $keyPath === '') {
+        throw new RuntimeException('Banco ou chave de MFA sem configuração.');
     }
 
-    $auth = new Authentication(PanelDatabase::open($database));
+    require_once __DIR__ . '/../../vendor/autoload.php';
+    require_once __DIR__ . '/../app/Mfa.php';
+    $connection = PanelDatabase::open($database);
+    $mfa = new Mfa($connection, Mfa::readKey($keyPath));
+    $auth = new Authentication($connection, $mfa);
     $now = time();
     $cookie = $_COOKIE['__Host-vps_control_session'] ?? null;
     $session = $auth->session(is_string($cookie) ? $cookie : null, $now);
     $signedIn = $session !== null && $session['administrator_id'] !== null;
+    $challenge = $session !== null && !$signedIn ? $auth->challenge($session, $now) : null;
 
     if ($method === 'POST') {
         $csrf = $_POST['csrf'] ?? null;
@@ -98,9 +168,20 @@ function authRequest(string $path, string $method): void
         }
     }
 
+    if ($path === '/logout') {
+        $auth->revoke($session);
+        sessionCookie('', $now - 3600);
+        redirectTo('/login');
+        return;
+    }
+
     if ($path === '/login') {
         if ($signedIn) {
             redirectTo('/admin');
+            return;
+        }
+        if ($challenge !== null) {
+            redirectTo('/mfa');
             return;
         }
         if ($method === 'GET') {
@@ -123,22 +204,62 @@ function authRequest(string $path, string $method): void
             return;
         }
         sessionCookie($active['token']);
-        redirectTo('/admin');
+        redirectTo('/mfa');
+        return;
+    }
+
+    if ($path === '/mfa') {
+        if ($challenge === null) {
+            redirectTo($signedIn ? '/admin' : '/login');
+            return;
+        }
+        if ($method === 'GET') {
+            mfaForm($challenge, $mfa->enrollment($challenge));
+            return;
+        }
+
+        $code = $_POST['code'] ?? null;
+        $factor = $_POST['factor'] ?? null;
+        $active = $auth->verifyChallenge($session,
+            is_string($code) && strlen($code) <= 35 && in_array($factor, ['totp', 'recovery'], true) ? $code : '',
+            $factor === 'recovery', $now);
+        if ($active === null) {
+            $challenge = $auth->challenge($session, $now);
+            if ($challenge === null) {
+                sessionCookie('', $now - 3600);
+                redirectTo('/login');
+                return;
+            }
+            mfaForm($challenge, $mfa->enrollment($challenge), true);
+            return;
+        }
+        sessionCookie($active['token']);
+        if ($active['recovery_codes'] !== []) {
+            recoveryCodesPage($active['recovery_codes']);
+        } else {
+            redirectTo('/admin');
+        }
         return;
     }
 
     if (!$signedIn) {
-        redirectTo('/login');
-        return;
-    }
-    if ($path === '/logout') {
-        $auth->revoke($session);
-        sessionCookie('', $now - 3600);
-        redirectTo('/login');
+        redirectTo($challenge === null ? '/login' : '/mfa');
         return;
     }
     if (!$auth->touch($session, $now)) {
         redirectTo('/login');
+        return;
+    }
+
+    if ($path === '/recovery/codes') {
+        $code = $_POST['code'] ?? null;
+        $codes = $mfa->renewCodes($session, is_string($code) && strlen($code) === 6 ? $code : '', $now);
+        if ($codes === null) {
+            http_response_code(401);
+            echo '{"status":"invalid_or_unavailable_code"}';
+        } else {
+            recoveryCodesPage($codes);
+        }
         return;
     }
 

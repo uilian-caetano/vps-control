@@ -1,0 +1,16 @@
+{
+    "name": "uilian-caetano/vps-control",
+    "type": "project",
+    "license": "MIT",
+    "require": {
+        "php": "^8.4",
+        "ext-pdo_sqlite": "*",
+        "ext-sodium": "*",
+        "spomky-labs/otphp": "~11.6.0"
+    },
+    "config": {
+        "platform": {"php": "8.4.0"},
+        "allow-plugins": false,
+        "sort-packages": true
+    }
+}

@@ -1,12 +1,16 @@
 """Run an isolated Nginx/FPM and first-administrator smoke test on Debian 13."""
 
 import argparse
+import base64
 import contextlib
+from concurrent.futures import ThreadPoolExecutor
 from http.cookies import SimpleCookie
 from urllib.parse import urlencode
 import errno
 import grp
 import http.client
+import hashlib
+import hmac
 import json
 import os
 import pty
@@ -37,9 +41,14 @@ FILES = (
     "src/app/AdministratorBootstrap.php",
     "src/app/PanelDatabase.php",
     "src/app/Authentication.php",
+    "src/app/Mfa.php",
     "src/routes/auth.php",
     "src/bin/migrate-sessions.php",
+    "src/bin/prepare-mfa.php",
+    "src/bin/recover-admin.php",
+    "src/bin/interactive-password.php",
     "database/migrations/002_admin_sessions.sql",
+    "database/migrations/003_administrator_mfa.sql",
     "src/bin/create-first-admin.php",
     "src/public/index.php",
     "database/migrations/001_initial_administrator.sql",
@@ -127,13 +136,14 @@ def tcp_ready(port):
         return False
 
 
-def scripted_bootstrap(command, password):
+def scripted_password(command, password, *, recovery=False):
     """Use a PTY and a synthetic password for isolated validation."""
     pid, fd = pty.fork()
     if pid == 0:
         os.execv(command[0], command)
 
-    expected = [b"Senha do primeiro administrador:", b"Confirme a senha:"]
+    expected = [b"Nova senha do administrador:" if recovery else b"Senha do primeiro administrador:", b"Confirme a senha:"]
+    success = b"OK senha redefinida" if recovery else b"OK primeiro administrador criado."
     transcript = bytearray()
     deadline = time.monotonic() + 25
     exited = False
@@ -156,12 +166,12 @@ def scripted_bootstrap(command, password):
                 time.sleep(0.1)
                 os.write(fd, password + b"\n")
         else:
-            raise RuntimeError("timeout aguardando bootstrap interativo")
+            raise RuntimeError("timeout aguardando comando interativo")
         _, status = os.waitpid(pid, 0)
         exited = True
         require(not expected and os.waitstatus_to_exitcode(status) == 0
-                and b"OK primeiro administrador criado." in transcript,
-                "o bootstrap interativo não terminou com sucesso: "
+                and success in transcript,
+                "o comando interativo não terminou com sucesso: "
                 + transcript.replace(password, b"[redacted]").decode("utf-8", errors="replace")[-600:])
         require(password not in transcript, "a senha de teste apareceu na saída do terminal")
     finally:
@@ -189,7 +199,7 @@ def verify_admin(command, database, username):
             "nova tentativa de criação não foi bloqueada pelo estado do bootstrap")
 
 
-def auth_flow(port, tls, username, password):
+def auth_flow(port, tls, username, password, app, database, mfa_key):
     cookie_name = "__Host-vps_control_session"
 
     def request(path, method="GET", token=None, fields=None):
@@ -221,26 +231,79 @@ def auth_flow(port, tls, username, password):
         )
         return cookie
 
-    def login(test_rejection=False):
+    def login(secret_password=password, test_rejection=False):
         status, body, headers = request("/login")
         require(status == 200, "formulário de login indisponível em HTTPS")
         anonymous = get_cookie(headers).value
-        fields = {"username": username, "password": password, "csrf": csrf_token(body)}
+        fields = {"username": username, "password": secret_password, "csrf": csrf_token(body)}
         if test_rejection:
             wrong_csrf = fields | {"csrf": "invalid"}
             require(request("/login", "POST", anonymous, wrong_csrf)[0] == 403, "login aceitou CSRF inválido")
             wrong_password = fields | {"password": "invalid fixture"}
             require(request("/login", "POST", anonymous, wrong_password)[0] == 401, "login aceitou senha inválida")
         status, _, headers = request("/login", "POST", anonymous, fields)
-        require(status == 303 and headers.get("location") == "/admin", "login válido não criou sessão")
-        current = get_cookie(headers).value
-        require(current != anonymous, "ID da pré-sessão foi reutilizado")
-        require(request("/admin", token=anonymous)[0] == 303, "pré-sessão manteve acesso")
-        return current
+        require(status == 303 and headers.get("location") == "/mfa", "senha válida não abriu desafio de MFA")
+        pending = get_cookie(headers).value
+        require(pending != anonymous, "ID da pré-sessão foi reutilizado")
+        require(request("/admin", token=anonymous)[2].get("location") == "/login", "pré-sessão manteve acesso")
+        require(request("/admin", token=pending)[2].get("location") == "/mfa", "senha isolada liberou a administração")
+        status, page, _ = request("/mfa", token=pending)
+        require(status == 200, "formulário de MFA indisponível em HTTPS")
+        return pending, csrf_token(page), page
+
+    def send(challenge, code, factor="totp", csrf=None):
+        token, expected, _ = challenge
+        return request("/mfa", "POST", token, {"code": code, "factor": factor, "csrf": csrf or expected})
+
+    def fixture_code(seed, step):
+        digest = hmac.digest(base64.b32decode(seed), step.to_bytes(8, "big"), "sha1")
+        offset = digest[-1] & 15
+        return f"{(int.from_bytes(digest[offset:offset + 4], 'big') & 0x7fffffff) % 1000000:06d}"
+
+    def active_cookie(challenge, headers):
+        token = get_cookie(headers).value
+        require(token != challenge[0], "ID do desafio foi reutilizado na sessão administrativa")
+        require(request("/admin", token=challenge[0])[2].get("location") == "/login", "desafio consumido continuou válido")
+        return token
 
     require(request("/admin")[0] == 303, "área administrativa ficou disponível sem autenticação")
-    active = login(test_rejection=True)
-    other = login()
+    enrollment = login(test_rejection=True)
+    match = re.search(r'id="totp-secret">([A-Z2-7]{32})</code>', enrollment[2])
+    require(match is not None, "chave manual de TOTP indisponível no cadastro")
+    seed = match.group(1)
+    step = int(time.time()) // 30
+    initial = fixture_code(seed, step)
+    require(send(enrollment, initial, csrf="invalid")[0] == 403, "cadastro aceitou CSRF inválido")
+    require(send(enrollment, "invalid")[0] == 401, "cadastro aceitou código inválido")
+    status, page, headers = send(enrollment, initial)
+    require(status == 200 and seed not in page, "cadastro TOTP não foi confirmado")
+    enrolled = active_cookie(enrollment, headers)
+    codes = re.findall(r"<code>([0-9A-F]{8}(?:-[0-9A-F]{8}){3})</code>", page)
+    require(len(set(codes)) == 8, "códigos de recuperação ausentes ou duplicados")
+    with sqlite3.connect(f"file:{database}?mode=ro", uri=True) as connection:
+        sealed, saved_step = connection.execute("SELECT encrypted_secret, last_step FROM administrator_totp").fetchone()
+        hashes = {row[0] for row in connection.execute("SELECT code_hash FROM administrator_recovery_codes")}
+    require(seed not in sealed and saved_step >= step and hashes == {
+        hashlib.sha256(code.replace("-", "").lower().encode("ascii")).hexdigest() for code in codes
+    }, "SQLite não protegeu a semente ou os códigos de recuperação")
+    require(stat.S_IMODE(mfa_key.stat().st_mode) == 0o400 and mfa_key.stat().st_uid == database.stat().st_uid,
+            "chave de MFA com modo ou proprietário divergente")
+    print("OK cadastro TOTP confirmado, semente cifrada e códigos de recuperação armazenados como hashes.", flush=True)
+
+    challenges = [login(), login()]
+    require(all(seed not in challenge[2] and 'id="totp-secret"' not in challenge[2] for challenge in challenges),
+            "o desafio de login exibiu a semente já cadastrada")
+    require(send(challenges[0], initial)[0] == 401, "código usado no cadastro foi aceito novamente")
+    next_step = max(saved_step + 1, int(time.time()) // 30)
+    second = fixture_code(seed, next_step)
+    if initial == second:
+        time.sleep(max(0, (next_step * 30) - time.time() + 0.1))
+        second = fixture_code(seed, next_step + 1)
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        results = list(executor.map(lambda challenge: send(challenge, second), challenges))
+    require(sorted(result[0] for result in results) == [303, 401], "reutilização simultânea de TOTP não foi bloqueada")
+    winner = next(index for index, result in enumerate(results) if result[0] == 303)
+    active = active_cookie(challenges[winner], results[winner][2])
     status, body, _ = request("/admin", token=active)
     require(status == 200 and username in body, "sessão válida não abriu a área administrativa")
     csrf = csrf_token(body)
@@ -248,13 +311,41 @@ def auth_flow(port, tls, username, password):
     require(request("/logout", token=active)[0] == 405, "logout aceitou GET")
     require(request("/sessions/revoke-others", "POST", active, {"csrf": csrf})[0] == 303,
             "não foi possível encerrar outras sessões")
-    require(request("/admin", token=other)[0] == 303 and request("/admin", token=active)[0] == 200,
+    require(request("/admin", token=enrolled)[0] == 303 and request("/admin", token=active)[0] == 200,
             "revogação não separou a sessão atual das demais")
-    status, _, headers = request("/logout", "POST", active, {"csrf": csrf})
+    extra = login()
+    status, _, headers = send(extra, codes[0], "recovery")
+    require(status == 303 and headers.get("location") == "/admin", "código de recuperação não autenticou")
+    recovered = active_cookie(extra, headers)
+    require(send(login(), codes[0], "recovery")[0] == 401, "código de recuperação foi aceito duas vezes")
+    require(request("/admin", token=active)[0] == 303, "recuperação não revogou a sessão anterior")
+    print("OK HTTPS, CSRF, rotação do cookie, TOTP concorrente e recuperação de uso único.", flush=True)
+
+    pending = login()
+    new_password = secrets.token_urlsafe(24)
+    command = [RUNUSER, "--pty", "-u", PANEL, "--", PHP, str(app / "src/bin/recover-admin.php"), str(database), username]
+    scripted_password(command, new_password.encode("ascii"), recovery=True)
+    require(request("/admin", token=recovered)[0] == 303 and request("/mfa", token=pending[0])[0] == 303,
+            "recuperação local deixou sessão ou desafio anterior válido")
+    status, page, headers = request("/login")
+    require(status == 200 and request("/login", "POST", get_cookie(headers).value,
+        {"username": username, "password": password, "csrf": csrf_token(page)})[0] == 401, "a senha anterior ainda autentica")
+    renewed = login(new_password)
+    new_seed = re.search(r'id="totp-secret">([A-Z2-7]{32})</code>', renewed[2])
+    require(new_seed is not None and new_seed.group(1) != seed, "não foi exigido novo cadastro após recuperação local")
+    require(send(renewed, codes[1], "recovery")[0] == 401, "código antigo aceito depois da recuperação local")
+    status, _, headers = send(renewed, fixture_code(new_seed.group(1), int(time.time()) // 30))
+    require(status == 200, "novo cadastro após recuperação local falhou")
+    active = active_cookie(renewed, headers)
+    status, page, _ = request("/admin", token=active)
+    require(status == 200, "novo autenticador não liberou a administração")
+    status, _, headers = request("/logout", "POST", active, {"csrf": csrf_token(page)})
     require(status == 303 and get_cookie(headers)["max-age"] == "0", "logout não removeu o cookie")
     require(request("/admin", token=active)[0] == 303, "sessão encerrada ainda aceitou acesso")
-    print("OK HTTPS verificado, login, cookies e rotação da sessão.", flush=True)
-    print("OK CSRF, credenciais inválidas, logout e revogação de outras sessões.", flush=True)
+    with sqlite3.connect(f"file:{database}?mode=ro", uri=True) as connection:
+        events = [event for event, in connection.execute("SELECT event FROM administrator_mfa_events ORDER BY id")]
+    require(events == ["totp_enrolled", "recovery_code_used", "cli_recovery", "totp_enrolled"], "eventos de MFA divergentes")
+    print("OK recuperação pelo terminal, revogação, novo cadastro, auditoria e logout.", flush=True)
 
 
 def local_tls(work, web):
@@ -296,11 +387,18 @@ def main():
             path.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(ROOT / filename, path)
             path.chmod(0o644)
+        if args.auth:
+            require((ROOT / "vendor/autoload.php").is_file(), "dependências Composer ausentes")
+            shutil.copytree(ROOT / "vendor", app / "vendor")
 
         data = work / "private"
         database = data / "panel.sqlite3"
         data.mkdir(mode=0o700)
         os.chown(data, account.pw_uid, account.pw_gid)
+        keys = work / "keys"
+        keys.mkdir(mode=0o700)
+        os.chown(keys, account.pw_uid, account.pw_gid)
+        mfa_key = keys / "mfa.key"
         nginx_runtime = work / "nginx"
         nginx_runtime.mkdir(mode=0o750)
         os.chown(nginx_runtime, web.pw_uid, web.pw_gid)
@@ -312,7 +410,8 @@ def main():
         fpm_pool = (ROOT / "installer/templates/vps-control-panel.fpm.conf").read_text()
         pool_file = work / "pool.conf"
         pool_file.write_text(fpm_pool.replace("@PANEL_FPM_SOCKET@", str(endpoint))
-                             .replace("@PANEL_DATABASE@", str(database)))
+                             .replace("@PANEL_DATABASE@", str(database))
+                             .replace("@PANEL_MFA_KEY@", str(mfa_key)))
         fpm_file = work / "fpm.conf"
         fpm_file.write_text(f"[global]\npid = {work}/fpm.pid\nerror_log = {work}/fpm.log\ninclude = {pool_file}\n")
         site = (ROOT / "installer/templates/vps-control-panel.nginx.conf").read_text()
@@ -353,7 +452,8 @@ def main():
                 require(local_http(port, "/healthz", "POST", tls=tls)[0] == 405,
                         "a rota de saúde aceitou POST")
                 for path in ("/", "/register", "/index.php", "/private/panel.sqlite3",
-                             "/src/bin/create-first-admin.php", "/database/migrations/001_initial_administrator.sql"):
+                             "/src/bin/create-first-admin.php", "/src/bin/recover-admin.php", "/keys/mfa.key",
+                             "/vendor/autoload.php", "/database/migrations/001_initial_administrator.sql"):
                     require(local_http(port, path, tls=tls)[0] == 404, f"caminho inesperadamente público: {path}")
                 child_ids = Path(f"/proc/{fpm.pid}/task/{fpm.pid}/children").read_text().split()
                 require(any(
@@ -372,7 +472,7 @@ def main():
                 print("=== PRIMEIRO ADMINISTRADOR EM BANCO TEMPORÁRIO ===", flush=True)
                 password = secrets.token_urlsafe(24)
                 if args.ci or args.auth:
-                    scripted_bootstrap(command, password.encode("ascii"))
+                    scripted_password(command, password.encode("ascii"))
                 else:
                     with open("/dev/tty", "rb", buffering=0) as terminal:
                         subprocess.run(command, stdin=terminal, check=True, timeout=270)
@@ -385,13 +485,19 @@ def main():
                         [RUNUSER, "-u", PANEL, "--", PHP, str(app / "src/bin/migrate-sessions.php"), str(database)],
                         check=True, timeout=10,
                     )
-                    auth_flow(port, tls, username, password)
+                    command = [RUNUSER, "-u", PANEL, "--", PHP, str(app / "src/bin/prepare-mfa.php"),
+                               str(database), str(mfa_key)]
+                    subprocess.run(command, check=True, timeout=10)
+                    before_key = mfa_key.read_bytes()
+                    subprocess.run(command, check=True, timeout=10, stdout=subprocess.DEVNULL)
+                    require(mfa_key.read_bytes() == before_key, "nova preparação alterou a chave existente")
+                    auth_flow(port, tls, username, password, app, database, mfa_key)
 
     require(configuration_state() == before, "configuração existente mudou durante o ensaio")
     require(service_state() == services, "um serviço existente mudou de estado ou PID")
     print("OK configurações e serviços existentes preservados; ambiente temporário removido.", flush=True)
     if args.auth:
-        print("RESULTADO: login HTTPS e ciclo de sessões validados.", flush=True)
+        print("RESULTADO: TOTP e recuperação administrativa validados em HTTPS.", flush=True)
     else:
         print("RESULTADO: base do painel e bootstrap validados.", flush=True)
 

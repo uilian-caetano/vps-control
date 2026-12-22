@@ -20,7 +20,8 @@ if ($path === '/healthz') {
     return;
 }
 
-if (!in_array($path, ['/login', '/admin', '/logout', '/sessions/revoke-others'], true)) {
+require_once __DIR__ . '/../routes/auth.php';
+if (!isset(AUTH_METHODS[$path])) {
     http_response_code(404);
     echo '{"status":"not_found"}';
     return;
@@ -28,7 +29,6 @@ if (!in_array($path, ['/login', '/admin', '/logout', '/sessions/revoke-others'],
 
 require_once __DIR__ . '/../app/AdministratorBootstrap.php';
 require_once __DIR__ . '/../app/Authentication.php';
-require_once __DIR__ . '/../routes/auth.php';
 
 try {
     authRequest($path, $method);

@@ -4,6 +4,7 @@ on:
   push:
     branches: [main, "feature/**", "fix/**"]
     paths:
+      - "composer.*"
       - "src/**"
       - "database/migrations/**"
       - "installer/templates/vps-control-panel*"
@@ -11,6 +12,7 @@ on:
       - ".github/workflows/phase-02-base.yml"
   pull_request:
     paths:
+      - "composer.*"
       - "src/**"
       - "database/migrations/**"
       - "installer/templates/vps-control-panel*"
@@ -29,16 +31,18 @@ jobs:
       - name: Preparar ferramentas descartáveis
         run: |
           apt-get update --error-on=any
-          apt-get install -y --no-install-recommends ca-certificates git nginx php8.4-cli php8.4-fpm php8.4-sqlite3 python3 systemd util-linux openssl
+          apt-get install -y --no-install-recommends ca-certificates composer git nginx php8.4-cli php8.4-fpm php8.4-sqlite3 python3 systemd util-linux openssl unzip
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
         with:
           persist-credentials: false
       - name: Testar migração, concorrência e restauração
         run: |
+          COMPOSER_ALLOW_SUPERUSER=1 composer install --no-dev --no-plugins --no-scripts --no-interaction --prefer-dist
           php8.4 -l src/bin/create-first-admin.php
           php8.4 -l src/public/index.php
           php8.4 tests/integration/test_admin_bootstrap.php
           php8.4 tests/integration/test_auth_sessions.php
+          php8.4 tests/integration/test_mfa.php
       - name: Exercitar Nginx, PHP-FPM e bootstrap em PTY
         run: |
           systemd-sysusers "$PWD/installer/templates/vps-control-sysusers.conf"
