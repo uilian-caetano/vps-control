@@ -83,6 +83,7 @@ Com o site administrativo inativo, faça uma cópia consistente do SQLite. Use u
 ```sh
 sudo runuser -u vps-control-panel -- /usr/bin/php8.4 src/bin/migrate-sessions.php /caminho/privado/panel.sqlite3
 sudo runuser -u vps-control-panel -- /usr/bin/php8.4 src/bin/prepare-mfa.php /caminho/privado/panel.sqlite3 /outro/diretorio/privado/mfa.key
+sudo runuser -u vps-control-panel -- /usr/bin/php8.4 src/bin/auth-security.php migrate /caminho/privado/panel.sqlite3
 ```
 
 Para recuperar uma conta, use a sessão SSH administrativa autorizada e um terminal interativo. O comando solicita e confirma uma senha diferente da atual sem eco. A operação encerra sessões e desafios existentes, remove o autenticador e revoga todos os códigos de recuperação. Faça o primeiro login após a recuperação pelo acesso administrativo restrito e confirme o novo autenticador.
@@ -91,4 +92,25 @@ Para recuperar uma conta, use a sessão SSH administrativa autorizada e um termi
 sudo runuser --pty -u vps-control-panel -- /usr/bin/php8.4 src/bin/recover-admin.php /caminho/privado/panel.sqlite3 usuario
 ```
 
-A rota administrativa exige HTTPS explícito do Nginx. A ativação permanente depende dos controles de exposição e limitação de tentativas previstos na etapa seguinte. [Relatório da Fase 02](../reports/PHASE_02.md) · [Decisão sobre TOTP e recuperação](../decisions/0008-totp-and-admin-recovery.md)
+A rota administrativa exige HTTPS explícito do Nginx. A ativação permanente segue condicionada à validação do conjunto na VM. [Relatório da Fase 02](../reports/PHASE_02.md) · [Decisão sobre TOTP e recuperação](../decisions/0008-totp-and-admin-recovery.md)
+
+## Validar limites de autenticação e retenção
+
+O bloco offline da Etapa 4 inclui a migração, as dependências PHP e os testes. Em uma cópia revisada com as dependências instaladas, execute os mesmos testes com estes comandos:
+
+```sh
+/usr/bin/php8.4 tests/integration/test_auth_security.php
+sudo /usr/bin/python3 -I -B tests/integration/panel_base_smoke.py --auth
+```
+
+O teste PHP usa relógio simulado para verificar os limites de senha e segundo fator, o limite global, a expiração e o corte da retenção. O ensaio HTTPS usa duas origens em loopback para concorrer pela mesma cota de conta, verifica o limite por origem e executa a limpeza em um SQLite descartável. Ele confere as unidades systemd em um diretório temporário. O ensaio mede o tempo do lote de logins, e a medição completa do perfil Lite segue separada.
+
+### Retenção em uma instalação futura
+
+A migração 004 preserva as sessões e o histórico de MFA. Use o modelo Nginx atualizado para passar `REMOTE_ADDR` a partir do endereço observado na conexão. Após uma implantação autorizada, renderize `vps-control-audit-prune.service` e `vps-control-audit-prune.timer` com os caminhos canônicos do código e do SQLite e instale as duas unidades sob os mesmos nomes. O timer executa a retenção de hora em hora quando habilitado. Para uma limpeza manual no banco da instalação, execute:
+
+```sh
+sudo runuser -u vps-control-panel -- /usr/bin/php8.4 src/bin/auth-security.php prune /caminho/privado/panel.sqlite3
+```
+
+A limpeza remove do SQLite ativo os eventos com mais de 30 dias. O ensaio offline usa esse comando apenas no banco temporário. [Decisão sobre limites e retenção](../decisions/0009-auth-limits-and-audit-retention.md)

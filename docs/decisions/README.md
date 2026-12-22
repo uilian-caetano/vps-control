@@ -8,5 +8,6 @@
 - [ADR 0006 · Base isolada do painel e bootstrap transacional](0006-panel-base-and-bootstrap.md)
 - [ADR 0007 · Login HTTPS e sessões no SQLite](0007-http-auth-and-sessions.md)
 - [ADR 0008 · TOTP e recuperação do administrador](0008-totp-and-admin-recovery.md)
+- [ADR 0009 · Limites de autenticação e retenção da auditoria](0009-auth-limits-and-audit-retention.md)
 
 Registre contexto, decisão, consequências e status em cada ADR.

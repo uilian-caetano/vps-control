@@ -1,6 +1,6 @@
 # Fase 02 · Autenticação e segurança fundamental
 
-**Versão em desenvolvimento** 0.2.0 · **Build atual** 000007
+**Versão em desenvolvimento** 0.2.0 · **Build atual** 000008
 
 ## Etapa 1 · Base e primeiro administrador · build 000005
 
@@ -69,4 +69,12 @@ O mantenedor executou pelo MobaXterm o ensaio da revisão `46f673b`. O SHA-256 d
 | Recuperação por terminal | A CLI redefiniu a senha, revogou sessões e desafios anteriores e exigiu novo cadastro. O ensaio conferiu os eventos de auditoria e a invalidação da sessão no logout. |
 | Isolamento | Configurações e serviços existentes preservados. Ambiente, banco e credenciais de teste descartados. |
 
-A Etapa 3 está validada no escopo do ensaio HTTPS isolado. Seguem pendentes a ativação permanente do painel, a calibração do Argon2id sob concorrência, a limitação por conta e origem e a política de retenção de eventos. [Procedimento de validação](../installation/INSTALLATION.md#validar-totp-e-recuperação-administrativa)
+A Etapa 3 está validada no escopo do ensaio HTTPS isolado. O build 000007 entregou a autenticação com segundo fator e a recuperação administrativa. Os limites e a retenção são tratados na Etapa 4. [Procedimento de validação](../installation/INSTALLATION.md#validar-totp-e-recuperação-administrativa)
+
+## Etapa 4 · Limites de autenticação e retenção · build 000008
+
+O painel aplica limites de cinco minutos por conta, IP e painel, compartilhados entre os workers PHP-FPM. HTTP `429` informa o tempo de espera por `Retry-After`. A auditoria reúne eventos de senha, MFA, recuperação, sessão e limites. A migração preserva o histórico e as sessões. A limpeza retém 30 dias no SQLite ativo, com CLI e timer systemd para futura ativação. [Decisão sobre limites e retenção](../decisions/0009-auth-limits-and-audit-retention.md)
+
+Os quatro testes de integração PHP passaram no Windows com PHP 8.4. O CI Debian 13 confirmou dez tentativas admitidas e duas bloqueadas em logins concorrentes para a mesma conta, limitação por IP, origem independente, descarte seletivo de eventos antigos e validade das unidades systemd. Também executou novamente cadastro TOTP, recuperação e regressão da Fase 01. [CI da Fase 02](https://github.com/uilian-caetano/vps-control/actions/runs/51156049218) · [CI da Fase 01](https://github.com/uilian-caetano/vps-control/actions/runs/51156049178)
+
+O ensaio na VM do mantenedor, a ativação permanente do painel e do timer e a medição completa sob concorrência no perfil Lite seguem pendentes. [Procedimento de validação](../installation/INSTALLATION.md#validar-limites-de-autenticação-e-retenção)

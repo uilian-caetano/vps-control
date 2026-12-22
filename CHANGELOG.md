@@ -1,5 +1,11 @@
 # Histórico de alterações
 
+## 0.2.0 em desenvolvimento · build 000008
+
+- Limites transacionais de autenticação por conta, IP e painel, com HTTP 429 e tempo de espera.
+- Auditoria de autenticação, limites e sessões com origem pseudonimizada e migração dos eventos de MFA.
+- Retenção de 30 dias por CLI e timer systemd preparado para ativação futura.
+
 ## 0.2.0 em desenvolvimento · build 000007
 
 - Cadastro e desafio TOTP antes da criação da sessão administrativa.

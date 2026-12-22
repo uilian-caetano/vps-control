@@ -3,10 +3,10 @@
 | Campo | Situação |
 | --- | --- |
 | Versão | 0.2.0 em desenvolvimento |
-| Build | 000007 |
+| Build | 000008 |
 | Fase 01 | Encerrada no escopo de arquitetura, agente e instalação inicial validados na VM Debian 13. |
-| Fase 02 | Etapas 1 a 3 validadas em ambiente isolado na VM Debian 13. |
-| Git e publicação | Entrega de desenvolvimento na branch `feature/panel-totp-recovery`. |
+| Fase 02 | Etapas 1 a 3 validadas na VM Debian 13. Limites de autenticação e retenção da Etapa 4 implementados, com validação na VM pendente. |
+| Git e publicação | Entrega de desenvolvimento na branch `feature/panel-attempt-limits-audit`. |
 | Licença | MIT |
 
 ## Validações e pendências
@@ -21,6 +21,8 @@ Seguem pendentes a ativação permanente do painel com HTTPS administrativo, a c
 
 A etapa 3 passou na VM Debian 13 com relógio sincronizado e HTTPS temporário. O ensaio confirmou o cadastro TOTP, a rejeição de reutilização simultânea, o uso único dos códigos de recuperação e a recuperação por CLI com revogação de sessões, novo cadastro e auditoria. O ambiente descartável foi removido e as configurações e os serviços existentes foram preservados. [Relatório da Fase 02](docs/reports/PHASE_02.md#etapa-3--totp-e-recuperação-administrativa--build-000007)
 
+A etapa 4 adiciona limites por conta, origem e painel e retenção da auditoria por 30 dias. A migração preserva o histórico existente. A CLI e o timer de retenção foram preparados para uma ativação posterior. [Relatório da Fase 02](docs/reports/PHASE_02.md)
+
 ## Próxima atividade
 
-A próxima entrega prevista é a Etapa 4, com limitação por conta e origem, política de retenção da auditoria e validação sob concorrência no perfil Lite. [Plano da Fase 02](docs/security/PHASE_02_PLAN.md)
+Validar os limites e a limpeza de auditoria na VM Debian 13. A medição completa de autenticação sob carga no perfil Lite e os demais critérios de aceitação da fase seguem no plano. [Plano da Fase 02](docs/security/PHASE_02_PLAN.md)
