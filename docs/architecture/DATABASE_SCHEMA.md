@@ -8,4 +8,6 @@ Domínios de dados previstos incluem usuários, sessões, sites, associações d
 
 A migração `002_admin_sessions.sql` adiciona `administrator_sessions`, com hash do identificador, referência opcional ao administrador, token CSRF e prazos. A referência nula indica uma pré-sessão de login. A exclusão da conta remove as sessões vinculadas por chave estrangeira. A migração é explícita e transacional.
 
+A migração `003_administrator_mfa.sql` preserva o administrador e o hash de senha e invalida os cookies do fluxo anterior. `administrator_mfa_challenges` associa a pré-sessão à conta após a senha e guarda o limite de erros e a semente cifrada do cadastro pendente. `administrator_totp` guarda a semente cifrada e o maior passo aceito. `administrator_recovery_codes` guarda apenas hashes dos códigos disponíveis. `administrator_mfa_events` registra conta, evento e horário UTC em segundos. A retenção entra na etapa de auditoria. [Decisão sobre TOTP e recuperação](../decisions/0008-totp-and-admin-recovery.md)
+
 `database/schemas/` guarda referências de schema quando aplicável. `database/seeds/` guarda apenas dados de inicialização reproduzíveis, sem credenciais universais. Valide recuperação de dados e compatibilidade entre código e schema antes de liberar atualizações.

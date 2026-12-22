@@ -1,6 +1,6 @@
 # Fase 02 · Autenticação e segurança fundamental
 
-**Versão em desenvolvimento** 0.2.0 · **Build atual** 000006
+**Versão em desenvolvimento** 0.2.0 · **Build atual** 000007
 
 ## Etapa 1 · Base e primeiro administrador · build 000005
 
@@ -48,3 +48,13 @@ O mantenedor executou o build 000006 pelo MobaXterm. A conferência SHA-256 pass
 | Isolamento | Configurações e serviços existentes preservados. Ambiente de teste, certificado e banco descartáveis removidos. |
 
 A Etapa 2 está validada na VM no escopo do ensaio isolado. Os prazos de expiração foram verificados nos testes automatizados. Seguem pendentes a calibração do custo Argon2id sob concorrência e a ativação permanente do painel com TLS. TOTP, recuperação, limitação de tentativas e auditoria pertencem às etapas seguintes. [Procedimento de validação](../installation/INSTALLATION.md#validar-login-https-e-sessões) · [Decisão de arquitetura](../decisions/0007-http-auth-and-sessions.md)
+
+## Etapa 3 · TOTP e recuperação administrativa · build 000007
+
+O fluxo HTTPS exige confirmação do autenticador no cadastro e segundo fator antes de abrir a área administrativa. OTPHP verifica os códigos e o SQLite registra o passo aceito junto com a promoção da sessão. A chave Sodium fica em arquivo privado separado do banco. A migração preserva o administrador e invalida as sessões criadas pelo fluxo sem MFA. [Decisão sobre TOTP e recuperação](../decisions/0008-totp-and-admin-recovery.md)
+
+O cadastro emite oito códigos de uso único. Um código válido revoga sessões e desafios anteriores. Um novo TOTP permite substituir os códigos ainda disponíveis. A recuperação administrativa por CLI redefine a senha, invalida as sessões e exige novo cadastro. Cadastro, uso e substituição de códigos e recuperação por CLI são registrados sem segredos.
+
+Os três testes de integração PHP passaram no Windows com PHP 8.4. No CI Debian 13, Nginx e PHP-FPM validaram o cadastro, o acesso bloqueado antes do segundo fator, a rejeição concorrente de reutilização de TOTP, a recuperação de uso único, a recuperação por CLI, o novo cadastro e o logout. A regressão da Fase 01 passou. [CI da Fase 02](https://github.com/uilian-caetano/vps-control/actions/runs/51151256556) · [CI da Fase 01](https://github.com/uilian-caetano/vps-control/actions/runs/51151256722)
+
+O ensaio na VM do mantenedor está pendente. A ativação permanente, a calibração de Argon2id, a limitação por conta e origem e a política de retenção de eventos ficam para as etapas previstas. [Procedimento de validação](../installation/INSTALLATION.md#validar-totp-e-recuperação-administrativa)

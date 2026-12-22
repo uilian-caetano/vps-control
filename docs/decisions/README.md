@@ -7,5 +7,6 @@
 - [ADR 0005 · Instalação e rollback do agente](0005-agent-installation-rollback.md)
 - [ADR 0006 · Base isolada do painel e bootstrap transacional](0006-panel-base-and-bootstrap.md)
 - [ADR 0007 · Login HTTPS e sessões no SQLite](0007-http-auth-and-sessions.md)
+- [ADR 0008 · TOTP e recuperação do administrador](0008-totp-and-admin-recovery.md)
 
 Registre contexto, decisão, consequências e status em cada ADR.

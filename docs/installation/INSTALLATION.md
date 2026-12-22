@@ -70,6 +70,25 @@ Em Debian 13, a partir de uma cópia revisada do repositório, execute o ensaio 
 sudo /usr/bin/python3 -I -B tests/integration/panel_base_smoke.py --auth
 ```
 
-O ensaio requer OpenSSL, Nginx, PHP-FPM 8.4, PDO SQLite, Python e as contas da Fase 01. Ele gera um certificado temporário e o usa como confiança apenas no cliente de teste. A conta e a senha de ensaio são descartáveis. O site, o pool e o banco temporários ficam separados das configurações instaladas.
+O ensaio requer OpenSSL, Nginx, PHP-FPM 8.4 com Sodium e PDO SQLite, Python, as contas da Fase 01 e as dependências PHP fixadas em `composer.lock`. Para preparar uma cópia revisada com Composer, execute `composer install --no-dev --no-plugins --no-scripts --no-interaction` antes do ensaio. O bloco offline fornecido ao mantenedor já inclui essas dependências. O ensaio gera um certificado temporário e o usa como confiança apenas no cliente de teste. A conta e a senha de ensaio são descartáveis. O site, o pool e o banco temporários ficam separados das configurações instaladas.
 
-Em uma aplicação futura, faça uma cópia consistente do SQLite antes de executar a migração de sessões. Use `sudo runuser -u vps-control-panel -- /usr/bin/php8.4 src/bin/migrate-sessions.php /caminho/privado/panel.sqlite3` somente a partir de uma cópia revisada. A rota administrativa exige HTTPS explícito do Nginx. A validação local antecede a ativação permanente e os controles de MFA e limitação de tentativas. [Relatório da Fase 02](../reports/PHASE_02.md)
+## Validar TOTP e recuperação administrativa
+
+O mesmo ensaio `--auth` confere o cadastro TOTP, o acesso bloqueado até a confirmação do segundo fator, a rejeição de uso concorrente do mesmo código, a recuperação de uso único e a recuperação por terminal. Use `timedatectl show -p NTPSynchronized` para verificar a sincronização da VM. O cliente automatizado gera códigos de teste com o relógio da própria VM. A comparação com um autenticador externo depende de ambos os relógios estarem sincronizados.
+
+### Preparação para uma futura ativação controlada
+
+Com o site administrativo inativo, faça uma cópia consistente do SQLite. Use um diretório separado para a chave, com modo `0700` e dono `vps-control-panel`. O comando de preparação cria a chave com modo `0400`. Separe os backups da chave e do banco e configure `VPS_CONTROL_MFA_KEY` no pool dedicado. As duas migrações são reaplicáveis. A migração de MFA invalida os cookies da versão anterior e preserva o administrador existente.
+
+```sh
+sudo runuser -u vps-control-panel -- /usr/bin/php8.4 src/bin/migrate-sessions.php /caminho/privado/panel.sqlite3
+sudo runuser -u vps-control-panel -- /usr/bin/php8.4 src/bin/prepare-mfa.php /caminho/privado/panel.sqlite3 /outro/diretorio/privado/mfa.key
+```
+
+Para recuperar uma conta, use a sessão SSH administrativa autorizada e um terminal interativo. O comando solicita e confirma uma senha diferente da atual sem eco. A operação encerra sessões e desafios existentes, remove o autenticador e revoga todos os códigos de recuperação. Faça o primeiro login após a recuperação pelo acesso administrativo restrito e confirme o novo autenticador.
+
+```sh
+sudo runuser --pty -u vps-control-panel -- /usr/bin/php8.4 src/bin/recover-admin.php /caminho/privado/panel.sqlite3 usuario
+```
+
+A rota administrativa exige HTTPS explícito do Nginx. A ativação permanente depende dos controles de exposição e limitação de tentativas previstos na etapa seguinte. [Relatório da Fase 02](../reports/PHASE_02.md) · [Decisão sobre TOTP e recuperação](../decisions/0008-totp-and-admin-recovery.md)

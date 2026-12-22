@@ -1,5 +1,11 @@
 # Histórico de alterações
 
+## 0.2.0 em desenvolvimento · build 000007
+
+- Cadastro e desafio TOTP antes da criação da sessão administrativa.
+- Códigos de recuperação de uso único, substituição com TOTP e recuperação administrativa por CLI com revogação.
+- Migração de MFA com chave separada do SQLite, registro de eventos e ensaio isolado no Debian 13.
+
 ## 0.2.0 em desenvolvimento · build 000006
 
 - Login HTTPS com verificação Argon2id e rehash quando aplicável.
