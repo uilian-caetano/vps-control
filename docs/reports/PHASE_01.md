@@ -80,4 +80,17 @@ O journal exibiu IDs distintos para o boot anterior e o atual. O ID do boot atua
 
 O systemd indicou `TriggeredBy=vps-control-agent.socket`, carregou o arquivo definitivo do serviço e mostrou `DropInPaths`, `WantedBy` e `RequiredBy` vazios. O intervalo de aproximadamente 44,45 s entre a escuta e o início da ativação, seguido do `ping` bem-sucedido, sustenta que o serviço foi ativado sob demanda pelo socket. A auditoria registra o UID do cliente e a operação, mas não identifica o programa que enviou a solicitação.
 
-Isso explica o estado `running` do socket e o serviço ativo no começo do teste manual. A checagem do teste manual encerrou o bloco antes de enviar outro `ping`. O download de pacotes para o painel permanece pendente. [Guia de instalação](../installation/INSTALLATION.md) · [Decisão de arquitetura](../decisions/0005-agent-installation-rollback.md)
+Isso explica o estado `running` do socket e o serviço ativo no começo do teste manual. A checagem do teste manual encerrou o bloco antes de enviar outro `ping`. [Guia de instalação](../installation/INSTALLATION.md) · [Decisão de arquitetura](../decisions/0005-agent-installation-rollback.md)
+
+### Acesso aos repositórios APT na VM Debian 13
+
+O mantenedor executou o teste em uma área temporária. O bloco chegou à mensagem de conclusão após atualizar os índices, consultar as versões candidatas, baixar os quatro pacotes e ler os metadados dos arquivos `.deb`. O APT informou 2.568 kB baixados.
+
+| Pacote | Versão baixada em amd64 | Origem |
+| --- | --- | --- |
+| `nginx` | `1.26.3-3+deb13u12` | `trixie-security/main` |
+| `php8.4-fpm` | `8.4.29-1~deb13u1` | `trixie-security/main` |
+| `php8.4-sqlite3` | `8.4.29-1~deb13u1` | `trixie-security/main` |
+| `python3` | `3.13.5-1` | `trixie/main` |
+
+O teste confirmou o acesso às fontes APT configuradas e o download dos quatro pacotes. Os repositórios acessados usaram HTTP. A confiança TLS no GitHub, a resolução completa das dependências e a instalação do painel ficam fora da evidência do teste.

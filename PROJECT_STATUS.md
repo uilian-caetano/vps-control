@@ -5,7 +5,7 @@
 | Versão | 0.1.0 em desenvolvimento |
 | Build | 000004 |
 | Fase | 01 · Arquitetura e instalador inicial |
-| Última atividade | Reboot confirmado pelo journal. Socket em escuta no boot e `ping` autorizado registrado após a ativação do agente. |
+| Última atividade | Acesso APT confirmado na VM Debian 13, com índices atualizados e quatro pacotes base baixados. |
 | Instalador | Preflight, instalação, rollback e reinstalação do agente validados na VM Debian 13. |
 | Agente e aplicação | `ping` do agente validado por socket Unix no Debian 13. Painel e demais operações planejados. |
 | Git e publicação | Fase 01 na branch `feature/debian-preflight`. [Repositório público no GitHub](https://github.com/uilian-caetano/vps-control) |
@@ -27,6 +27,8 @@ Na VM Debian 13, o mantenedor confirmou a instalação com as contas definitivas
 
 O journal confirmou boots distintos. No boot atual, o socket entrou em escuta aos 10,118 s, o agente iniciou cerca de 44 s depois e registrou um `ping` autorizado. O systemd listou o socket como gatilho do serviço. A sequência sustenta a ativação sob demanda, mas a evidência não identifica o programa cliente. [Relatório da Fase 01](docs/reports/PHASE_01.md)
 
-## Próxima atividade autorizada
+Na VM Debian 13, o teste APT chegou ao fim após atualizar índices em uma pasta temporária. O APT baixou Nginx, PHP-FPM, a extensão SQLite do PHP e Python para `amd64` a partir de `trixie` e `trixie-security`. A instalação dos pacotes e de suas dependências segue pendente. [Relatório da Fase 01](docs/reports/PHASE_01.md)
 
-Confirmar o acesso aos repositórios antes de instalar pacotes do painel. A [Fase 02](ROADMAP.md) depende da entrega da Fase 01 e da aprovação do mantenedor.
+## Próxima atividade
+
+Preparar e revisar o plano de instalação dos pacotes do painel e de suas dependências, com proteção das configurações existentes. A [Fase 02](ROADMAP.md) depende da entrega da Fase 01 e da aprovação do mantenedor.
