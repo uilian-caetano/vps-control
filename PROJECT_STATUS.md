@@ -15,7 +15,7 @@
 
 Na Fase 00, o snapshot foi criado com a VM desligada. A porta SSH respondeu, a impressão digital do servidor coincidiu com a referência do cliente e a sessão autenticada foi confirmada. O inventário do Debian e a validação de sudo foram concluídos com a saída do mantenedor. O inventário específico permanece em `.local/`. [Relatório da Fase 00](docs/reports/PHASE_00.md)
 
-Na Fase 01, os pacotes base foram verificados no catálogo Debian. O preflight passou na validação de sintaxe, da interface de linha de comando e de cenários simulados. A execução em Debian real ainda deve ser homologada. [Relatório da Fase 01](docs/reports/PHASE_01.md)
+Na Fase 01, os pacotes base foram verificados no catálogo Debian. O preflight passou na validação de sintaxe, da interface de linha de comando e de cenários simulados. A primeira tentativa em Debian real ficou inconclusiva, pois a evidência não contém a conferência do arquivo nem os resultados dos dois modos. A validação na VM segue pendente. [Relatório da Fase 01](docs/reports/PHASE_01.md)
 
 ## Próxima atividade autorizada
 

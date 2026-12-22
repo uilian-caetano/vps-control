@@ -10,6 +10,6 @@ Objetivo desta etapa: verificar pré-requisitos do ambiente sem modificá-lo e d
 
 ## Verificação desta entrega
 
-A sintaxe e a interface foram verificadas no Git Bash. Ajuda, opção inválida e host incompatível retornaram os códigos esperados. Um ambiente simulado testou inspeção e dry-run bem-sucedidos, candidato APT ausente, porta ocupada, pouco espaço, arquitetura incompatível, caminho de instalação anterior e versão Debian incompatível. A execução do preflight na VM Debian permanece pendente.
+A sintaxe e a interface foram verificadas no Git Bash. Ajuda, opção inválida e host incompatível retornaram os códigos esperados. Um ambiente simulado testou inspeção e dry-run bem-sucedidos, candidato APT ausente, porta ocupada, pouco espaço, arquitetura incompatível, caminho de instalação anterior e versão Debian incompatível. A primeira tentativa na VM Debian ficou inconclusiva. A captura mostra o bloco inserido e o retorno ao prompt, sem a confirmação SHA-256, o cabeçalho dos modos ou os códigos de saída. O endereço fixado ao commit respondeu com HTTP 200 no host de trabalho, com conteúdo correspondente ao SHA-256 esperado. A conexão a partir da VM e a execução dos dois modos ainda precisam de evidência. O próximo teste deve habilitar o diagnóstico do downloader.
 
 A implementação do serviço do agente, a instalação de pacotes e a configuração do servidor permanecem pendentes. A VM de desenvolvimento manteve seu snapshot base e foi usada nesta sessão para fechar o inventário da Fase 00.
