@@ -5,7 +5,7 @@
 | Versão | 0.1.0 em desenvolvimento |
 | Build | 000002 |
 | Fase | 01 · Arquitetura e instalador inicial |
-| Última atividade | Fase 00 concluída. Preflight e contrato inicial do agente preparados. |
+| Última atividade | Falha TLS no download do preflight pela VM diagnosticada e registrada. |
 | Instalador | Inspeção e dry-run implementados. Instalação e rollback planejados. |
 | Agente e aplicação | Contrato inicial documentado. Serviços e painel planejados. |
 | Git e publicação | Fase 01 na branch `feature/debian-preflight`. [Repositório público no GitHub](https://github.com/uilian-caetano/vps-control) |
@@ -15,7 +15,7 @@
 
 Na Fase 00, o snapshot foi criado com a VM desligada. A porta SSH respondeu, a impressão digital do servidor coincidiu com a referência do cliente e a sessão autenticada foi confirmada. O inventário do Debian e a validação de sudo foram concluídos com a saída do mantenedor. O inventário específico permanece em `.local/`. [Relatório da Fase 00](docs/reports/PHASE_00.md)
 
-Na Fase 01, os pacotes base foram verificados no catálogo Debian. O preflight passou na validação de sintaxe, da interface de linha de comando e de cenários simulados. A primeira tentativa em Debian real ficou inconclusiva, pois a evidência não contém a conferência do arquivo nem os resultados dos dois modos. A validação na VM segue pendente. [Relatório da Fase 01](docs/reports/PHASE_01.md)
+Na Fase 01, os pacotes base foram verificados no catálogo Debian. O preflight passou na validação de sintaxe, da interface de linha de comando e de cenários simulados. O teste em Debian real está bloqueado na etapa de download: o Wget rejeitou o certificado HTTPS do servidor por não reconhecer o emissor. A inspeção e o dry-run ainda precisam ser executados na VM com o arquivo conferido. [Relatório da Fase 01](docs/reports/PHASE_01.md)
 
 ## Próxima atividade autorizada
 
