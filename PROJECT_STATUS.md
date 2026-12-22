@@ -5,7 +5,7 @@
 | Versão | 0.2.0 em desenvolvimento |
 | Build | 000006 |
 | Fase 01 | Encerrada no escopo de arquitetura, agente e instalação inicial validados na VM Debian 13. |
-| Fase 02 | Etapa 1 validada na VM. Etapa 2 implementada, com validação na VM pendente. |
+| Fase 02 | Etapas 1 e 2 validadas em ambiente isolado na VM Debian 13. |
 | Git e publicação | Entrega de desenvolvimento na branch `feature/panel-auth-sessions`. |
 | Licença | MIT |
 
@@ -15,10 +15,10 @@ A Fase 01 validou o agente, o preflight, o rollback e a integração temporária
 
 A primeira entrega da Fase 02 inclui site em loopback, pool PHP-FPM dedicado, rota de saúde, migração SQLite e bootstrap CLI serializado. A aplicação preserva os destinos existentes na validação temporária. O CI Debian 13 passou nos testes de rota, pool, criação sem eco, rejeição de nova criação, concorrência e restauração. Na VM do mantenedor, a rota de saúde retornou HTTP 200 pelo pool dedicado, os caminhos privados ficaram sem rota pública e o administrador de teste foi criado com hash Argon2id no SQLite privado. O teste preservou as configurações e os serviços existentes e removeu o ambiente temporário. [Relatório da Fase 02](docs/reports/PHASE_02.md) · [GitHub Actions](https://github.com/uilian-caetano/vps-control/actions/runs/51142186974)
 
-Seguem pendentes a ativação permanente do site, a calibração do Argon2id sob concorrência, a validação do HTTPS administrativo e o diagnóstico do emissor TLS usado no acesso direto ao GitHub pela VM.
+A etapa 2 passou no ensaio da VM Debian 13 com TLS temporário em loopback e banco descartável. Foram verificados o esquema SQLite de sessões, o login, os atributos do cookie, a rotação da sessão, a rejeição de credenciais e CSRF inválidos, o logout e a revogação das demais sessões. As configurações e os serviços existentes foram preservados. O CI Debian 13 também passou no ciclo de sessão e na regressão da Fase 01. [Relatório da Fase 02](docs/reports/PHASE_02.md) · [CI da Fase 02](https://github.com/uilian-caetano/vps-control/actions/runs/51146495777)
 
-A etapa 2 inclui login HTTPS, migração SQLite, rotação do identificador, expiração, logout e revogação das demais sessões. O ensaio usa TLS temporário em loopback e banco descartável. O CI Debian 13 passou no ciclo de sessão e a regressão da Fase 01 permaneceu verde. [Relatório da Fase 02](docs/reports/PHASE_02.md) · [CI da Fase 02](https://github.com/uilian-caetano/vps-control/actions/runs/51146495777)
+Seguem pendentes a ativação permanente do painel com HTTPS administrativo, a calibração do Argon2id sob concorrência e o diagnóstico do emissor TLS usado no acesso direto ao GitHub pela VM.
 
 ## Próxima atividade
 
-Validar o login e o ciclo das sessões na VM Debian 13. TOTP, recuperação e auditoria entram nas etapas seguintes do [plano da Fase 02](docs/security/PHASE_02_PLAN.md).
+A próxima entrega prevista é a Etapa 3, com TOTP e recuperação administrativa. Limitação de tentativas e auditoria seguem no [plano da Fase 02](docs/security/PHASE_02_PLAN.md).

@@ -35,4 +35,16 @@ A migração 002 é aplicada explicitamente e preserva o hash do administrador e
 
 O CI Debian 13 executou Nginx, PHP-FPM e o fluxo de login com um certificado TLS temporário conferido pelo cliente. Validou rejeição de senha e CSRF inválidos, proteção da área administrativa, atributos do cookie, rejeição do identificador anterior, logout e revogação de outra sessão. A regressão da Fase 01 passou. [CI da Fase 02](https://github.com/uilian-caetano/vps-control/actions/runs/51146495777) · [CI da Fase 01](https://github.com/uilian-caetano/vps-control/actions/runs/51146495644)
 
-A validação na VM do mantenedor, a calibração do custo Argon2id sob concorrência e o TLS permanente seguem pendentes. TOTP, recuperação, limitação de tentativas e auditoria permanecem nas etapas posteriores. [Decisão de arquitetura](../decisions/0007-http-auth-and-sessions.md)
+### Ensaio na VM Debian 13
+
+O mantenedor executou o build 000006 pelo MobaXterm. A conferência SHA-256 passou e Nginx e PHP-FPM validaram as configurações temporárias. O site em loopback respondeu HTTP 200 na rota de saúde com o UID do pool dedicado.
+
+| Verificação | Resultado |
+| --- | --- |
+| SQLite | Banco privado com administrador único e hash Argon2id conferido. O comando de migração concluiu com o esquema de sessões disponível. |
+| HTTPS e sessão | Certificado temporário verificado pelo cliente de teste. Login válido abriu a área administrativa e substituiu o identificador da pré-sessão. O ensaio conferiu os atributos do cookie e a rejeição do identificador anterior. |
+| Rejeições | A área administrativa exigiu autenticação. O login rejeitou senha incorreta e token CSRF inválido. O logout também rejeitou CSRF inválido. |
+| Logout e revogação | A revogação encerrou a outra sessão e manteve a atual. O logout invalidou a sessão atual e instruiu o cliente a remover o cookie. |
+| Isolamento | Configurações e serviços existentes preservados. Ambiente de teste, certificado e banco descartáveis removidos. |
+
+A Etapa 2 está validada na VM no escopo do ensaio isolado. Os prazos de expiração foram verificados nos testes automatizados. Seguem pendentes a calibração do custo Argon2id sob concorrência e a ativação permanente do painel com TLS. TOTP, recuperação, limitação de tentativas e auditoria pertencem às etapas seguintes. [Procedimento de validação](../installation/INSTALLATION.md#validar-login-https-e-sessões) · [Decisão de arquitetura](../decisions/0007-http-auth-and-sessions.md)
