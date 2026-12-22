@@ -51,3 +51,4 @@ jobs:
           systemd-sysusers "$PWD/installer/templates/vps-control-sysusers.conf"
           python3 tests/integration/panel_base_smoke.py --ci
           python3 tests/integration/panel_base_smoke.py --auth
+          python3 -I -B tests/integration/panel_base_smoke.py --measure-lite

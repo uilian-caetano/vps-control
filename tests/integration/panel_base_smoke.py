@@ -25,6 +25,7 @@ import socket
 import sqlite3
 import stat
 import subprocess
+import sys
 import tempfile
 import time
 from contextlib import contextmanager
@@ -237,6 +238,12 @@ def get_cookie(headers):
     return cookie
 
 
+def fixture_code(seed, step):
+    digest = hmac.digest(base64.b32decode(seed), step.to_bytes(8, "big"), "sha1")
+    offset = digest[-1] & 15
+    return f"{(int.from_bytes(digest[offset:offset + 4], 'big') & 0x7fffffff) % 1000000:06d}"
+
+
 def auth_flow(port, tls, username, password, app, database, mfa_key):
     def request(path, method="GET", token=None, fields=None):
         return https_request(port, tls, path, method, token, fields)
@@ -264,11 +271,6 @@ def auth_flow(port, tls, username, password, app, database, mfa_key):
     def send(challenge, code, factor="totp", csrf=None):
         token, expected, _ = challenge
         return request("/mfa", "POST", token, {"code": code, "factor": factor, "csrf": csrf or expected})
-
-    def fixture_code(seed, step):
-        digest = hmac.digest(base64.b32decode(seed), step.to_bytes(8, "big"), "sha1")
-        offset = digest[-1] & 15
-        return f"{(int.from_bytes(digest[offset:offset + 4], 'big') & 0x7fffffff) % 1000000:06d}"
 
     def active_cookie(challenge, headers):
         token = get_cookie(headers).value
@@ -452,8 +454,11 @@ def local_tls(work, web):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--ci", action="store_true", help="usa uma senha sintética em PTY isolado")
-    parser.add_argument("--auth", action="store_true", help="testa login e sessões com HTTPS temporário")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--auth", action="store_true", help="testa login e sessões com HTTPS temporário")
+    mode.add_argument("--measure-lite", action="store_true", help="mede autenticação concorrente em HTTPS temporário")
     args = parser.parse_args()
+    needs_auth = args.auth or args.measure_lite
     require(os.geteuid() == 0, "execute o ensaio com sudo")
     os.umask(0o022)
     account = pwd.getpwnam(PANEL)
@@ -474,7 +479,7 @@ def main():
             path.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(ROOT / filename, path)
             path.chmod(0o644)
-        if args.auth:
+        if needs_auth:
             require((ROOT / "vendor/autoload.php").is_file(), "dependências Composer ausentes")
             shutil.copytree(ROOT / "vendor", app / "vendor")
 
@@ -505,7 +510,7 @@ def main():
         site = site.replace("@PANEL_HTTP_PORT@", str(port)).replace("@PANEL_PUBLIC@", str(public))
         site = site.replace("@PANEL_FPM_SOCKET@", str(endpoint))
         tls = None
-        if args.auth:
+        if needs_auth:
             cert, key, tls = local_tls(work, web)
             site = site.replace(f"listen 127.0.0.1:{port};",
                                 f"listen 127.0.0.1:{port} ssl;\n"
@@ -551,14 +556,14 @@ def main():
                 print("OK site em loopback, HTTP 200 e pool com UID dedicado.", flush=True)
                 print("OK POST recusado e caminhos administrativos e privados sem rota pública.", flush=True)
 
-                if not args.auth:
+                if not needs_auth:
                     require(local_http(port, "/login")[0] == 403, "login aceitou HTTP sem TLS")
                 username = "admin-validacao"
                 command = [RUNUSER, "--pty", "-u", PANEL, "--", PHP,
                            str(app / "src/bin/create-first-admin.php"), str(database), username]
                 print("=== PRIMEIRO ADMINISTRADOR EM BANCO TEMPORÁRIO ===", flush=True)
                 password = secrets.token_urlsafe(24)
-                if args.ci or args.auth:
+                if args.ci or needs_auth:
                     scripted_password(command, password.encode("ascii"))
                 else:
                     with open("/dev/tty", "rb", buffering=0) as terminal:
@@ -567,7 +572,7 @@ def main():
                 require(stat.S_IMODE(database.stat().st_mode) == 0o600 and database.stat().st_uid == account.pw_uid,
                         "arquivo SQLite com modo ou proprietário divergente")
                 print("OK SQLite privado, administrador único e hash Argon2id verificados.", flush=True)
-                if args.auth:
+                if needs_auth:
                     subprocess.run(
                         [RUNUSER, "-u", PANEL, "--", PHP, str(app / "src/bin/migrate-sessions.php"), str(database)],
                         check=True, timeout=10,
@@ -581,14 +586,22 @@ def main():
                     migrate = [RUNUSER, "-u", PANEL, "--", PHP, str(app / "src/bin/auth-security.php"), "migrate", str(database)]
                     subprocess.run(migrate, check=True, timeout=10)
                     subprocess.run(migrate, check=True, timeout=10, stdout=subprocess.DEVNULL)
-                    auth_flow(port, tls, username, password, app, database, mfa_key)
-                    security_flow(port, tls, app, database)
-                    verify_retention_units(work, app, database)
+                    if args.measure_lite:
+                        sys.path.insert(0, str(Path(__file__).resolve().parent))
+                        from panel_auth_lite import measure_authentication
+
+                        measure_authentication(port, tls, username, password, database, nginx_process.pid, fpm.pid)
+                    else:
+                        auth_flow(port, tls, username, password, app, database, mfa_key)
+                        security_flow(port, tls, app, database)
+                        verify_retention_units(work, app, database)
 
     require(configuration_state() == before, "configuração existente mudou durante o ensaio")
     require(service_state() == services, "um serviço existente mudou de estado ou PID")
     print("OK configurações e serviços existentes preservados; ambiente temporário removido.", flush=True)
-    if args.auth:
+    if args.measure_lite:
+        print("RESULTADO: medição Lite de autenticação concluída em HTTPS.", flush=True)
+    elif args.auth:
         print("RESULTADO: limites de autenticação e retenção da auditoria validados em HTTPS.", flush=True)
     else:
         print("RESULTADO: base do painel e bootstrap validados.", flush=True)
