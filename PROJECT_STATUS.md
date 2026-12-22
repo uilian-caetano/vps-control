@@ -5,7 +5,7 @@
 | Versão | 0.2.0 em desenvolvimento |
 | Build | 000007 |
 | Fase 01 | Encerrada no escopo de arquitetura, agente e instalação inicial validados na VM Debian 13. |
-| Fase 02 | Etapas 1 e 2 validadas na VM Debian 13. Etapa 3 implementada, com ensaio na VM pendente. |
+| Fase 02 | Etapas 1 a 3 validadas em ambiente isolado na VM Debian 13. |
 | Git e publicação | Entrega de desenvolvimento na branch `feature/panel-totp-recovery`. |
 | Licença | MIT |
 
@@ -19,8 +19,8 @@ A etapa 2 passou no ensaio da VM Debian 13 com TLS temporário em loopback e ban
 
 Seguem pendentes a ativação permanente do painel com HTTPS administrativo, a calibração do Argon2id sob concorrência e o diagnóstico do emissor TLS usado no acesso direto ao GitHub pela VM.
 
-A etapa 3 exige TOTP ou um código de recuperação após a senha. O ensaio usa chave, administrador e SQLite descartáveis. A CLI de recuperação troca a senha, revoga as sessões e exige novo cadastro TOTP. [Relatório da Fase 02](docs/reports/PHASE_02.md#etapa-3--totp-e-recuperação-administrativa--build-000007)
+A etapa 3 passou na VM Debian 13 com relógio sincronizado e HTTPS temporário. O ensaio confirmou o cadastro TOTP, a rejeição de reutilização simultânea, o uso único dos códigos de recuperação e a recuperação por CLI com revogação de sessões, novo cadastro e auditoria. O ambiente descartável foi removido e as configurações e os serviços existentes foram preservados. [Relatório da Fase 02](docs/reports/PHASE_02.md#etapa-3--totp-e-recuperação-administrativa--build-000007)
 
 ## Próxima atividade
 
-Validar TOTP e recuperação administrativa na VM Debian 13 pelo MobaXterm. Limitação por origem e conta, políticas de auditoria e testes de concorrência no perfil Lite seguem no [plano da Fase 02](docs/security/PHASE_02_PLAN.md).
+A próxima entrega prevista é a Etapa 4, com limitação por conta e origem, política de retenção da auditoria e validação sob concorrência no perfil Lite. [Plano da Fase 02](docs/security/PHASE_02_PLAN.md)

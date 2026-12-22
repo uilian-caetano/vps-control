@@ -57,4 +57,16 @@ O cadastro emite oito códigos de uso único. Um código válido revoga sessões
 
 Os três testes de integração PHP passaram no Windows com PHP 8.4. No CI Debian 13, Nginx e PHP-FPM validaram o cadastro, o acesso bloqueado antes do segundo fator, a rejeição concorrente de reutilização de TOTP, a recuperação de uso único, a recuperação por CLI, o novo cadastro e o logout. A regressão da Fase 01 passou. [CI da Fase 02](https://github.com/uilian-caetano/vps-control/actions/runs/51151256556) · [CI da Fase 01](https://github.com/uilian-caetano/vps-control/actions/runs/51151256722)
 
-O ensaio na VM do mantenedor está pendente. A ativação permanente, a calibração de Argon2id, a limitação por conta e origem e a política de retenção de eventos ficam para as etapas previstas. [Procedimento de validação](../installation/INSTALLATION.md#validar-totp-e-recuperação-administrativa)
+### Ensaio na VM Debian 13
+
+O mantenedor executou pelo MobaXterm o ensaio da revisão `46f673b`. O SHA-256 do pacote foi confirmado e o relógio indicou `NTPSynchronized=yes`. Nginx e PHP-FPM aprovaram as configurações temporárias, e a rota de saúde retornou HTTP 200 em loopback pelo pool dedicado.
+
+| Verificação | Resultado |
+| --- | --- |
+| Migração e proteção dos dados | SQLite privado, administrador único com Argon2id, esquema de sessões disponível e migração de MFA aplicada. A chave foi verificada e preservada ao repetir a preparação. |
+| Cadastro e autenticação | Cadastro TOTP confirmado. Semente cifrada e códigos de recuperação armazenados como hashes. O acesso administrativo exigiu o segundo fator e o cookie foi trocado ao concluir o desafio. |
+| Reutilização e proteção das requisições | O ensaio verificou CSRF e confirmou que duas tentativas simultâneas com o mesmo TOTP criaram uma única sessão administrativa. O código de recuperação funcionou uma vez e revogou a sessão anterior. |
+| Recuperação por terminal | A CLI redefiniu a senha, revogou sessões e desafios anteriores e exigiu novo cadastro. O ensaio conferiu os eventos de auditoria e a invalidação da sessão no logout. |
+| Isolamento | Configurações e serviços existentes preservados. Ambiente, banco e credenciais de teste descartados. |
+
+A Etapa 3 está validada no escopo do ensaio HTTPS isolado. Seguem pendentes a ativação permanente do painel, a calibração do Argon2id sob concorrência, a limitação por conta e origem e a política de retenção de eventos. [Procedimento de validação](../installation/INSTALLATION.md#validar-totp-e-recuperação-administrativa)
