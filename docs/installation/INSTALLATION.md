@@ -114,3 +114,15 @@ sudo runuser -u vps-control-panel -- /usr/bin/php8.4 src/bin/auth-security.php p
 ```
 
 A limpeza remove do SQLite ativo os eventos com mais de 30 dias. O ensaio offline usa esse comando apenas no banco temporário. [Decisão sobre limites e retenção](../decisions/0009-auth-limits-and-audit-retention.md)
+
+## Medir a autenticação no perfil Lite
+
+Use o bloco offline entregue para o MobaXterm. Em uma cópia revisada do projeto com dependências Composer instaladas, o comando equivalente é:
+
+```sh
+sudo /usr/bin/python3 -I -B tests/integration/panel_base_smoke.py --measure-lite
+```
+
+O ensaio usa Nginx e PHP-FPM temporários em HTTPS sobre loopback, com banco SQLite, certificado e contas sintéticos. Mantém o pool `ondemand` limitado a dois workers e os parâmetros Argon2id da aplicação. Depois que o pool entra em repouso, mede 30 segundos de base e 30 segundos sob carga. Dois clientes enviam senhas simultaneamente em sete rodadas, com intervalo de quatro segundos. Cada rodada verifica um login válido com TOTP e acesso à área administrativa e uma rejeição de senha com HTTP `401`.
+
+O relatório mostra CPU, RAM estimada, swap e contadores de paginação e OOM da VM. Para os processos temporários, mostra PSS ou, quando o kernel restringe essa leitura, RSS somado. RSS pode contar páginas compartilhadas mais de uma vez. A latência inclui HTTPS em loopback e apresenta mediana, p95 e máximo amostrados. Registre o tamanho da amostra ao interpretar os percentis. A sessão de teste confere a preservação dos serviços e configurações instalados e descarta os arquivos temporários. [Relatório da Fase 02](../reports/PHASE_02.md)

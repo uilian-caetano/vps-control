@@ -25,4 +25,4 @@ A etapa 4 passou na VM para limites por conta, origem e painel e retenção da a
 
 ## Próxima atividade
 
-A próxima validação prevista é a medição completa da autenticação sob carga no perfil Lite. A ativação permanente do painel e do timer de retenção segue pendente. [Plano da Fase 02](docs/security/PHASE_02_PLAN.md)
+Executar na VM o protocolo de medição da autenticação sob carga no perfil Lite, preparado para 30 segundos de repouso e 30 segundos de carga em HTTPS local. A ativação permanente do painel e do timer de retenção segue pendente. [Procedimento de medição](docs/installation/INSTALLATION.md#medir-a-autenticação-no-perfil-lite)

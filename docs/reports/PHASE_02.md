@@ -89,3 +89,9 @@ O mantenedor executou pelo MobaXterm o ensaio da revisão `d19c2fa`. O SHA-256 d
 | Regressão e isolamento | Cadastro TOTP, recuperação e logout passaram novamente. O ambiente temporário foi removido, com configurações e serviços existentes preservados. |
 
 Os limites e a retenção da Etapa 4 estão validados no escopo do ensaio isolado. A ativação permanente do painel e do timer e a medição completa de autenticação sob carga no perfil Lite seguem pendentes. [Procedimento de validação](../installation/INSTALLATION.md#validar-limites-de-autenticação-e-retenção)
+
+### Protocolo de medição da autenticação no perfil Lite
+
+O ensaio preparado mede 30 segundos de repouso e 30 segundos de carga com Nginx e PHP-FPM isolados em HTTPS sobre loopback. Em sete rodadas, dois clientes enviam simultaneamente uma senha válida e uma inválida. O cliente com credenciais válidas confirma o TOTP, entra na área administrativa e encerra a sessão. O outro verifica a rejeição HTTP `401`. As rodadas são programadas a cada quatro segundos e os limites permanecem ativos.
+
+O protocolo registra CPU, RAM, swap, paginação e OOM da VM, memória dos processos temporários, contagem de workers e latências. O ensaio completo passou no CI Debian 13. Os resultados da VM do mantenedor estão pendentes. [Procedimento de medição](../installation/INSTALLATION.md#medir-a-autenticação-no-perfil-lite) · [CI da Fase 02](https://github.com/uilian-caetano/vps-control/actions/runs/51158603305)
