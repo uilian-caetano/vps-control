@@ -5,7 +5,7 @@
 | Versão | 0.1.0 em desenvolvimento |
 | Build | 000004 |
 | Fase | 01 · Arquitetura e instalador inicial |
-| Última atividade | Pacotes base instalados na VM Debian 13 com backup prévio e verificação dos serviços. |
+| Última atividade | Fluxo Nginx → PHP-FPM → PDO SQLite validado na VM Debian 13. |
 | Instalador | Preflight, instalação, rollback e reinstalação do agente validados na VM Debian 13. |
 | Agente e aplicação | `ping` do agente validado por socket Unix no Debian 13. Painel e demais operações planejados. |
 | Git e publicação | Fase 01 na branch `feature/debian-preflight`. [Repositório público no GitHub](https://github.com/uilian-caetano/vps-control) |
@@ -29,6 +29,8 @@ O journal confirmou boots distintos. No boot atual, o socket entrou em escuta ao
 
 Na VM Debian 13, o teste APT chegou ao fim após atualizar índices em uma pasta temporária. O APT baixou Nginx, PHP-FPM, a extensão SQLite do PHP e Python para `amd64` a partir de `trixie` e `trixie-security`. Após atualizar os índices do sistema, a simulação previu 12 instalações novas, sem remoções ou atualizações. O mantenedor registrou um backup antes da instalação. Nginx, PHP-FPM, a extensão SQLite do PHP e Python ficaram com estado instalado. Os testes de configuração passaram e Nginx, PHP-FPM e o socket do agente ficaram ativos. [Relatório da Fase 01](docs/reports/PHASE_01.md)
 
+Na VM, uma instância temporária do Nginx recebeu HTTP 200 do PHP-FPM existente por FastCGI. O runtime `fpm-fcgi` gravou e leu o valor de teste com PDO SQLite 3.46.1 em memória. O bloco confirmou a preservação das configurações verificadas e dos PIDs de Nginx e PHP-FPM e removeu os arquivos temporários. [Relatório da Fase 01](docs/reports/PHASE_01.md)
+
 ## Próxima atividade
 
-Validar a integração HTTP entre Nginx e PHP-FPM, o uso de SQLite pelo runtime do painel e o consumo dos serviços no perfil Lite. A [Fase 02](ROADMAP.md) depende da entrega da Fase 01 e da aprovação do mantenedor.
+Medir o consumo dos serviços do perfil Lite em repouso e sob carga controlada. A [Fase 02](ROADMAP.md) depende da entrega da Fase 01 e da aprovação do mantenedor.

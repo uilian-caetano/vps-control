@@ -106,4 +106,10 @@ A simulação foi repetida depois de atualizar os índices do sistema. O APT pre
 | `php-fpm8.4 -t` | Teste da configuração aprovado |
 | Estado final | `nginx`, `php8.4-fpm` e `vps-control-agent.socket` ativos |
 
-A evidência cobre a instalação dos pacotes e os testes de configuração e estado dos serviços. A integração HTTP/PHP, o uso de SQLite pelo runtime do painel e a medição de recursos do perfil Lite seguem pendentes.
+A evidência cobre a instalação dos pacotes e os testes de configuração e estado dos serviços.
+
+### Integração HTTP, PHP-FPM e PDO SQLite na VM Debian 13
+
+O mantenedor rodou o ensaio com um Nginx temporário em loopback e o socket Unix do PHP-FPM já em execução. O Nginx encaminhou a requisição por FastCGI e recebeu HTTP 200. O JSON confirmou `sapi=fpm-fcgi`, driver PDO `sqlite` e SQLite `3.46.1`. O valor lido do banco em memória foi o mesmo inserido pelo script.
+
+O bloco conferiu as configurações de Nginx e PHP-FPM e os PIDs principais antes e depois. Ambos permaneceram iguais e a instância e os arquivos temporários foram removidos. A evidência cobre o fluxo com a configuração temporária e SQLite em memória. O provisionamento HTTP permanente do painel, a persistência em arquivo e as medições do perfil Lite seguem fora deste ensaio.
