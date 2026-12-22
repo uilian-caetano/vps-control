@@ -1,6 +1,6 @@
 # Fase 01 · Abertura
 
-**Versão em desenvolvimento** 0.1.0 · **Build atual** 000003
+**Versão em desenvolvimento** 0.1.0 · **Build atual** 000004
 
 ## Preflight · build 000002
 
@@ -47,4 +47,12 @@ O mantenedor executou no MobaXterm o ensaio com uma cópia conferida por SHA-256
 | Cliente com UID não autorizado | Conexão encerrada sem resposta do protocolo |
 | Encerramento | Unidades paradas e arquivos temporários removidos |
 
-O ensaio validou a integração com o systemd e a autorização no socket Unix. O uso das identidades definitivas de serviço, a instalação permanente, o download de pacotes e o rollback ainda precisam de validação. [Decisão de arquitetura](../decisions/0004-agent-activation-and-staging.md) · [Guia de preparação](../installation/INSTALLATION.md)
+O ensaio validou a integração com o systemd e a autorização no socket Unix usando unidades temporárias. [Decisão de arquitetura](../decisions/0004-agent-activation-and-staging.md)
+
+## Instalação permanente e rollback · build 000004
+
+O instalador verifica destinos existentes, cria ou valida as contas definitivas e registra os arquivos publicados. Um conflito interrompe a instalação. O rollback desativa o socket, remove os arquivos cuja identidade e conteúdo correspondem ao registro e preserva as contas reservadas para reinstalação.
+
+Os testes em Linux cobriram colisão antes de aplicar arquivos, tentativa de escrita concorrente, preservação de configuração editada, falha de ativação, recuperação de instalação interrompida e reinstalação. No runner Ubuntu, o systemd executou o agente com as contas definitivas, o socket respondeu ao `ping`, a rejeição de outro UID foi conferida e os arquivos do agente foram revertidos. A reinstalação reutilizou as contas. [Execução do GitHub Actions](https://github.com/uilian-caetano/vps-control/actions/runs/51127538148)
+
+A VM Debian 13 ainda precisa executar a sequência com instalação permanente. O download de pacotes para o painel permanece uma verificação posterior. [Guia de instalação](../installation/INSTALLATION.md) · [Decisão de arquitetura](../decisions/0005-agent-installation-rollback.md)

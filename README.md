@@ -12,7 +12,7 @@ A arquitetura prevê Nginx, PHP 8.4 com PHP-FPM, SQLite e um agente Python acess
 
 ## Estado do projeto
 
-A versão **0.1.0**, build **000003**, está em desenvolvimento. A Fase 01 inclui o preflight Debian, o `ping` do agente local e a preparação dos arquivos de instalação. O painel e a instalação automatizada estão planejados no [roadmap](ROADMAP.md). Veja o [estado atual](PROJECT_STATUS.md) e o [guia do preflight](docs/installation/INSTALLATION.md).
+A versão **0.1.0**, build **000004**, está em desenvolvimento. A Fase 01 inclui o preflight Debian, o `ping` do agente local e a instalação e o rollback do agente. O painel e a instalação automatizada estão planejados no [roadmap](ROADMAP.md). Veja o [estado atual](PROJECT_STATUS.md) e o [guia do preflight](docs/installation/INSTALLATION.md).
 
 ## Contribuições
 

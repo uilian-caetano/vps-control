@@ -27,4 +27,25 @@ python3 installer/debian/prepare_agent.py stage ./agent-install-review
 
 O comando de preparação gera o agente, as unidades do systemd, os arquivos `sysusers.d` e `tmpfiles.d` e o `manifest.json` com caminhos, modos e SHA-256. O comando recusa uma área de revisão existente e escreve apenas na nova pasta indicada.
 
-O ensaio na VM Debian 13 validou a ativação sob demanda e o `ping` com unidades temporárias. Antes da instalação permanente, confira novamente os destinos, as permissões e as identidades definitivas. Instalação de pacotes, ativação permanente, rollback e desinstalação permanecem planejados. [Perfis](../architecture/RESOURCE_BUDGET.md) · [Guia de SSH](../development/SSH_SETUP.md)
+## Instalar e validar no Debian 13
+
+Revise a origem e a integridade da cópia do repositório antes de executar o instalador com sudo.
+
+```sh
+sudo /usr/bin/python3 -I -B installer/debian/manage_agent.py install
+sudo /usr/bin/python3 -I -B installer/debian/manage_agent.py verify
+```
+
+`install` verifica colisões antes de aplicar arquivos e usa publicação exclusiva para evitar sobrescrita. A operação cria ou reutiliza, sob controle do registro, `vps-control-agent`, `vps-control-panel` e o grupo `vps-control-ipc`. O agente fica disponível sob demanda em `/run/vps-control/agent.sock`, com o socket habilitado para o boot. `verify` checa os arquivos registrados, o modo do socket, o UID do processo, o `ping` da conta do painel e a rejeição de outro UID.
+
+Para validar a reversão e voltar ao estado instalado, execute o rollback e só reinstale após confirmar sua saída de sucesso:
+
+```sh
+sudo /usr/bin/python3 -I -B installer/debian/manage_agent.py rollback
+sudo /usr/bin/python3 -I -B installer/debian/manage_agent.py install
+sudo /usr/bin/python3 -I -B installer/debian/manage_agent.py verify
+```
+
+O rollback compara identidade e conteúdo dos arquivos gerenciados antes de removê-los. Ele preserva as contas de serviço sem login e o registro em `/var/lib/vps-control-agent-installer` para reutilização segura dos IDs. Se houver arquivos alterados, interrompe para revisão. Diretórios substituídos ou com conteúdo adicional são preservados. Se `/run/vps-control` tiver sido recriado no boot, o rollback pode preservar o diretório vazio por ter outra identidade no sistema de arquivos. Confira o estado desse diretório antes de reinstalar.
+
+O instalador desta entrega usa o Python e o systemd do sistema, sem operações APT. [Decisão de arquitetura](../decisions/0005-agent-installation-rollback.md) · [Guia de SSH](../development/SSH_SETUP.md)

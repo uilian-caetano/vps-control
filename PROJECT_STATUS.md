@@ -3,10 +3,10 @@
 | Campo | Situação |
 | --- | --- |
 | Versão | 0.1.0 em desenvolvimento |
-| Build | 000003 |
+| Build | 000004 |
 | Fase | 01 · Arquitetura e instalador inicial |
-| Última atividade | Ativação sob demanda pelo systemd e `ping` validados na VM Debian 13 com unidades temporárias. |
-| Instalador | Preflight validado na VM. Preparação com detecção de colisões e manifesto SHA-256. Instalação permanente e rollback planejados. |
+| Última atividade | Instalação permanente, rollback e reinstalação do agente implementados e testados no CI Linux. |
+| Instalador | Preflight validado na VM. Instalação e rollback do agente testados no CI. Validação permanente no Debian 13 pendente. |
 | Agente e aplicação | `ping` do agente validado por socket Unix no Debian 13. Painel e demais operações planejados. |
 | Git e publicação | Fase 01 na branch `feature/debian-preflight`. [Repositório público no GitHub](https://github.com/uilian-caetano/vps-control) |
 | Licença | MIT |
@@ -21,6 +21,8 @@ O CI Linux validou o `ping` pelo socket com Python e PHP, a rejeição de UID in
 
 O ensaio na VM Debian 13 confirmou ativação sob demanda, socket com modo `0660`, resposta `status: ok` ao UID autorizado e rejeição de outro UID. As unidades e os arquivos temporários foram removidos após o teste. [Relatório da Fase 01](docs/reports/PHASE_01.md)
 
+O CI Linux executou instalação, `ping` com as contas definitivas, rollback e reinstalação com os mesmos IDs. Os testes de colisão verificaram a preservação de configurações. [Execução do GitHub Actions](https://github.com/uilian-caetano/vps-control/actions/runs/51127538148)
+
 ## Próxima atividade autorizada
 
-Confirmar acesso aos repositórios de pacotes e preparar a instalação permanente e o procedimento de recuperação. A [Fase 02](ROADMAP.md) depende da entrega da Fase 01 e da aprovação do mantenedor.
+Validar instalação, rollback e reinstalação do agente na VM Debian 13. Confirmar o acesso aos repositórios antes de instalar pacotes do painel. A [Fase 02](ROADMAP.md) depende da entrega da Fase 01 e da aprovação do mantenedor.

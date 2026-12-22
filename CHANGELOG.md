@@ -1,5 +1,11 @@
 # Histórico de alterações
 
+## 0.1.0 em desenvolvimento · build 000004
+
+- Instalação permanente do agente e habilitação do socket no boot.
+- Rollback condicionado à identidade e ao conteúdo dos arquivos gerenciados.
+- Verificação do socket e das contas definitivas com instalação, rollback e reinstalação no CI Linux.
+
 ## 0.1.0 em desenvolvimento · build 000003
 
 - Operação `ping` do agente Python por socket Unix com validação das credenciais do cliente.
