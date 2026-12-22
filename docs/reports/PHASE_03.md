@@ -38,3 +38,5 @@ A comparação antes e depois confirmou a preservação das configurações sele
 Build 000011. O histórico oferece janelas de 1 h, 24 h e 7 dias. O teste sintético preenche 10.080 minutos, avança um minuto e confere o descarte do mais antigo. Também cobre concorrência, relógio atrasado, lacunas, banco desconhecido, permissões Unix e rollback da expiração em falha de escrita. [ADR 0010](../decisions/0010-metrics.md)
 
 No Windows, 13 testes passaram e 10 foram pulados por requisitos de plataforma. O CI usa a opção --direct de tests/integration/metrics_periodic.py para conferir a gravação sem systemd. Na VM, a execução padrão solicita duas coletas com timer transitório de 60 s, confere intervalo de 55 a 65 s e CPU, remove o banco e compara configurações selecionadas e estado dos serviços. Validação periódica na VM pendente. Nenhuma instalação permanente nesta etapa.
+
+A revisão `a9ff354` passou no [CI Debian 13](https://github.com/uilian-caetano/vps-control/actions/runs/51202727319), incluindo a gravação direta no banco descartável. O pacote offline para a VM teve o conteúdo comparado à revisão, SHA-256 conferido e sintaxe validada com Bash e Python.
