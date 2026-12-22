@@ -320,9 +320,12 @@ def repair_fpm_log():
     if corrected in content and active.returncode == 0:
         verify()
         return
+    failed_units = []
     for unit in (FPM_UNIT, WEB_UNIT):
         state = systemctl("show", "-p", "ActiveState", "--value", unit, capture_output=True, text=True)
         require(state.stdout.strip() in ("inactive", "failed"), f"unidade dedicada em uso {unit}")
+        if state.stdout.strip() == "failed":
+            failed_units.append(unit)
     if corrected not in content:
         require(content.count(previous) == 1, "diretiva de log diferente da versão que precisa de reparo")
         candidate = content.replace(previous, corrected, 1)
@@ -338,7 +341,8 @@ def repair_fpm_log():
             os.replace(replacement, path)
         print(f"OK configuração de log corrigida. Cópia anterior em {backup}.", flush=True)
     before = existing_state()
-    systemctl("reset-failed", FPM_UNIT, WEB_UNIT)
+    if failed_units:
+        systemctl("reset-failed", *failed_units)
     try:
         activate()
         require(existing_state() == before, "o estado de um serviço existente mudou durante a reativação")
