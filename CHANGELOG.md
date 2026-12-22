@@ -1,5 +1,11 @@
 # Histórico de alterações
 
+## 0.1.0 em desenvolvimento · build 000003
+
+- Operação `ping` do agente Python por socket Unix com validação das credenciais do cliente.
+- Preparação da instalação em diretório novo, com verificação de colisões e manifesto SHA-256.
+- Testes de protocolo, integração em Linux e preservação de configurações.
+
 ## 0.1.0 em desenvolvimento · build 000002
 
 - Preflight Debian com inspeção, dry-run e códigos de saída documentados.

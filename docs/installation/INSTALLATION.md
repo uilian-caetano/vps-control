@@ -14,4 +14,17 @@ sh installer/debian/preflight.sh --dry-run
 - As arquiteturas avaliadas pela checagem são `amd64` e `arm64`. A prioridade de validação em VM é `amd64`.
 - O teste de DNS verifica resolução de nome. A disponibilidade real dos repositórios será verificada na entrega de instalação. Portas ocupadas e caminhos anteriores interrompem o preflight para revisão.
 
-A instalação automatizada, alterações de serviços, idempotência, rollback e desinstalação serão desenvolvidos e testados em etapas posteriores. Consulte os [perfis](../architecture/RESOURCE_BUDGET.md) e o [guia de SSH](../development/SSH_SETUP.md).
+## Preparar a instalação do agente
+
+Na raiz do repositório, execute como usuário comum. Use um nome de pasta ainda inexistente para a área de revisão.
+
+```sh
+python3 installer/debian/prepare_agent.py check
+python3 installer/debian/prepare_agent.py stage ./agent-install-review
+```
+
+`check` inspeciona os destinos. `stage` executa a mesma inspeção e, se encontrar uma colisão com instalações anteriores, unidades, complementos ou contas de serviço, interrompe antes de gerar os arquivos. Para testes isolados, `--target-root RAIZ` deve preceder o subcomando e só muda a raiz da inspeção.
+
+O comando de preparação gera o agente, as unidades do systemd, os arquivos `sysusers.d` e `tmpfiles.d` e o `manifest.json` com caminhos, modos e SHA-256. O comando recusa uma área de revisão existente e escreve apenas na nova pasta indicada.
+
+A ativação em Debian deverá verificar os destinos novamente, conferir as permissões do socket e testar a comunicação de ponta a ponta. Instalação de pacotes, ativação, rollback e desinstalação permanecem planejados. [Perfis](../architecture/RESOURCE_BUDGET.md) · [Guia de SSH](../development/SSH_SETUP.md)

@@ -3,5 +3,6 @@
 - [ADR 0001 · Separação entre aplicação web e agente administrativo](0001-web-and-agent.md)
 - [ADR 0002 · Organização do repositório e inventário local](0002-repository-layout.md)
 - [ADR 0003 · Preflight independente e contrato local inicial](0003-preflight-and-agent-contract.md)
+- [ADR 0004 · Ativação por socket e preparação da instalação](0004-agent-activation-and-staging.md)
 
 Registre contexto, decisão, consequências e status em cada ADR.

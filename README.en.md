@@ -12,7 +12,7 @@ The planned architecture uses Nginx, PHP 8.4 with PHP-FPM, SQLite, and a Python 
 
 ## Project status
 
-Version **0.1.0**, build **000002**, is in development. Phase 01 starts with the Debian installer prerequisite check. The [roadmap](ROADMAP.md) tracks the panel and automated installation. See the [current status](PROJECT_STATUS.md) and [preflight guide](docs/installation/INSTALLATION.md).
+Version **0.1.0**, build **000003**, is in development. Phase 01 includes the Debian prerequisite check, the `ping` operation of the local agent, and installation staging. The [roadmap](ROADMAP.md) tracks the panel and automated installation. See the [current status](PROJECT_STATUS.md) and [preflight guide](docs/installation/INSTALLATION.md).
 
 ## Contributing
 

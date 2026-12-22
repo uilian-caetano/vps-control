@@ -3,11 +3,11 @@
 | Campo | Situação |
 | --- | --- |
 | Versão | 0.1.0 em desenvolvimento |
-| Build | 000002 |
+| Build | 000003 |
 | Fase | 01 · Arquitetura e instalador inicial |
-| Última atividade | Preflight validado na VM Debian 13 amd64 com código 0 nos dois modos. |
-| Instalador | Inspeção e dry-run validados na VM Debian 13 amd64. Instalação e rollback planejados. |
-| Agente e aplicação | Contrato inicial documentado. Serviços e painel planejados. |
+| Última atividade | `ping` local implementado e instalação do agente preparada para revisão. |
+| Instalador | Preflight validado na VM. Preparação com detecção de colisões e manifesto SHA-256. Ativação e rollback planejados. |
+| Agente e aplicação | `ping` do agente implementado por socket Unix. Painel e demais operações planejados. |
 | Git e publicação | Fase 01 na branch `feature/debian-preflight`. [Repositório público no GitHub](https://github.com/uilian-caetano/vps-control) |
 | Licença | MIT |
 
@@ -17,6 +17,8 @@ Na Fase 00, o snapshot foi criado com a VM desligada. A porta SSH respondeu, a i
 
 Na Fase 01, os pacotes base foram verificados no catálogo Debian. O preflight passou na validação de sintaxe, da interface de linha de comando e de cenários simulados. Na VM Debian 13 amd64, o mantenedor conferiu o SHA-256 do script e executou os modos de inspeção e dry-run, ambos com código 0 e sem bloqueios. O dry-run encontrou candidatos no índice APT local para os quatro pacotes base. A falha de confiança TLS no download direto pela VM continua registrada separadamente. [Relatório da Fase 01](docs/reports/PHASE_01.md)
 
+O CI Linux validou o `ping` pelo socket com Python e PHP, a rejeição de UID incorreto e a proteção da preparação contra colisões. As unidades passaram no verificador do systemd e as identidades e permissões foram conferidas numa árvore descartável. [Execução do GitHub Actions](https://github.com/uilian-caetano/vps-control/actions/runs/51122499043)
+
 ## Próxima atividade autorizada
 
-Implementar a operação local `ping` e preparar a instalação inicial com proteção de configurações. A conectividade com os repositórios de pacotes será verificada antes da instalação. A [Fase 02](ROADMAP.md) depende da entrega da Fase 01 e da aprovação do mantenedor.
+Validar a ativação do agente em Debian isolado, confirmar acesso aos repositórios de pacotes e preparar a instalação e recuperação em etapas separadas. A [Fase 02](ROADMAP.md) depende da entrega da Fase 01 e da aprovação do mantenedor.
