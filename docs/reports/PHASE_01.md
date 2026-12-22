@@ -67,4 +67,8 @@ O mantenedor executou no MobaXterm o bloco de validação com os arquivos do ins
 | Configurações verificadas | Estado inicial dos caminhos de SSH, Nginx e PHP-FPM conferidos pelo bloco preservado |
 | Estado final | Serviço ativo como `vps-control-agent`, socket ativo e `UnitFileState=enabled` |
 
-A ativação após reboot e o download de pacotes para o painel permanecem verificações separadas. [Guia de instalação](../installation/INSTALLATION.md) · [Decisão de arquitetura](../decisions/0005-agent-installation-rollback.md)
+### Primeira verificação após reboot
+
+Na sessão após o reboot relatado, o socket apresentou `UnitFileState=enabled`, `ActiveState=active` e `SubState=running`. O agente já tinha `ActiveState=active` e um PID antes do `ping` de teste. A checagem que exige o estado `listening` antes da primeira conexão encerrou o bloco antes do envio do `ping`.
+
+A captura mostra um único ID de boot. Ela documenta o socket habilitado e ativo na sessão observada, mas não fornece a comparação entre os boots nem demonstra que o `ping` foi o gatilho após o reboot. O próximo diagnóstico é consultar a sequência de eventos no journal, as dependências e a origem das unidades carregadas. O download de pacotes para o painel permanece pendente. [Guia de instalação](../installation/INSTALLATION.md) · [Decisão de arquitetura](../decisions/0005-agent-installation-rollback.md)
