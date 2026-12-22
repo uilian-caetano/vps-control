@@ -46,3 +46,27 @@ jobs:
           group_id=$(sudo awk -F: '$1 == "vps-control-ipc" && $4 == "vps-control-panel" { print $3 }' "$staged/etc/group")
           test -n "$group_id"
           test "$(sudo stat -c '%a:%u:%g' "$staged/run/vps-control")" = "750:0:$group_id"
+      - name: Exercitar instalação e rollback no runner isolado
+        run: |
+          sudo -n /usr/bin/python3 -I -B - "$GITHUB_WORKSPACE" <<'PYTHON'
+          import sys
+          from pathlib import Path
+          sys.path.insert(0, sys.argv[1])
+          from installer.debian import manage_agent as manager
+
+          deployment = manager.Installation(Path("/"), manager.System())
+          with deployment.locked():
+              deployment.install()
+              try:
+                  deployment.verify()
+              finally:
+                  deployment.rollback()
+              for relative in manager.PAYLOADS:
+                  assert manager.existing_fingerprint(Path("/") / relative) is None, relative
+              assert not (Path("/") / manager.RUN_DIRECTORY / "agent.sock").exists()
+              deployment.install()
+              try:
+                  deployment.verify()
+              finally:
+                  deployment.rollback()
+          PYTHON

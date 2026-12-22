@@ -28,7 +28,7 @@ CONFIG_DIRS = (
 SERVICE_NAMES = {"vps-control-ipc", "vps-control-agent", "vps-control-panel"}
 
 
-def find_conflicts(root):
+def find_conflicts(root, *, check_accounts=True):
     conflicts = set()
     paths = (
         *FILES,
@@ -54,7 +54,7 @@ def find_conflicts(root):
                 conflicts.add(relative)
 
     etc = root / "etc"
-    if etc.is_symlink():
+    if not check_accounts or etc.is_symlink():
         return sorted(conflicts)
     for filename in ("passwd", "group"):
         path = etc / filename
