@@ -5,7 +5,7 @@
 | Versão | 0.2.0 em desenvolvimento |
 | Build | 000009 |
 | Fase 01 | Encerrada no escopo de arquitetura, agente e instalação inicial validados na VM Debian 13. |
-| Fase 02 | Etapas 1 a 4 validadas em ambiente isolado. Painel permanente, agendamento do timer e acesso HTTPS pelo Firefox validados na VM Debian 13 DEV. |
+| Fase 02 | Encerrada no escopo DEV. Painel permanente em HTTPS, disparo automático do timer e rollback operacional validados na VM Debian 13. |
 | Git e publicação | Entrega de desenvolvimento na branch `feature/panel-attempt-limits-audit`. |
 | Licença | MIT |
 
@@ -25,6 +25,8 @@ A etapa 4 passou na VM para limites por conta, origem e painel e retenção da a
 
 A medição Lite de autenticação registrou 342,7 MiB de RAM média em repouso e 370,6 MiB em carga, com pico de 374,8 MiB e sem uso de swap ou ocorrências de OOM. Foram sete logins com TOTP e sete rejeições esperadas, com mediana de 72,0 ms para o login completo. O ensaio mediu o custo Argon2id atual em 30 segundos por cenário. [Medição da autenticação no perfil Lite](docs/reports/PHASE_02.md#medição-da-autenticação-no-perfil-lite-na-vm-debian-13)
 
+Na VM DEV, o `LAST` do systemd confirmou o disparo automático do timer antes do rollback. O ensaio desativou as três unidades dedicadas, reativou o painel e o timer e preservou o arquivo SQLite. O mantenedor confirmou o retorno de `/admin` no Firefox após a reativação. [Encerramento da Fase 02](docs/reports/PHASE_02.md#encerramento)
+
 ## Próxima atividade
 
-O reparo da configuração de log foi aplicado na VM DEV. A verificação confirmou o painel em HTTPS, a limpeza inicial e o timer habilitado e agendado. A CA e o IP foram validados pelo túnel no Windows. O mantenedor confirmou acesso a `/admin` no Firefox sem aviso de certificado, após importar a CA. Faltam registrar um disparo automático do timer e o teste controlado de desativação e reativação. [Validação do timer e do rollback](docs/installation/INSTALLATION.md#confirmar-o-disparo-do-timer-e-testar-o-rollback)
+A Fase 03 prevê dashboard e monitoramento. O plano e os riscos serão apresentados antes da implementação, que aguarda aprovação do mantenedor. [Roadmap](ROADMAP.md)

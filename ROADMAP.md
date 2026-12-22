@@ -2,7 +2,7 @@
 
 Cada fase depende da avaliação da entrega anterior e da aprovação do mantenedor. As versões são previsões.
 
-A [Fase 01](docs/reports/PHASE_01.md) foi encerrada na versão 0.1.0, build 000004, no escopo de desenvolvimento. Na [Fase 02](docs/reports/PHASE_02.md), a base do painel, o bootstrap, o login HTTPS, as sessões, o TOTP, a recuperação administrativa, os limites de autenticação e a retenção de auditoria foram validados em ambiente isolado na VM Debian 13.
+A [Fase 01](docs/reports/PHASE_01.md) foi encerrada na versão 0.1.0, build 000004, no escopo de desenvolvimento. A [Fase 02](docs/reports/PHASE_02.md#encerramento) foi encerrada no mesmo escopo na versão 0.2.0, build 000009, com painel permanente em HTTPS, disparo do timer de retenção e rollback validados na VM Debian 13 DEV.
 
 | Fase | Versão | Entrega |
 | --- | --- | --- |

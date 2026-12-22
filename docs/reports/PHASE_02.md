@@ -119,7 +119,7 @@ Foram concluídos sete logins com TOTP e sete rejeições HTTP `401` esperadas, 
 | Primeiro administrador, migrações e recuperação de dados | Bootstrap e migrações validados. O teste de integração acrescenta uma cópia consistente do SQLite no esquema 4 com `VACUUM INTO` e verifica a integridade, a recuperação do administrador na cópia, a revogação do estado anterior e o novo cadastro TOTP. O banco de origem permanece válido. [SQLite · VACUUM INTO](https://www.sqlite.org/lang_vacuum.html#vacuuminto) |
 | Autenticação, sessões, auditoria e consumo | Login com segundo fator, recuperação, limites, retenção e medição Lite validados no ambiente isolado da VM. |
 | HTTPS administrativo no navegador e ativação permanente | O instalador verificou HTTPS com a CA da instalação, as unidades dedicadas e o timer ativo. Um cliente Windows validou o certificado e o IP pelo túnel. O mantenedor confirmou que importou a CA no Firefox e abriu `/admin` sem aviso de certificado. |
-| Recuperação e rollback da instalação permanente | A primeira falha demonstrou a desativação automática, e a retomada reutilizou os dados existentes. Falta o ensaio explícito de desativação e reativação após uma ativação bem-sucedida. |
+| Recuperação e rollback da instalação permanente | A falha inicial acionou a desativação automática. O ensaio posterior confirmou a desativação e a reativação das unidades dedicadas, a identidade do arquivo SQLite e o retorno de `/admin` no Firefox. |
 
 A próxima ativação proposta fica restrita à VM de desenvolvimento. O ensaio deve usar um endereço administrativo em loopback, porta dedicada e acesso pelo túnel SSH autorizado. O certificado deve corresponder ao nome usado no navegador e ter confiança configurada para o teste. O site, o pool e o timer devem ter arquivos próprios. Antes da ativação, confirme destinos livres, valide a configuração candidata, registre o estado inicial dos serviços e verifique a restauração do banco com a chave guardada separadamente. [Nginx · Configuração HTTPS](https://nginx.org/en/docs/http/configuring_https_servers.html) · [Plano e riscos da Fase 02](../security/PHASE_02_PLAN.md)
 
@@ -129,7 +129,7 @@ O mantenedor autorizou a ativação permanente na VM DEV. O instalador usa inst�
 
 O bloco da revisão `6712dad` confirmou o SHA-256, validou o certificado e aprovou a sintaxe de Nginx e PHP-FPM. O administrador foi criado e as migrações de sessões, MFA, limites e auditoria foram concluídas. Na ativação, o instalador encerrou a espera com `socket PHP-FPM ou listener HTTPS não ficou pronto` e removeu o vínculo de habilitação do serviço web. A verificação posterior encontrou o PHP-FPM dedicado inativo. Os arquivos instalados e o banco criado permanecem disponíveis para diagnóstico.
 
-A falha ocorreu antes do acionamento do serviço de limpeza e da habilitação do timer. `Result=success` e `ExecMainStatus=0` do serviço de limpeza, sem evidência de execução, deixam a retenção agendada pendente. A tentativa de túnel usou literalmente `PORTA_SSH` e retornou `Bad port`. O Firefox exibiu falha de conexão em `/login`. O relato de acesso a `/admin` ainda precisa de evidência da sessão que funcionou.
+A falha ocorreu antes do acionamento do serviço de limpeza e da habilitação do timer. Naquela tentativa, `Result=success` e `ExecMainStatus=0` do serviço de limpeza não comprovaram a execução. A tentativa de túnel usou literalmente `PORTA_SSH` e retornou `Bad port`. O Firefox exibiu falha de conexão em `/login`. A seção de reativação registra a validação posterior do navegador.
 
 O journal registrou a falha do PHP-FPM ao abrir `/proc/self/fd/2` como arquivo de log, seguida de saída `78/CONFIG`. O Nginx dedicado perdeu a dependência do PHP-FPM, e as reinicializações atingiram o limite do systemd. A correção usa um arquivo regular no diretório de execução do serviço dedicado e acrescenta ao CI uma partida do PHP-FPM com `stderr` conectado a um socket Unix. [PHP · Configuração do FPM](https://www.php.net/manual/en/install.fpm.configuration.php)
 
@@ -141,4 +141,12 @@ O SHA-256 do bloco da revisão `03654e0` foi confirmado. O reparo guardou a conf
 
 O mantenedor confirmou que abriu `/admin` no navegador pelo túnel SSH após o TOTP. Em uma verificação posterior no Windows, o cliente Python validou a CA e o IP `127.0.0.1` com TLS 1.3 e obteve HTTP `200` em `/healthz` e `/login`. A impressão digital SHA-256 da CA pública coincidiu com a registrada na instalação. O mantenedor confirmou a importação dessa CA no Firefox e a abertura de `/admin` sem aviso de certificado.
 
-Seguem pendentes a evidência da primeira execução disparada pelo timer e o ensaio controlado de desativação e reativação do painel após uma ativação bem-sucedida. [Validação do timer e do rollback](../installation/INSTALLATION.md#confirmar-o-disparo-do-timer-e-testar-o-rollback)
+#### Disparo automático e rollback na instalação permanente
+
+Antes da desativação, `systemctl list-timers` registrou em `LAST` o disparo das 20h de 22 de dezembro de 2026, no horário da VM. A próxima execução estava agendada para 21h. A captura confirma o disparo automático. O journal da execução naquele horário não aparece na evidência recebida. A primeira limpeza chamada diretamente na ativação e a verificação da retenção com dados sintéticos já constam neste relatório.
+
+O ensaio confirmou o estado `inactive` do Nginx dedicado, do PHP-FPM dedicado e do timer após a desativação. A reativação voltou a confirmar HTTPS em loopback, a mesma impressão digital da CA e o timer habilitado. O bloco comparou o dispositivo e o inode do SQLite antes e depois e confirmou que era o mesmo arquivo. O mantenedor confirmou que `/admin` voltou a abrir no Firefox pelo túnel SSH. [Validação do timer e do rollback](../installation/INSTALLATION.md#confirmar-o-disparo-do-timer-e-testar-o-rollback)
+
+### Encerramento
+
+A Fase 02 está encerrada no escopo de desenvolvimento, na versão `0.2.0`, build `000009`. A VM Debian 13 DEV ficou com o painel permanente em HTTPS sobre loopback e com o timer ativo. O diagnóstico do emissor TLS no acesso direto ao GitHub pela VM e a homologação de capacidade em produção permanecem registrados para acompanhamento. [Estado do projeto](../../PROJECT_STATUS.md)
