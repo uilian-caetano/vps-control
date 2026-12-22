@@ -1,0 +1,30 @@
+name: Testes do coletor da Fase 03
+
+on:
+  push:
+    branches: [main, "feature/**", "fix/**"]
+    paths: ["agent/**", "tests/integration/collector_read_smoke.py", ".github/workflows/phase-03-monitoring.yml"]
+  pull_request:
+    paths: ["agent/**", "tests/integration/collector_read_smoke.py", ".github/workflows/phase-03-monitoring.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  debian:
+    runs-on: ubuntu-24.04
+    container: debian:13
+    timeout-minutes: 5
+    steps:
+      - name: Preparar ferramentas e conta descartável
+        run: |
+          apt-get update --error-on=any
+          apt-get install -y --no-install-recommends ca-certificates git passwd python3 util-linux
+          useradd --system --no-create-home vps-control-panel
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+      - name: Validar agente e fontes sintéticas
+        run: python3 -m unittest discover -s agent/tests -v
+      - name: Comparar coleta sem root com proc e df
+        run: python3 -I -B tests/integration/collector_read_smoke.py
