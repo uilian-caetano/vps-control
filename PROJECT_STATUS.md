@@ -5,7 +5,7 @@
 | Versão | 0.1.0 em desenvolvimento |
 | Build | 000002 |
 | Fase | 01 · Arquitetura e instalador inicial |
-| Última atividade | Tentativa por SFTP diagnosticada: a conferência procurou o arquivo no diretório pessoal de root. |
+| Última atividade | Conferência do preflight interrompida por arquivo ausente nos caminhos consultados na VM. |
 | Instalador | Inspeção e dry-run implementados. Instalação e rollback planejados. |
 | Agente e aplicação | Contrato inicial documentado. Serviços e painel planejados. |
 | Git e publicação | Fase 01 na branch `feature/debian-preflight`. [Repositório público no GitHub](https://github.com/uilian-caetano/vps-control) |
@@ -15,7 +15,7 @@
 
 Na Fase 00, o snapshot foi criado com a VM desligada. A porta SSH respondeu, a impressão digital do servidor coincidiu com a referência do cliente e a sessão autenticada foi confirmada. O inventário do Debian e a validação de sudo foram concluídos com a saída do mantenedor. O inventário específico permanece em `.local/`. [Relatório da Fase 00](docs/reports/PHASE_00.md)
 
-Na Fase 01, os pacotes base foram verificados no catálogo Debian. O preflight passou na validação de sintaxe, da interface de linha de comando e de cenários simulados. O download direto na VM foi bloqueado pela validação TLS. Na tentativa seguinte, via SFTP, o arquivo estava ausente no caminho consultado pela conferência SHA-256 na sessão root. Os modos de inspeção e dry-run aguardam a localização e a conferência do arquivo transferido. [Relatório da Fase 01](docs/reports/PHASE_01.md)
+Na Fase 01, os pacotes base foram verificados no catálogo Debian. O preflight passou na validação de sintaxe, da interface de linha de comando e de cenários simulados. O download direto na VM foi bloqueado pela validação TLS. Nas tentativas após o envio relatado por SFTP, a conferência SHA-256 encontrou o arquivo ausente nos dois caminhos consultados. Os modos de inspeção e dry-run aguardam a validação do arquivo na VM. [Relatório da Fase 01](docs/reports/PHASE_01.md)
 
 ## Próxima atividade autorizada
 
