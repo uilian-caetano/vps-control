@@ -6,7 +6,7 @@
 | Build | 000016 (testes) · VM no build 000015 |
 | Fase 01 | Encerrada no escopo de arquitetura, agente e instalação inicial validados na VM Debian 13. |
 | Fase 02 | Encerrada no escopo DEV. Painel permanente em HTTPS, disparo automático do timer e rollback operacional validados na VM Debian 13. |
-| Fase 03 | Etapas 1 e 2 validadas na VM Debian 13 DEV. Etapa 3 validada em HTTPS temporário na VM. Recadastro do Google Authenticator confirmado na VM. Dashboard instalado na VM DEV e timer de métricas ativo e habilitado. |
+| Fase 03 | Etapas 1 e 2 validadas na VM Debian 13 DEV. Etapa 3 validada na VM, incluindo atualização automática, perfil Lite e persistência após reinício. Recadastro do Google Authenticator confirmado na VM. Dashboard instalado na VM DEV e timer de métricas ativo e habilitado. |
 | Git e publicação | Entrega de desenvolvimento na branch `feature/monitoring-collector`. |
 | Licença | MIT |
 
@@ -38,6 +38,8 @@ Na Etapa 3, o build 000015 resolveu a ausência da biblioteca QR. O instalador v
 
 A [conferência visual da Etapa 3](docs/reports/PHASE_03.md#conferência-visual-no-firefox) confirmou os quatro gráficos com dados recentes na janela de 1 hora do painel instalado. A tela indicava ausência de alertas ativos.
 
+O mantenedor confirmou a atualização automática. No [ensaio Lite e de persistência](docs/reports/PHASE_03.md#etapa-3-validada-na-vm-debian-13-dev), a RAM média em repouso foi de 352,7 MiB. As 24 consultas HTTPS passaram sem prolongar as sessões. O painel e o coletor voltaram após o reboot, com histórico preservado e intervalo de 61 s entre amostras.
+
 ## Próxima atividade
 
-Confirmar o avanço de “Última coleta” sem recarregar a página e conferir as janelas de 24 horas e 7 dias no navegador. Executar o [protocolo de validação](docs/reports/PHASE_03.md#protocolo-de-validação-do-dashboard--build-000016) com histórico sintético cheio e conferir a persistência após reinício autorizado. Resultados da VM pendentes. [Plano da Fase 03](docs/reports/PHASE_03_PLAN.md)
+Aguardar autorização para a Etapa 4 de disponibilidade local e vencimento de certificados. [Plano da Fase 03](docs/reports/PHASE_03_PLAN.md)

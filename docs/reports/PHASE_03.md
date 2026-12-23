@@ -108,6 +108,38 @@ Fechar a aba durante a medição. O ensaio `python3 -I -B tests/integration/pane
 
 O reboot ocorre em comando separado após a conferência inicial. Antes e depois, verificar HTTPS, habilitação e atividade do timer, intervalo de 55 a 65 segundos, CPU e duas amostras recentes com o ID do boot atual. Comparar o primeiro ID com o último boot anterior encontrado no histórico e exigir um ID atual diferente. A verificação lê o banco privado em modo somente leitura. A reinicialização interrompe o SSH e o túnel.
 
-Os blocos offline tiveram sintaxe conferida. A consulta de persistência passou com dois IDs simulados. A observação no Firefox, as medições na VM e a persistência real ainda dependem das saídas do mantenedor.
+Os blocos offline tiveram sintaxe conferida. A consulta de persistência passou com dois IDs simulados.
 
-O [CI Debian 13](https://github.com/uilian-caetano/vps-control/actions/runs/51213081598) passou na revisão `c6766be` com o ensaio de 24 consultas HTTPS. A capacidade e as latências do ambiente DEV serão avaliadas com os resultados da própria VM.
+O [CI Debian 13](https://github.com/uilian-caetano/vps-control/actions/runs/51213081598) passou na revisão `c6766be` com o ensaio de 24 consultas HTTPS.
+
+## Etapa 3 validada na VM Debian 13 DEV
+
+O mantenedor confirmou a atualização automática dos gráficos no Firefox. O ensaio da revisão `c6766be` (build de testes 000016) validou as três janelas por HTTPS. A conferência visual documentada por captura cobre a janela de 1 hora. O painel permanente permanece no build 000015.
+
+### Consumo Lite com histórico sintético
+
+O pacote passou na conferência SHA-256. O ensaio usou 10.080 amostras sintéticas (cerca de 6,59 MiB), dois clientes e 30 segundos por cenário.
+
+| Métrica | Repouso, média / pico | Carga, média / pico |
+| --- | --- | --- |
+| CPU da VM | 1,3% / 5,3% | 2,3% / 5,9% |
+| RAM estimada da VM | 352,7 / 353,6 MiB | 341,1 / 358,0 MiB |
+| Swap usada | 0 / 0 MiB | 0 / 0 MiB |
+| PSS do Nginx temporário | 2,9 / 2,9 MiB | 2,9 / 2,9 MiB |
+| PSS do PHP-FPM temporário | 11,7 / 11,8 MiB | 17,3 / 20,9 MiB |
+
+A RAM média em repouso ficou 147,3 MiB abaixo da referência de 500 MiB. A média menor sob carga descreve a variação da VM inteira durante o ensaio curto. O PHP-FPM chegou a dois workers. Os contadores de entrada e saída de swap e de encerramentos por falta de memória ficaram inalterados.
+
+| Janela | Respostas | Mediana | p95 e máximo |
+| --- | ---: | ---: | ---: |
+| 1 hora | 8 | 83,2 ms | 105,8 ms |
+| 24 horas | 8 | 76,1 ms | 109,0 ms |
+| 7 dias | 8 | 81,7 ms | 181,9 ms |
+
+As 24 respostas trouxeram os quatro gráficos dentro dos limites de pontos e preservaram a expiração das sessões. Com oito observações por janela, o p95 pelo método empregado coincide com o máximo. O ambiente temporário foi removido e as configurações e serviços verificados foram preservados.
+
+### Persistência após reinício
+
+O ID de boot mudou. O ID anterior recuperado do SQLite coincidiu com o registrado antes do reinício. O banco permanente passou de 15 para 18 amostras e permaneceu com 20.480 bytes. Em ambas as verificações, as duas últimas amostras pertenciam ao respectivo boot e estavam separadas por 61 segundos. A leitura mais recente após o reinício tinha 4 segundos.
+
+O HTTPS em loopback e o timer de auditoria passaram nas duas verificações. O timer de métricas estava ativo e habilitado, com serviço sob a conta do painel e saída 0. A Etapa 3 está validada no escopo DEV. A reversão do dashboard permanece testada apenas em simulação.
