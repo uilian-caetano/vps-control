@@ -26,6 +26,12 @@ def run(*args):
     return subprocess.check_output(args, text=True, timeout=40).strip()
 
 
+def timer_disabled():
+    state = subprocess.run(['/usr/bin/systemctl', 'is-enabled', NAMES[1]],
+                           capture_output=True, text=True, timeout=10)
+    return state.stdout.strip() == 'disabled' and state.returncode in (0, 1)
+
+
 def check(ok, message):
     if not ok:
         raise RuntimeError(message)
@@ -92,8 +98,7 @@ def main(action):
               'Backup ou painel anterior divergente')
         for path, expected in content.items():
             check(digest(path) == hashlib.sha256(expected).hexdigest(), f'Arquivo alterado: {path}')
-        check(run('/usr/bin/systemctl', 'is-enabled', NAMES[1]) == 'disabled',
-              'Timer já habilitado')
+        check(timer_disabled(), 'Timer não está desabilitado')
         run('/usr/bin/systemctl', 'enable', '--now', NAMES[1])
         try:
             deadline = time.monotonic() + 90

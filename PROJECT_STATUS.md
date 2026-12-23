@@ -3,7 +3,7 @@
 | Campo | Situação |
 | --- | --- |
 | Versão | 0.3.0 em desenvolvimento |
-| Build | 000018 (desenvolvimento) · VM no build 000015 |
+| Build | 000019 (desenvolvimento) · painel da VM no build 000015, monitor local do build 000018 revertido |
 | Fase 01 | Encerrada no escopo de arquitetura, agente e instalação inicial validados na VM Debian 13. |
 | Fase 02 | Encerrada no escopo DEV. Painel permanente em HTTPS, disparo automático do timer e rollback operacional validados na VM Debian 13. |
 | Fase 03 | Etapas 1 e 2 validadas na VM Debian 13 DEV. Etapa 3 validada na VM, incluindo atualização automática, perfil Lite e persistência após reinício. Recadastro do Google Authenticator confirmado na VM. Dashboard instalado na VM DEV e timer de métricas ativo e habilitado. Etapa 4 validada em ambiente temporário na VM e no HTTPS real por leitura. |
@@ -29,6 +29,8 @@ A medição Lite de autenticação registrou 342,7 MiB de RAM média em repouso 
 Na VM DEV, o `LAST` do systemd confirmou o disparo automático do timer antes do rollback. O ensaio desativou as três unidades dedicadas, reativou o painel e o timer e preservou o arquivo SQLite. O mantenedor confirmou o retorno de `/admin` no Firefox após a reativação. [Encerramento da Fase 02](docs/reports/PHASE_02.md#encerramento)
 
 ## Fase 03
+
+O monitor local do build 000018 voltou ativo após reboot: novo ID de boot, timer habilitado e ativo, serviço com saída 0 e HTTPS `ok` recente. O rollback restaurou o dashboard anterior, desativou o timer e preservou o SQLite. A reativação falhou no teste do estado `disabled` do systemd; o build 000019 corrige a checagem. A reativação e o cartão visual após ela aguardam novo ensaio na VM. [Registro](docs/reports/PHASE_03.md#persistência-após-reboot-e-reversão-operacional)
 
 Os seis testes do coletor passaram na VM Debian 13 DEV. A coleta com a conta `vps-control-panel` foi conferida com as fontes do Debian, e o ensaio confirmou a preservação das configurações e dos serviços. Na Etapa 2, os testes locais do histórico passaram no Windows, e o [CI Debian 13](https://github.com/uilian-caetano/vps-control/actions/runs/51202727319) passou na suíte e na gravação direta sem root.
 

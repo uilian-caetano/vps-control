@@ -1,6 +1,6 @@
 # Fase 03 · Dashboard e monitoramento
 
-**Versão em desenvolvimento** 0.3.0 · **Build** 000018.
+**Versão em desenvolvimento** 0.3.0 · **Build** 000019.
 
 ## Etapa 1 · Coletor e testes de leitura
 
@@ -179,4 +179,10 @@ Na conferência posterior, `vps-control-health.timer` respondeu `active`, `vps-c
 
 ### Conferência final da ativação permanente
 
-O comando `systemctl is-enabled vps-control-health.timer` retornou `enabled`. O dashboard autenticado exibiu o cartão **HTTPS local** como **Disponível**. A última verificação mostrada ocorreu em 23/12 às 11h25min13s UTC, com 37 ms. A janela selecionada mostrou três verificações e zero falhas. O certificado apareceu como válido até 22/12/2027 às 22h40 UTC. Os gráficos de recursos continuaram visíveis. Assim, a instalação permanente e a integração visual da Etapa 4 estão validadas no escopo DEV. O retorno do timer após reboot ainda não foi testado nesta etapa.
+O comando `systemctl is-enabled vps-control-health.timer` retornou `enabled`. O dashboard autenticado exibiu o cartão **HTTPS local** como **Disponível**. A última verificação mostrada ocorreu em 23/12 às 11h25min13s UTC, com 37 ms. A janela selecionada mostrou três verificações e zero falhas. O certificado apareceu como válido até 22/12/2027 às 22h40 UTC. Os gráficos de recursos continuaram visíveis. Assim, a instalação permanente e a integração visual da Etapa 4 estão validadas no escopo DEV.
+
+### Persistência após reboot e reversão operacional
+
+As capturas do mantenedor mostram dois IDs de boot distintos. Antes do reinício, o timer estava habilitado e ativo, o último serviço terminou com `Result=success` e `ExecMainStatus=0`, e o histórico continha 8 linhas com HTTPS `ok`. Após o reinício, o timer voltou habilitado e ativo, o serviço terminou com sucesso, e o histórico preservado passou a 10 linhas, com HTTPS `ok` recente. A persistência do monitor após reboot está validada na VM DEV.
+
+O bloco de rollback da revisão `054502c` terminou com o painel anterior restaurado, timer desativado e histórico preservado. A reativação falhou antes de alterar o painel: `systemctl is-enabled` devolveu código 1 para o estado esperado `disabled`, e o gerenciador tratou esse código como erro. A sessão SSH foi encerrada pelo `set -eu` do shell. O build 000019 corrige essa checagem e inclui teste de regressão. A reativação e o retorno visual do cartão permanecem pendentes de nova evidência da VM.

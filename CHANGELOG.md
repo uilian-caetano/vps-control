@@ -1,5 +1,9 @@
 # Histórico de alterações
 
+## 0.3.0 em desenvolvimento · build 000019
+
+- Corrigida a reativação do timer após rollback: o estado `disabled` do systemd pode retornar código 1.
+
 ## 0.3.0 em desenvolvimento · build 000018
 
 - Instalador e reversão do monitor local DEV com backup e verificação HTTPS.
