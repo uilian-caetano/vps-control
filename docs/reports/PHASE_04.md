@@ -30,6 +30,10 @@ Cada site recebe nome de conta derivado de identificador validado e shell `/usr/
 
 O mantenedor executou o pacote offline duas vezes. Ambas as saídas confirmaram o SHA-256, os três testes e o resultado `OK duas contas de serviço distintas em dry-run; passwd e group preservados.` A política de contas está validada na VM apenas em simulação. A instalação e o rollback de contas reais ainda não foram implementados nem testados.
 
+## Provisionador de contas e diretórios · build 000024
+
+O provisionador root do DEV recebe apenas identificador e domínio validados, cria exclusivamente uma conta de serviço e diretórios dedicados sob `/srv/vps-control/sites`, sem ativar Nginx ou PHP-FPM. Um manifesto privado e uma trava serializam o cadastro e impedem domínio duplicado. A verificação confere UID/GID, shell sem login, propriedade e modos. O rollback remove apenas diretórios vazios e preserva a identidade reservada. O ensaio real foi limitado a um container Debian 13 descartável no CI; resultado ainda pendente. Nenhuma conta foi criada na VM do mantenedor.
+
 ## Pendente
 
 Provisionamento com contas e diretórios distintos, inventário persistente, integração autenticada com o painel, DNS, TLS, testes de isolamento, falha e rollback, pacote offline para MobaXterm, medição Lite e validação na VM. DNS público e emissão ACME exigem domínio controlado e ambiente externo apropriado. A fase não está encerrada.

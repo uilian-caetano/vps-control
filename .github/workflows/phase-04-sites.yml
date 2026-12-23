@@ -1,0 +1,43 @@
+name: Fase 04 · contas de sites no Debian 13
+
+on:
+  push:
+    branches: [main, "feature/**", "fix/**"]
+    paths:
+      - "installer/debian/site_*.py"
+      - "installer/debian/provision_site_account.py"
+      - "tests/installer/test_site_*.py"
+      - "tests/integration/site_account_provision_smoke.py"
+      - ".github/workflows/phase-04-sites.yml"
+  pull_request:
+    paths:
+      - "installer/debian/site_*.py"
+      - "installer/debian/provision_site_account.py"
+      - "tests/installer/test_site_*.py"
+      - "tests/integration/site_account_provision_smoke.py"
+      - ".github/workflows/phase-04-sites.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  debian:
+    runs-on: ubuntu-24.04
+    container: debian:13
+    timeout-minutes: 8
+    steps:
+      - name: Preparar dependências no container descartável
+        run: |
+          apt-get update --error-on=any
+          apt-get install -y --no-install-recommends git passwd python3 systemd-standalone-sysusers
+          getent group www-data >/dev/null || groupadd --system www-data
+          useradd --system --no-create-home --shell /usr/sbin/nologin vps-control-panel
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+      - name: Validar modelos e políticas
+        run: python3 -m unittest discover -s tests/installer -p 'test_site*.py' -v
+      - name: Criar e reverter duas contas no container
+        env:
+          VPS_CONTROL_CI_DISPOSABLE: "1"
+        run: python3 -I -B tests/integration/site_account_provision_smoke.py

@@ -1,5 +1,9 @@
 # Histórico de alterações
 
+## 0.4.0 em desenvolvimento · build 000024
+
+- Provisionador DEV de UID/GID e diretórios por site, com manifesto privado, trava, verificação e rollback que preserva a identidade reservada; ensaio real limitado ao container descartável do CI.
+
 ## 0.4.0 em desenvolvimento · build 000023
 
 - Preparada política de contas de serviço e permissões por site, com ensaio `systemd-sysusers --dry-run` que confere a preservação do banco de identidades da VM.

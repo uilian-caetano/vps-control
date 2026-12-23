@@ -6,7 +6,7 @@ import re
 
 
 _LABEL = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\Z")
-_SLUG = re.compile(r"[a-z][a-z0-9-]{1,30}[a-z0-9]\Z")
+_SLUG = re.compile(r"[a-z][a-z0-9-]{1,18}[a-z0-9]\Z")
 
 
 def domain_name(value: str, *, local: bool = False) -> str:
