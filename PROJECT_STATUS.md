@@ -40,4 +40,4 @@ A [conferência visual da Etapa 3](docs/reports/PHASE_03.md#conferência-visual-
 
 ## Próxima atividade
 
-Confirmar o avanço de “Última coleta” sem recarregar a página e conferir as janelas de 24 horas e 7 dias no navegador. Permanecem pendentes a medição Lite com histórico cheio e a confirmação da coleta após reinício em janela autorizada. [Plano da Fase 03](docs/reports/PHASE_03_PLAN.md)
+Confirmar o avanço de “Última coleta” sem recarregar a página e conferir as janelas de 24 horas e 7 dias no navegador. Executar o [protocolo de validação](docs/reports/PHASE_03.md#protocolo-de-validação-do-dashboard--build-000016) com histórico sintético cheio e conferir a persistência após reinício autorizado. Resultados da VM pendentes. [Plano da Fase 03](docs/reports/PHASE_03_PLAN.md)

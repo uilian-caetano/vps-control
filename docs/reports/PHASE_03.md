@@ -99,3 +99,15 @@ Na Etapa 3 do build 000015, a captura de `/admin?range=1h` mostrou a página aut
 Os quatro traçados aparecem à direita, em alturas coerentes com os valores. A janela reserva 60 posições de um minuto e deixa vazios os intervalos sem amostra. O traçado mais curto da CPU é compatível com o cálculo por diferença entre duas leituras. A linha de swap coincide com zero. A tela indicou “Nenhum alerta ativo”.
 
 A captura confirma a renderização inicial no desktop. Para verificar a atualização automática, observar se o horário da coleta avança com a aba aberta, sem recarga manual. As janelas de 24 horas e 7 dias já passaram no ensaio automatizado com dados sintéticos e aguardam conferência visual. Permanecem pendentes a medição Lite com histórico cheio e a confirmação da coleta após reinício autorizado. A reversão operacional do dashboard foi testada apenas em simulação.
+
+## Protocolo de validação do dashboard · build 000016
+
+O build instalado permanece em 000015. Com o túnel ativo, abrir a janela de 1 hora no Firefox e observar duas mudanças de “Última coleta” sem recarregar ou trocar o intervalo. Registrar os horários, o avanço dos traçados e eventual mensagem de erro. Conferir depois as janelas de 24 horas e 7 dias. Um histórico recente pode ter poucos pontos.
+
+Fechar a aba durante a medição. O ensaio `python3 -I -B tests/integration/panel_base_smoke.py --dashboard-lite` cria uma pilha HTTPS em loopback com bancos descartáveis e 10.080 amostras sintéticas. Mede 30 segundos de repouso e 30 de carga com dois clientes autenticados, 24 requisições de atualização e oito respostas por janela. Confere os limites de pontos e a expiração das sessões. A RAM da VM inclui a pilha temporária e o painel permanente. Os dados por processo descrevem Nginx e PHP-FPM temporários. Usar a média de repouso como referência para a meta inicial de aproximadamente 500 MiB. Registrar também swap, OOM, latências e tamanho do banco.
+
+O reboot ocorre em comando separado após a conferência inicial. Antes e depois, verificar HTTPS, habilitação e atividade do timer, intervalo de 55 a 65 segundos, CPU e duas amostras recentes com o ID do boot atual. Comparar o primeiro ID com o último boot anterior encontrado no histórico e exigir um ID atual diferente. A verificação lê o banco privado em modo somente leitura. A reinicialização interrompe o SSH e o túnel.
+
+Os blocos offline tiveram sintaxe conferida. A consulta de persistência passou com dois IDs simulados. A observação no Firefox, as medições na VM e a persistência real ainda dependem das saídas do mantenedor.
+
+O [CI Debian 13](https://github.com/uilian-caetano/vps-control/actions/runs/51213081598) passou na revisão `c6766be` com o ensaio de 24 consultas HTTPS. A capacidade e as latências do ambiente DEV serão avaliadas com os resultados da própria VM.
