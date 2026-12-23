@@ -15,3 +15,5 @@
 - [ADR 0011 · Dashboard e alertas locais](0011-dashboard.md)
 
 Registre contexto, decisão, consequências e status em cada ADR.
+
+- [ADR 0012 · QR Code no cadastro TOTP](0012-totp-qr.md)

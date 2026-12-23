@@ -6,7 +6,7 @@
 | Build | 000013 |
 | Fase 01 | Encerrada no escopo de arquitetura, agente e instalação inicial validados na VM Debian 13. |
 | Fase 02 | Encerrada no escopo DEV. Painel permanente em HTTPS, disparo automático do timer e rollback operacional validados na VM Debian 13. |
-| Fase 03 | Etapas 1 e 2 validadas na VM Debian 13 DEV. Etapa 3 validada em HTTPS temporário na VM. QR Code local em validação. |
+| Fase 03 | Etapas 1 e 2 validadas na VM Debian 13 DEV. Etapa 3 validada em HTTPS temporário na VM. QR Code local aprovado no CI, pendente de validação na VM. |
 | Git e publicação | Entrega de desenvolvimento na branch `feature/monitoring-collector`. |
 | Licença | MIT |
 
