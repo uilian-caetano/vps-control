@@ -16,6 +16,7 @@ spec.loader.exec_module(upgrade)
 panel = pwd.getpwnam('vps-control-panel')
 with tempfile.TemporaryDirectory(prefix='vps-inventory-ci-') as temp:
     base = Path(temp)
+    base.chmod(0o755)
     upgrade.APP = base / 'app'
     upgrade.BACKUP = base / 'backup'
     (upgrade.APP / 'database/migrations').mkdir(parents=True)
