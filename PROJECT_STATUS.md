@@ -42,4 +42,4 @@ O mantenedor confirmou a atualização automática. No [ensaio Lite e de persist
 
 ## Próxima atividade
 
-A Etapa 4 passou na VM com RAM média de 352,0 MiB em repouso, 24 consultas HTTPS e sonda do certificado real. Preparar a instalação permanente do monitor com backup e rollback antes de ativá-lo. A instalação permanente foi executada na VM com resultado de sucesso. Conferência posterior do timer e do dashboard pendente. [Plano da Fase 03](docs/reports/PHASE_03_PLAN.md)
+A Etapa 4 passou na VM com RAM média de 352,0 MiB em repouso, 24 consultas HTTPS e sonda do certificado real. Preparar a instalação permanente do monitor com backup e rollback antes de ativá-lo. A instalação permanente foi executada na VM com resultado de sucesso. Timer ativo, serviço com saída 0 e próximo disparo agendado. Habilitação e cartão do dashboard ainda pendentes de conferência. [Plano da Fase 03](docs/reports/PHASE_03_PLAN.md)

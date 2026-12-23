@@ -174,3 +174,5 @@ A sonda somente de leitura do painel instalado retornou `HTTPS local: ok` em 36 
 ### Ativação permanente do monitor local
 
 O bloco offline da revisão `054502c` confirmou o SHA-256, criou o backup do dashboard e habilitou `vps-control-health.timer`. O instalador terminou com `RESULTADO: monitor local ativo, timer habilitado e dashboard atualizado.` O erro de sintaxe do Bash apareceu depois da conclusão, associado a um `)` adicional na entrada do terminal. Não há evidência de que tenha revertido a instalação. O monitor permanente precisa de conferência posterior de estado, último resultado e cartão no dashboard.
+
+Na conferência posterior, `vps-control-health.timer` respondeu `active`, `vps-control-health.service` mostrou `Result=success` e `ExecMainStatus=0`, e `list-timers` exibiu o próximo disparo agendado. O comando `is-enabled` não produziu evidência legível porque recebeu um caractere `~` antes de `systemctl`. A imagem do cartão HTTPS local ainda não foi enviada.
