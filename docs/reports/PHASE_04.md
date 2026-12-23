@@ -32,8 +32,10 @@ O mantenedor executou o pacote offline duas vezes. Ambas as saídas confirmaram 
 
 ## Provisionador de contas e diretórios · build 000024
 
-O provisionador root do DEV recebe apenas identificador e domínio validados, cria exclusivamente uma conta de serviço e diretórios dedicados sob `/srv/vps-control/sites`, sem ativar Nginx ou PHP-FPM. Um manifesto privado e uma trava serializam o cadastro e impedem domínio duplicado. A verificação confere UID/GID, shell sem login, propriedade e modos. O rollback remove apenas diretórios vazios e preserva a identidade reservada. O ensaio real foi limitado a um container Debian 13 descartável no CI; resultado ainda pendente. Nenhuma conta foi criada na VM do mantenedor.
+O provisionador root do DEV recebe apenas identificador e domínio validados, cria exclusivamente uma conta de serviço e diretórios dedicados sob `/srv/vps-control/sites`, sem ativar Nginx ou PHP-FPM. Um manifesto privado e uma trava serializam o cadastro e impedem domínio duplicado. A verificação confere UID/GID, shell sem login, propriedade e modos. O rollback remove apenas diretórios vazios e preserva a identidade reservada; a reativação reutiliza o UID/GID reservado.
+
+O [CI Debian 13](https://github.com/uilian-caetano/vps-control/actions/runs/51376680650) passou com duas contas reais em container descartável: instalação, verificação de isolamento, recusa de rollback com conteúdo, rollback de diretórios vazios e reativação com o mesmo UID. O pacote offline `04-04-instalar-contas-sites-dev.txt` contém dois sites DEV `.test`, backup root privado de `/etc/passwd`, `/etc/group`, `/etc/shadow` e `/etc/gshadow`, instalação, rollback e reativação. SHA-256 e sintaxe do bloco foram conferidos localmente. A execução na VM do mantenedor continua pendente; nenhuma conta foi criada nela por este trabalho.
 
 ## Pendente
 
-Provisionamento com contas e diretórios distintos, inventário persistente, integração autenticada com o painel, DNS, TLS, testes de isolamento, falha e rollback, pacote offline para MobaXterm, medição Lite e validação na VM. DNS público e emissão ACME exigem domínio controlado e ambiente externo apropriado. A fase não está encerrada.
+Validação das contas na VM, inventário persistente, integração autenticada com o painel, DNS, TLS, testes de isolamento, falha e rollback do ciclo completo, medição Lite e validação na VM. DNS público e emissão ACME exigem domínio controlado e ambiente externo apropriado. A fase não está encerrada.
