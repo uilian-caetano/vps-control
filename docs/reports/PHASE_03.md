@@ -1,6 +1,6 @@
 # Fase 03 · Dashboard e monitoramento
 
-**Versão em desenvolvimento** 0.3.0 · **Build** 000017.
+**Versão em desenvolvimento** 0.3.0 · **Build** 000018.
 
 ## Etapa 1 · Coletor e testes de leitura
 
@@ -146,7 +146,7 @@ O HTTPS em loopback e o timer de auditoria passaram nas duas verificações. O t
 
 ## Etapa 4 · Disponibilidade local e validade TLS
 
-Build 000017, revisão `c15f7f2`. A Etapa 4 foi autorizada para implementação e ensaio isolado. A VM mantém o build 000015. [Decisão técnica, limites e reversão](../decisions/0013-local-health.md)
+Build 000018, revisão `c15f7f2`. A Etapa 4 foi autorizada para implementação e ensaio isolado. A VM mantém o build 000015. [Decisão técnica, limites e reversão](../decisions/0013-local-health.md)
 
 O monitor Python consulta apenas o endereço IPv4 de loopback e a rota fixa de saúde. A verificação do painel valida a CA local e a identidade do IP antes de usar o vencimento do certificado. O ensaio usa HTTP e HTTPS descartáveis. O dashboard autenticado informa disponibilidade, falhas por janela, recuperação, atraso e vencimento. Os modelos systemd ficam disponíveis para futura instalação autorizada.
 

@@ -1,5 +1,9 @@
 # Histórico de alterações
 
+## 0.3.0 em desenvolvimento · build 000018
+
+- Instalador e reversão do monitor local DEV com backup e verificação HTTPS.
+
 ## 0.3.0 em desenvolvimento · build 000017
 
 - Verificações locais HTTP e HTTPS, vencimento TLS, histórico de sete dias e alertas com recuperação no dashboard.
