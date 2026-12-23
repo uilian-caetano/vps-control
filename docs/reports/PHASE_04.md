@@ -70,6 +70,8 @@ O segundo bloco, build 000029, também recusou o arquivo antes da cópia. A tran
 
 O mantenedor executou o bloco corrigido na VM. A saída confirma `OK SHA-256 da correção build 000030` e `RESULTADO: menu do painel instalado; HTTPS e serviços preservados.` O instalador compara o código anterior, mantém backup privado, reinicia somente o PHP-FPM dedicado e verifica `/healthz`, `/login`, `/admin` e `/sites` em HTTPS local. A captura não mostra as páginas após a instalação; a aparência e a navegação interativa ainda aguardam conferência no Firefox. O rollback do menu está preparado, mas não foi exercitado nesta execução.
 
+As capturas seguintes do Firefox mostram `/admin` com o cabeçalho, as opções **Visão geral** e **Sites**, a seção atual destacada e os quatro gráficos ainda preenchidos com dados recentes. Em `/sites`, o mesmo cabeçalho e menu aparecem com **Sites** destacado; o rascunho permanece listado e o formulário informa que o cadastro não consulta DNS nem ativa o site. Isso valida a renderização visual nas duas rotas autenticadas. O clique entre elas não foi documentado separadamente, e o rollback do menu continua sem ensaio na VM.
+
 ## Pendente
 
-Conferência visual do novo menu na VM, integração do inventário com o provisionador privilegiado, DNS, TLS, testes de isolamento, falha e rollback do ciclo completo, medição Lite e validação na VM. DNS público e emissão ACME exigem domínio controlado e ambiente externo apropriado. A fase não está encerrada.
+Integração do inventário com o provisionador privilegiado, DNS, TLS, testes de isolamento, falha e rollback do ciclo completo, medição Lite e validação na VM. DNS público e emissão ACME exigem domínio controlado e ambiente externo apropriado. A fase não está encerrada.
