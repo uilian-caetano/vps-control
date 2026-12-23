@@ -57,15 +57,22 @@ class SiteSpec:
                 f"listen = {self.socket}\nlisten.owner = www-data\nlisten.group = www-data\n"
                 "listen.mode = 0600\npm = ondemand\npm.max_children = 2\n"
                 "pm.process_idle_timeout = 10s\npm.max_requests = 200\n"
-                "clear_env = yes\nsecurity.limit_extensions = .php\n")
+                "request_terminate_timeout = 15s\nclear_env = yes\n"
+                "security.limit_extensions = .php\n"
+                "php_admin_flag[display_errors] = off\n"
+                "php_admin_value[memory_limit] = 64M\n"
+                f"php_admin_value[open_basedir] = {self.root}:/tmp\n")
 
     def nginx_http(self) -> str:
         return ("server {\n    listen 127.0.0.1:8080;\n"
                 f"    server_name {self.domain};\n    root {self.root};\n"
+                f"    if ($host != {self.domain}) {{ return 444; }}\n"
+                "    disable_symlinks on from=$document_root;\n"
+                "    server_tokens off;\n"
                 "    index index.php index.html;\n"
                 "    location / { try_files $uri $uri/ =404; }\n"
                 "    location ~ \\.php$ {\n        try_files $uri =404;\n"
                 f"        fastcgi_pass unix:{self.socket};\n"
-                "        include fastcgi_params;\n"
+                "        include /etc/nginx/fastcgi_params;\n"
                 "        fastcgi_param SCRIPT_FILENAME $document_root$fastcgi_script_name;\n"
                 "    }\n    location ~ /\\. { deny all; }\n}\n")

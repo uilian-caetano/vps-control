@@ -3,7 +3,7 @@
 | Campo | Situação |
 | --- | --- |
 | Versão | 0.4.0 em desenvolvimento |
-| Build | 000021 (desenvolvimento) · painel base da VM no build 000015, monitor local do build 000018 reativado com gerenciador corrigido |
+| Build | 000022 (desenvolvimento) · painel base da VM no build 000015, monitor local do build 000018 reativado com gerenciador corrigido |
 | Fase 01 | Encerrada no escopo de arquitetura, agente e instalação inicial validados na VM Debian 13. |
 | Fase 02 | Encerrada no escopo DEV. Painel permanente em HTTPS, disparo automático do timer e rollback operacional validados na VM Debian 13. |
 | Fase 03 | Etapas 1 a 4 validadas na VM Debian 13 DEV. Dashboard, histórico, monitor local, reboot, rollback e reativação confirmados. Fase encerrada no escopo DEV. |
@@ -47,4 +47,4 @@ O mantenedor confirmou a atualização automática. No [ensaio Lite e de persist
 
 A Etapa 4 passou na VM com RAM média de 352,0 MiB em repouso e 24 consultas HTTPS. O monitor permanente voltou após reboot e passou pelo rollback, pela reativação corrigida e pela conferência visual do cartão. A Fase 03 está encerrada no escopo DEV.
 
-A Fase 04 foi autorizada. O mantenedor informou que ainda não possui domínio público para o teste, então DNS público e Let’s Encrypt dependerão de uma VPS e de um domínio controlado. A primeira entrega contém o [plano](docs/reports/PHASE_04_PLAN.md), a [decisão técnica](docs/decisions/0014-sites-and-domains.md) e modelos locais. O pacote offline passou no SHA-256 e nos três testes na VM, preservando as configurações. A consulta DNS limitada a domínios validados passou em dois testes locais, mas aguarda integração e ensaio na VM. Faltam provisionamento seguro, integração web, TLS, rollback, testes na VM e medição Lite. Não iniciar a Fase 05 sem aprovação.
+A Fase 04 foi autorizada. O mantenedor informou que ainda não possui domínio público para o teste, então DNS público e Let’s Encrypt dependerão de uma VPS e de um domínio controlado. A primeira entrega contém o [plano](docs/reports/PHASE_04_PLAN.md), a [decisão técnica](docs/decisions/0014-sites-and-domains.md) e modelos locais. O pacote offline passou no SHA-256 e nos três testes na VM, preservando as configurações. A consulta DNS limitada a domínios validados passou em dois testes locais. O staging reversível de dois sites passou em três testes locais, com um quarto teste Linux pendente, e aguarda ensaio na VM. Faltam provisionamento permanente seguro, integração web, TLS, testes na VM e medição Lite. Não iniciar a Fase 05 sem aprovação.

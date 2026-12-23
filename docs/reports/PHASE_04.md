@@ -16,6 +16,10 @@ O mantenedor executou o bloco offline `04-01-validar-modelos.txt`. A saída most
 
 O componente DNS aceita apenas um `SiteSpec` validado, invoca `getent` com lista de argumentos e prazo máximo de três segundos por família e retorna endereços A/AAAA sem abrir conexões com eles. Dois testes locais passaram: destino fixo e rejeição de entrada/prazo inválidos. A consulta ainda não foi executada na VM nem integrada ao cadastro persistente.
 
+## Staging e rollback de arquivos · build 000022
+
+O preparador cria exclusivamente, sob uma raiz temporária privada, o virtual host Nginx, o pool PHP-FPM, um arquivo de teste e um manifesto com SHA-256. Recusa domínio repetido, destino ocupado, diretório pai simbólico e rollback de arquivo alterado. O ensaio de integração cria dois sites sintéticos, testa a sintaxe Nginx por configuração independente e remove um site sem afetar o outro. Oito testes locais passaram; o teste de symlink será executado no Linux. A execução no Debian 13 aguarda o bloco offline. Este estágio não cria contas, não recarrega serviços e não deve ser aplicado à raiz real.
+
 ## Pendente
 
 Provisionamento com contas e diretórios distintos, inventário persistente, integração autenticada com o painel, DNS, TLS, testes de isolamento, falha e rollback, pacote offline para MobaXterm, medição Lite e validação na VM. DNS público e emissão ACME exigem domínio controlado e ambiente externo apropriado. A fase não está encerrada.

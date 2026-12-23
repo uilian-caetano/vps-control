@@ -1,5 +1,9 @@
 # Histórico de alterações
 
+## 0.4.0 em desenvolvimento · build 000022
+
+- Staging reversível de dois sites com manifesto de hashes, recusa de colisão, symlink e arquivo alterado; teste de sintaxe Nginx sem recarregar serviços.
+
 ## 0.4.0 em desenvolvimento · build 000021
 
 - Adicionada consulta DNS limitada a domínios previamente validados, com prazo de três segundos e resultados A/AAAA apenas para leitura.
