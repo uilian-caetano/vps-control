@@ -68,6 +68,8 @@ O primeiro bloco offline confirmou o SHA-256, mas recusou a instalação ao enco
 
 O segundo bloco, build 000029, também recusou o arquivo antes da cópia. A transcrição do hash anterior continha apenas 59 caracteres. O build 000030 usa os 64 caracteres observados na captura e valida o formato do hash no início da instalação. Novos blocos offline estão em `.local/reports/04-14-instalar-menu-dev.txt` e `.local/reports/04-14-rollback-menu-dev.txt`. Nenhuma das duas tentativas anteriores alterou o código instalado; as capturas ainda mostram a interface antiga.
 
+O mantenedor executou o bloco corrigido na VM. A saída confirma `OK SHA-256 da correção build 000030` e `RESULTADO: menu do painel instalado; HTTPS e serviços preservados.` O instalador compara o código anterior, mantém backup privado, reinicia somente o PHP-FPM dedicado e verifica `/healthz`, `/login`, `/admin` e `/sites` em HTTPS local. A captura não mostra as páginas após a instalação; a aparência e a navegação interativa ainda aguardam conferência no Firefox. O rollback do menu está preparado, mas não foi exercitado nesta execução.
+
 ## Pendente
 
-Validação do novo menu na VM, integração do inventário com o provisionador privilegiado, DNS, TLS, testes de isolamento, falha e rollback do ciclo completo, medição Lite e validação na VM. DNS público e emissão ACME exigem domínio controlado e ambiente externo apropriado. A fase não está encerrada.
+Conferência visual do novo menu na VM, integração do inventário com o provisionador privilegiado, DNS, TLS, testes de isolamento, falha e rollback do ciclo completo, medição Lite e validação na VM. DNS público e emissão ACME exigem domínio controlado e ambiente externo apropriado. A fase não está encerrada.
