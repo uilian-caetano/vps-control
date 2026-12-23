@@ -29,7 +29,7 @@ jobs:
       - name: Preparar dependências no container descartável
         run: |
           apt-get update --error-on=any
-          apt-get install -y --no-install-recommends git passwd python3 systemd-standalone-sysusers
+          apt-get install -y --no-install-recommends ca-certificates git passwd python3 systemd-standalone-sysusers
           getent group www-data >/dev/null || groupadd --system www-data
           useradd --system --no-create-home --shell /usr/sbin/nologin vps-control-panel
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
