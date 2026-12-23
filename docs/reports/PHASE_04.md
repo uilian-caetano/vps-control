@@ -18,7 +18,11 @@ O componente DNS aceita apenas um `SiteSpec` validado, invoca `getent` com lista
 
 ## Staging e rollback de arquivos · build 000022
 
-O preparador cria exclusivamente, sob uma raiz temporária privada, o virtual host Nginx, o pool PHP-FPM, um arquivo de teste e um manifesto com SHA-256. Recusa domínio repetido, destino ocupado, diretório pai simbólico e rollback de arquivo alterado. O ensaio de integração cria dois sites sintéticos, testa a sintaxe Nginx por configuração independente e remove um site sem afetar o outro. Oito testes locais passaram; o teste de symlink será executado no Linux. A execução no Debian 13 aguarda o bloco offline. Este estágio não cria contas, não recarrega serviços e não deve ser aplicado à raiz real.
+O preparador cria exclusivamente, sob uma raiz temporária privada, o virtual host Nginx, o pool PHP-FPM, um arquivo de teste e um manifesto com SHA-256. Recusa domínio repetido, destino ocupado, diretório pai simbólico e rollback de arquivo alterado. O ensaio de integração cria dois sites sintéticos, testa a sintaxe Nginx por configuração independente e remove um site sem afetar o outro. Oito testes locais passaram; o teste de symlink ficou reservado para Linux. Este estágio não cria contas, não recarrega serviços e não deve ser aplicado à raiz real.
+
+### Validação do staging na VM Debian 13 DEV
+
+O bloco offline `04-02-validar-staging-sites.txt` confirmou o SHA-256. Nove testes passaram em 0,023 s, incluindo a recusa de symlink no Linux. A configuração Nginx independente passou no teste de sintaxe para dois sites, e o rollback isolado preservou o segundo site e os serviços existentes. O resultado valida apenas o staging descartável, não o provisionamento permanente.
 
 ## Pendente
 
