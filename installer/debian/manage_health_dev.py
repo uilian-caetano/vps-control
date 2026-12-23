@@ -64,7 +64,8 @@ def replace(path, content):
 
 
 def main(action):
-    check(os.geteuid() == 0 and action in ('install', 'rollback'), 'Uso: install | rollback')
+    check(os.geteuid() == 0 and action in ('install', 'rollback', 'reactivate'),
+          'Uso: install | rollback | reactivate')
     for path in (APP, APP/'agent', APP/'agent/src', APP/'database', APP/'src',
                  APP/'src/app', APP/'src/resources', UNIT, BACKUP.parent, PANEL):
         owned(path)
@@ -83,6 +84,38 @@ def main(action):
         replace(PANEL, saved.read_bytes())
         verify()
         print('RESULTADO: painel anterior restaurado e timer de saúde desativado. Histórico preservado.')
+        return
+
+    if action == 'reactivate':
+        owned(BACKUP)
+        check(digest(BACKUP/'dashboard.php') == OLD and digest(PANEL) == OLD,
+              'Backup ou painel anterior divergente')
+        for path, expected in content.items():
+            check(digest(path) == hashlib.sha256(expected).hexdigest(), f'Arquivo alterado: {path}')
+        check(run('/usr/bin/systemctl', 'is-enabled', NAMES[1]) == 'disabled',
+              'Timer já habilitado')
+        run('/usr/bin/systemctl', 'enable', '--now', NAMES[1])
+        try:
+            deadline = time.monotonic() + 90
+            database = Path('/var/lib/vps-control-health/health.sqlite3')
+            baseline = database.stat().st_mtime_ns if database.exists() else 0
+            while time.monotonic() < deadline:
+                if database.is_file() and database.stat().st_mtime_ns > baseline:
+                    with sqlite3.connect(f'file:{database}?mode=ro', uri=True) as db:
+                        row = db.execute('SELECT outcome,expires FROM checks WHERE target=? ORDER BY minute DESC LIMIT 1', ('https',)).fetchone()
+                    if row and row[0] == 'ok' and row[1] > time.time():
+                        break
+                time.sleep(3)
+            else:
+                raise RuntimeError('Nova verificação HTTPS não foi confirmada')
+            replace(PANEL, current)
+            verify()
+        except BaseException:
+            subprocess.run(['/usr/bin/systemctl', 'disable', '--now', NAMES[1]], check=False)
+            if hashlib.sha256(PANEL.read_bytes()).digest() == hashlib.sha256(current).digest():
+                replace(PANEL, (BACKUP/'dashboard.php').read_bytes())
+            raise
+        print('RESULTADO: monitor reativado, dashboard restaurado e histórico preservado.')
         return
 
     check(digest(PANEL) == OLD, 'Versão do dashboard diferente da esperada')
