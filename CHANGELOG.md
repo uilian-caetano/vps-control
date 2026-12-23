@@ -1,5 +1,9 @@
 # Histórico de alterações
 
+## 0.4.0 em desenvolvimento · build 000027
+
+- Corrigida a lista de rotas do Nginx do painel para incluir `/sites`, com backup verificado, teste de sintaxe e rollback da configuração DEV.
+
 ## 0.4.0 em desenvolvimento · build 000026
 
 - Corrigido o ciclo de instalação do inventário para reiniciar o PHP-FPM após mudar código e esquema; adicionada reativação protegida a partir do backup existente após rollback.

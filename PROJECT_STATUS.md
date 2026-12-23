@@ -3,11 +3,11 @@
 | Campo | Situação |
 | --- | --- |
 | Versão | 0.4.0 em desenvolvimento |
-| Build | 000026 (desenvolvimento) · painel base da VM no build 000015, monitor local do build 000018 reativado com gerenciador corrigido |
+| Build | 000027 (desenvolvimento) · painel base da VM no build 000015, monitor local do build 000018 reativado com gerenciador corrigido |
 | Fase 01 | Encerrada no escopo de arquitetura, agente e instalação inicial validados na VM Debian 13. |
 | Fase 02 | Encerrada no escopo DEV. Painel permanente em HTTPS, disparo automático do timer e rollback operacional validados na VM Debian 13. |
 | Fase 03 | Etapas 1 a 4 validadas na VM Debian 13 DEV. Dashboard, histórico, monitor local, reboot, rollback e reativação confirmados. Fase encerrada no escopo DEV. |
-| Fase 04 | Autorizada e em implementação. Modelos, staging, duas contas DEV e inventário permanente validados na VM; interface `/sites` aguarda conferência. |
+| Fase 04 | Autorizada e em implementação. Inventário SQLite instalado no DEV; rota `/sites` devolve 404 no Nginx e aguarda reparo. |
 | Git e publicação | Desenvolvimento da Fase 04 na branch `feature/sites-dns-tls-php`. |
 | Licença | MIT |
 
@@ -53,4 +53,4 @@ O build 000025 implementa a migração 005 e o cadastro administrativo de sites 
 
 Na primeira execução permanente, o backup e a migração passaram, mas `/login` retornou resposta inesperada na verificação HTTPS. O rollback automático restaurou esquema 4 e código anterior, com verificação do painel e do timer aprovada. O build 000026 acrescenta reinício do PHP-FPM após a troca de código/esquema e reativação protegida a partir do backup existente. O [CI Debian 13](https://github.com/uilian-caetano/vps-control/actions/runs/51390363726) passou no ciclo de reativação. A causa exata da primeira resposta HTTP não foi observada.
 
-Na reativação pela VM, o SHA-256 do build 000026 passou, o backup foi conferido, a migração 005 foi aplicada e o painel HTTPS e o timer passaram na verificação. O SQLite ficou no esquema 5 e os serviços ativos. A interface `/sites` ainda precisa de conferência autenticada e teste de rascunho na VM. A próxima atividade é verificar essa rota e então integrar inventário e provisionador. Fase 04 permanece aberta; não iniciar a Fase 05 sem aprovação.
+Na reativação pela VM, o SHA-256 do build 000026 passou, o backup foi conferido, a migração 005 foi aplicada e o painel HTTPS e o timer passaram na verificação. O SQLite ficou no esquema 5 e os serviços ativos. O teste seguinte confirmou banco íntegro e unidades ativas, mas `/sites` respondeu 404. A allowlist Nginx do painel não incluía a nova rota; o build 000027 prepara um reparo guardado da configuração. A próxima atividade é validar o reparo na VM e conferir `/sites` com login e rascunho. Fase 04 permanece aberta; não iniciar a Fase 05 sem aprovação.
