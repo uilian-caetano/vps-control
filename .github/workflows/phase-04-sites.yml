@@ -16,6 +16,8 @@ on:
       - "src/routes/auth.php"
       - "src/resources/admin.php"
       - "src/bin/sites-inventory.php"
+      - "installer/debian/manage_inventory_dev.py"
+      - "tests/integration/site_inventory_upgrade_smoke.py"
       - ".github/workflows/phase-04-sites.yml"
   pull_request:
     paths:
@@ -31,6 +33,8 @@ on:
       - "src/routes/auth.php"
       - "src/resources/admin.php"
       - "src/bin/sites-inventory.php"
+      - "installer/debian/manage_inventory_dev.py"
+      - "tests/integration/site_inventory_upgrade_smoke.py"
       - ".github/workflows/phase-04-sites.yml"
 
 permissions:
@@ -59,3 +63,7 @@ jobs:
         run: python3 -I -B tests/integration/site_account_provision_smoke.py
       - name: Validar migração e inventário privados
         run: php8.4 tests/integration/test_sites_inventory.php
+      - name: Instalar e reverter inventário no container
+        env:
+          VPS_CONTROL_CI_DISPOSABLE: "1"
+        run: python3 -I -B tests/integration/site_inventory_upgrade_smoke.py
