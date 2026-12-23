@@ -12,7 +12,7 @@ A arquitetura prevê Nginx, PHP 8.4 com PHP-FPM, SQLite e um agente Python acess
 
 ## Estado do projeto
 
-A versão **0.4.0**, build **000020**, está em desenvolvimento. A Fase 01 entregou o preflight Debian, o `ping` local e a instalação e o rollback do agente. A Fase 02 entregou login HTTPS, TOTP, recuperação administrativa, limites de autenticação e retenção de auditoria. A Fase 03 inclui coleta de métricas, histórico SQLite, dashboard e testes locais de disponibilidade e TLS. Veja o [estado atual](PROJECT_STATUS.md) e o [roadmap](ROADMAP.md).
+A versão **0.4.0**, build **000021**, está em desenvolvimento. A Fase 01 entregou o preflight Debian, o `ping` local e a instalação e o rollback do agente. A Fase 02 entregou login HTTPS, TOTP, recuperação administrativa, limites de autenticação e retenção de auditoria. A Fase 03 inclui coleta de métricas, histórico SQLite, dashboard e testes locais de disponibilidade e TLS. Veja o [estado atual](PROJECT_STATUS.md) e o [roadmap](ROADMAP.md).
 
 ## Contribuições
 

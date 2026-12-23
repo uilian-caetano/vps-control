@@ -12,6 +12,10 @@ Foram adicionados validadores puros para identificador, domínio e versão PHP, 
 
 O mantenedor executou o bloco offline `04-01-validar-modelos.txt`. A saída mostrou `OK SHA-256 do ensaio da Fase 04`, três testes aprovados em 0,002 s e `RESULTADO: modelos locais validados; configurações existentes preservadas.` O ensaio usou diretório temporário, sem instalação permanente. A primeira entrega está validada no escopo de modelos e rejeição de entradas.
 
+## Consulta DNS de leitura · build 000021
+
+O componente DNS aceita apenas um `SiteSpec` validado, invoca `getent` com lista de argumentos e prazo máximo de três segundos por família e retorna endereços A/AAAA sem abrir conexões com eles. Dois testes locais passaram: destino fixo e rejeição de entrada/prazo inválidos. A consulta ainda não foi executada na VM nem integrada ao cadastro persistente.
+
 ## Pendente
 
 Provisionamento com contas e diretórios distintos, inventário persistente, integração autenticada com o painel, DNS, TLS, testes de isolamento, falha e rollback, pacote offline para MobaXterm, medição Lite e validação na VM. DNS público e emissão ACME exigem domínio controlado e ambiente externo apropriado. A fase não está encerrada.

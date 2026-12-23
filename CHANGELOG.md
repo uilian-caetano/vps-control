@@ -1,5 +1,9 @@
 # Histórico de alterações
 
+## 0.4.0 em desenvolvimento · build 000021
+
+- Adicionada consulta DNS limitada a domínios previamente validados, com prazo de três segundos e resultados A/AAAA apenas para leitura.
+
 ## 0.4.0 em desenvolvimento · build 000020
 
 - Iniciada a Fase 04 com plano de aceite, decisão de isolamento e validação de identificadores, domínios e modelos locais de Nginx e PHP-FPM.
