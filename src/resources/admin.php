@@ -7,6 +7,7 @@ header{background:#10243b;color:white}main,header>div{width:min(1110px,93%);marg
 .row,nav{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
 header>div{padding:16px 0}header b{font-size:19px;letter-spacing:-.6px}header b span{color:#63e2cd}
 header button{color:white;background:transparent;border-color:#526881}
+.section-nav{background:transparent;padding:0;justify-content:flex-start;gap:6px}.section-nav a{color:white;padding:8px 13px}.section-nav a:hover,.section-nav a[aria-current]{background:#28618b}
 h1{font-size:clamp(25px,4vw,34px);letter-spacing:-1.2px;margin:0}h2{margin:0;font-size:16px}
 main{padding:32px 0}nav{gap:3px;background:#e2e9f1;border-radius:10px;padding:4px}
 a,button,input{padding:8px 15px;border-radius:7px;font:inherit;color:inherit}
@@ -20,10 +21,10 @@ article:nth-child(2) svg{color:#008473}article:nth-child(3) svg{color:#7956c5}ar
 circle:hover{r:5}summary{font-weight:650}details form{margin-top:14px}.account{overflow-wrap:anywhere}
 @media(max-width:720px){.grid{grid-template-columns:1fr}article{padding:16px}main{padding-top:20px}.account{font-size:13px}}
 </style></head><body>
-<header><div class="row"><b><span>▰</span> VPS Control</b><div class="row account"><?= $name ?>
+<header><div class="row"><b><span>▰</span> VPS Control</b><?= panelNavigation('admin') ?><div class="row account"><?= $name ?>
 <form method="post" action="/logout"><input type="hidden" name="csrf" value="<?= $token ?>"><button>Sair</button></form>
 </div></div></header>
-<main><p><a href="/sites">Sites cadastrados</a></p><div class="row"><h1>Visão geral</h1><nav aria-label="Período">
+<main><div class="row"><h1>Visão geral</h1><nav aria-label="Período">
 <?php foreach (['1h'=>'1 hora','24h'=>'24 horas','7d'=>'7 dias'] as $key=>$label): ?>
 <a href="/admin?range=<?= $key ?>"<?= $range === $key ? ' aria-current="page"' : '' ?>><?= $label ?></a>
 <?php endforeach ?>

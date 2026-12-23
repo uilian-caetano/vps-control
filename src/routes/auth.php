@@ -41,6 +41,15 @@ function html(string $text): string
     return htmlspecialchars($text, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 }
 
+function panelNavigation(string $active): string
+{
+    $admin = $active === 'admin' ? ' aria-current="page"' : '';
+    $sites = $active === 'sites' ? ' aria-current="page"' : '';
+    return '<nav class="section-nav" aria-label="Menu principal">'
+        . '<a href="/admin"' . $admin . '>Visão geral</a>'
+        . '<a href="/sites"' . $sites . '>Sites</a></nav>';
+}
+
 function loginForm(string $csrf, bool $failed = false): void
 {
     header('Content-Type: text/html; charset=UTF-8');
@@ -93,6 +102,8 @@ function sitesPage(PDO $database, array $session, ?string $message = null, int $
     $nonce = base64_encode(random_bytes(18));
     header("Content-Security-Policy: default-src 'none'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'; style-src 'nonce-$nonce'");
     $token = html($session['csrf_token']);
+    $name = html($session['username']);
+    $navigation = panelNavigation('sites');
     $notice = $message === null ? '' : '<p role="status">' . html($message) . '</p>';
     $rows = '';
     foreach (SiteInventory::list($database) as $site) {
@@ -101,14 +112,15 @@ function sitesPage(PDO $database, array $session, ?string $message = null, int $
     }
     echo <<<HTML
 <!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Sites · VPS Control</title><style nonce="$nonce">body{font:16px/1.5 system-ui;max-width:780px;margin:2rem auto;padding:0 1rem;color:#142841}input,button{font:inherit;padding:.5rem}label{display:block;margin:.8rem 0}table{width:100%;border-collapse:collapse}td,th{padding:.5rem;border-bottom:1px solid #ccd}p[role=status]{color:#a43}</style>
-<main><p><a href="/admin">← Visão geral</a></p><h1>Sites cadastrados</h1>
-<p>O cadastro apenas reserva o nome no inventário. A instalação do site exige uma operação separada.</p>$notice
+<title>Sites · VPS Control</title><style nonce="$nonce">*{box-sizing:border-box}body{margin:0;background:#f1f5f9;color:#142841;font:15px/1.5 system-ui,sans-serif}header{background:#10243b;color:white}header>div,main{width:min(1110px,93%);margin:auto}header>div{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:14px 0}header b{font-size:19px}header b span{color:#63e2cd}.account{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.section-nav{display:flex;gap:6px}.section-nav a{color:white;text-decoration:none;padding:8px 13px;border-radius:7px;font-weight:600}.section-nav a:hover,.section-nav a[aria-current]{background:#28618b}main{padding:32px 0;max-width:780px}article{background:white;border:1px solid #dfe6ee;border-radius:15px;padding:22px}h1{margin:0 0 8px}input,button{font:inherit;padding:9px;border:1px solid #cbd6e2;border-radius:7px}button{cursor:pointer}header button{background:transparent;color:white;border-color:#526881}label{display:block;margin:14px 0}table{width:100%;border-collapse:collapse}td,th{padding:10px;border-bottom:1px solid #dfe6ee;text-align:left}p[role=status]{color:#a43}@media(max-width:600px){table{font-size:13px;overflow-wrap:anywhere}}</style>
+<header><div><b><span>▰</span> VPS Control</b>$navigation<div class="account">$name<form method="post" action="/logout"><input type="hidden" name="csrf" value="$token"><button>Sair</button></form></div></div></header>
+<main><article><h1>Sites cadastrados</h1>
+<p>O cadastro apenas reserva o nome no inventário. Não consulta DNS nem ativa o site. A instalação exige uma operação separada.</p>$notice
 <table><thead><tr><th>Identificador</th><th>Domínio principal</th><th>Estado</th></tr></thead><tbody>$rows</tbody></table>
 <h2>Cadastrar site DEV</h2><form method="post" action="/sites"><input type="hidden" name="csrf" value="$token">
 <label>Identificador <input name="slug" required maxlength="20" pattern="[a-z][a-z0-9-]{1,18}[a-z0-9]"></label>
-<label>Domínio local <input name="domain" required maxlength="253" placeholder="exemplo.test"></label>
-<button>Cadastrar como rascunho</button></form></main></html>
+<label>Domínio do rascunho <input name="domain" required maxlength="253" placeholder="exemplo.test"></label>
+<button>Cadastrar como rascunho</button></form></article></main></html>
 HTML;
 }
 

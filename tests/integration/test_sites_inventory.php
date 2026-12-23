@@ -7,12 +7,18 @@ use VpsControl\SiteInventory;
 
 require_once __DIR__ . '/../../src/app/AdministratorBootstrap.php';
 require_once __DIR__ . '/../../src/app/SiteInventory.php';
+require_once __DIR__ . '/../../src/routes/auth.php';
 
 function ensure(bool $ok, string $message): void
 {
     if (!$ok) {
         throw new RuntimeException($message);
     }
+}
+
+function dashboardContent(string $range): void
+{
+    echo '<p>sample ' . html($range) . '</p>';
 }
 
 umask(0077);
@@ -47,6 +53,21 @@ try {
     ensure(count(SiteInventory::list($db)) === 2 &&
         (int) $db->query('SELECT COUNT(*) FROM site_domains')->fetchColumn() === 3 &&
         $db->query('PRAGMA integrity_check')->fetchColumn() === 'ok', 'Transação parcial ou SQLite inválido.');
+    ob_start();
+    sitesPage($db, ['username' => 'admin-test', 'csrf_token' => 'synthetic-csrf']);
+    $page = ob_get_clean();
+    ensure(str_contains($page, 'aria-label="Menu principal"') &&
+        str_contains($page, 'href="/admin"') && str_contains($page, 'href="/sites" aria-current="page"') &&
+        str_contains($page, 'fase4a.test'), 'Navegação ou inventário não renderizou.');
+    $name = 'admin-test';
+    $token = 'synthetic-csrf';
+    $nonce = 'synthetic-nonce';
+    $range = '1h';
+    ob_start();
+    require __DIR__ . '/../../src/resources/admin.php';
+    $dashboard = ob_get_clean();
+    ensure(str_contains($dashboard, 'href="/admin" aria-current="page"') &&
+        str_contains($dashboard, 'href="/sites"'), 'Menu da visão geral não renderizou.');
     echo "OK inventário, unicidade, transação, migração e autenticação preservados.\n";
 } finally {
     unset($db);
