@@ -6,6 +6,7 @@ on:
     paths:
       - "installer/debian/site_*.py"
       - "installer/debian/provision_site_account.py"
+      - "installer/debian/bind_site_inventory.py"
       - "tests/installer/test_site_*.py"
       - "tests/integration/site_account_provision_smoke.py"
       - "tests/integration/test_sites_inventory.php"
@@ -26,6 +27,7 @@ on:
     paths:
       - "installer/debian/site_*.py"
       - "installer/debian/provision_site_account.py"
+      - "installer/debian/bind_site_inventory.py"
       - "tests/installer/test_site_*.py"
       - "tests/integration/site_account_provision_smoke.py"
       - "tests/integration/test_sites_inventory.php"

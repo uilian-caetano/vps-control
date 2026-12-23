@@ -3,11 +3,11 @@
 | Campo | Situação |
 | --- | --- |
 | Versão | 0.4.0 em desenvolvimento |
-| Build | 000030 (desenvolvimento) · menu instalado e conferido visualmente na VM |
+| Build | 000031 (desenvolvimento) · associação de inventário e conta preparada para validação isolada na VM |
 | Fase 01 | Encerrada no escopo de arquitetura, agente e instalação inicial validados na VM Debian 13. |
 | Fase 02 | Encerrada no escopo DEV. Painel permanente em HTTPS, disparo automático do timer e rollback operacional validados na VM Debian 13. |
 | Fase 03 | Etapas 1 a 4 validadas na VM Debian 13 DEV. Dashboard, histórico, monitor local, reboot, rollback e reativação confirmados. Fase encerrada no escopo DEV. |
-| Fase 04 | Autorizada e em implementação. Inventário SQLite, rota `/sites`, rascunho e menu nas duas páginas confirmados no DEV. |
+| Fase 04 | Autorizada e em implementação. Inventário SQLite, rota `/sites`, rascunho e menu nas duas páginas confirmados no DEV. Associação do rascunho à conta verificada implementada; ensaio na VM pendente. |
 | Git e publicação | Desenvolvimento da Fase 04 na branch `feature/sites-dns-tls-php`. |
 | Licença | MIT |
 
@@ -56,3 +56,5 @@ Na primeira execução permanente, o backup e a migração passaram, mas `/login
 Na reativação pela VM, o SHA-256 do build 000026 passou, o backup foi conferido, a migração 005 foi aplicada e o painel HTTPS e o timer passaram na verificação. O SQLite ficou no esquema 5 e os serviços ativos. O teste seguinte confirmou banco íntegro e unidades ativas, mas `/sites` respondeu 404. A allowlist Nginx do painel não incluía a nova rota. O build 000027 passou no [CI Debian 13](https://github.com/uilian-caetano/vps-control/actions/runs/51393422135) e foi ativado na VM: SHA-256, sintaxe Nginx e verificação HTTPS da rota passaram, com os serviços ativos. A próxima atividade é conferir `/sites` após login e testar um rascunho. Fase 04 permanece aberta; não iniciar a Fase 05 sem aprovação.
 
 A primeira consulta de leitura do rascunho `fase4a` não encontrou a linha nem domínio associado, embora o esquema 5 permanecesse íntegro. A captura posterior do navegador mostra `/sites` autenticado, com um rascunho cadastrado sob outro identificador. Assim, a consulta não correspondia ao registro exibido; não há evidência de falha na criação. O build 000028 adiciona menu principal nas páginas de visão geral e sites, com teste local de renderização aprovado. As duas primeiras tentativas foram recusadas com segurança por divergência e transcrição incompleta do hash do template. O build 000030 corrigiu o SHA-256. A VM confirmou o pacote offline, a instalação do menu e as verificações HTTPS e de serviços. Capturas posteriores mostram o menu e a indicação da seção atual em `/admin` e `/sites`, com métricas e rascunho visíveis. O clique entre as seções não foi registrado separadamente.
+
+O build 000031 prepara a associação entre um rascunho local e a conta de site previamente provisionada. A operação root lê domínio e estado do SQLite privado, verifica identidade e diretórios sob a trava do provisionador e delega à conta sem privilégios do painel somente a transição condicional `draft` → `reserved`. O pacote offline ensaia essa transição em cópia temporária do banco com a reserva DEV existente; não altera o SQLite permanente nem serviços. A execução na VM e o CI Debian 13 ainda aguardam evidência. A ativação de Nginx/PHP-FPM e a integração via UI continuam pendentes.

@@ -72,6 +72,12 @@ O mantenedor executou o bloco corrigido na VM. A saída confirma `OK SHA-256 da 
 
 As capturas seguintes do Firefox mostram `/admin` com o cabeçalho, as opções **Visão geral** e **Sites**, a seção atual destacada e os quatro gráficos ainda preenchidos com dados recentes. Em `/sites`, o mesmo cabeçalho e menu aparecem com **Sites** destacado; o rascunho permanece listado e o formulário informa que o cadastro não consulta DNS nem ativa o site. Isso valida a renderização visual nas duas rotas autenticadas. O clique entre elas não foi documentado separadamente, e o rollback do menu continua sem ensaio na VM.
 
+## Associação do inventário à conta · build 000031
+
+O comando `bind_site_inventory.py` aceita um identificador, lê domínio e estado no SQLite privado e recusa esquema diferente de 5, banco alterado, registro não local, ausência do domínio principal ou estado inesperado. Sob a trava do provisionador, confere o manifesto, a identidade Linux e os diretórios do site. Apenas depois invoca um processo sob a conta `vps-control-panel` para a transição condicional `draft` → `reserved`. Divergência do domínio ou alteração concorrente deixa o rascunho inalterado. Nenhum serviço é ativado nesta etapa.
+
+O bloco offline `.local/reports/04-15-validar-associacao-inventario-dev.txt` verifica o SHA-256, executa os testes e copia o SQLite permanente para um diretório temporário privado. Insere apenas na cópia um rascunho sintético correspondente à conta DEV já provisionada, faz a associação e verifica o estado resultante. O banco permanente, as configurações e os serviços devem permanecer intactos. CI Debian 13 e execução na VM ainda pendentes.
+
 ## Pendente
 
 Integração do inventário com o provisionador privilegiado, DNS, TLS, testes de isolamento, falha e rollback do ciclo completo, medição Lite e validação na VM. DNS público e emissão ACME exigem domínio controlado e ambiente externo apropriado. A fase não está encerrada.

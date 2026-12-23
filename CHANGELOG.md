@@ -1,5 +1,9 @@
 # Histórico de alterações
 
+## 0.4.0 em desenvolvimento · build 000031
+
+- Adicionada associação controlada entre rascunho do inventário e conta de site já provisionada: o comando root confere o manifesto e os diretórios sob trava, e a conta do painel altera apenas o estado do registro correspondente. Preparado ensaio com cópia temporária do SQLite.
+
 ## 0.4.0 em desenvolvimento · build 000030
 
 - Corrigida a transcrição do SHA-256 do template observado na VM. O build anterior recusava o arquivo antes de alterá-lo; a checagem agora valida o comprimento e os caracteres do hash.
