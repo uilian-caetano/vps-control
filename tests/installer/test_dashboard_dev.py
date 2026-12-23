@@ -45,6 +45,33 @@ class Deployment(unittest.TestCase):
         m.deploy("reactivate")
         self.assertEqual(m.ready.call_count, 2)
 
+    def test_missing_library(self):
+        m = self.m
+        library = m.APP/"src/resources/qrcode.js"
+        library.unlink()
+        m.LEGACY = m.ORIGINAL
+        m.ORIGINAL = "other"
+        self.test_install_rollback_resume()
+        self.assertEqual(m.digest(library), m.QR)
+
+    def test_unknown_route_without_library(self):
+        m = self.m
+        library = m.APP/"src/resources/qrcode.js"
+        library.unlink()
+        m.ROUTE.write_bytes(b"custom")
+        with self.assertRaises(RuntimeError):
+            m.deploy("install")
+        self.assertFalse(library.exists())
+        self.assertFalse(m.BACKUP.exists())
+
+    def test_local_library_preserved(self):
+        m = self.m
+        library = m.APP/"src/resources/qrcode.js"
+        library.write_bytes(b"custom")
+        with self.assertRaises(RuntimeError):
+            m.deploy("install")
+        self.assertEqual(library.read_bytes(), b"custom")
+
     def test_conflict_preserved(self):
         m = self.m
         (m.UNITS/m.SERVICE).write_bytes(b"local")

@@ -3,7 +3,7 @@
 | Campo | Situação |
 | --- | --- |
 | Versão | 0.3.0 em desenvolvimento |
-| Build | 000014 |
+| Build | 000015 |
 | Fase 01 | Encerrada no escopo de arquitetura, agente e instalação inicial validados na VM Debian 13. |
 | Fase 02 | Encerrada no escopo DEV. Painel permanente em HTTPS, disparo automático do timer e rollback operacional validados na VM Debian 13. |
 | Fase 03 | Etapas 1 e 2 validadas na VM Debian 13 DEV. Etapa 3 validada em HTTPS temporário na VM. Recadastro do Google Authenticator confirmado na VM. Instalação permanente do dashboard autorizada e preparada. |
@@ -36,4 +36,4 @@ Na VM, os seis testes do histórico passaram, incluindo retenção sintética de
 
 ## Próxima atividade
 
-Confirmar a instalação permanente na VM e as duas primeiras amostras do coletor. Permanecem pendentes a verificação visual no navegador e a medição Lite. Verificar a persistência após reinício em janela autorizada. [Plano da Fase 03](docs/reports/PHASE_03_PLAN.md)
+O build 000014 parou antes do backup por ausência de qrcode.js. O build 000015 inclui a biblioteca. Confirmar a instalação permanente na VM e as duas primeiras amostras do coletor. Permanecem pendentes a verificação visual no navegador e a medição Lite. Verificar a persistência após reinício em janela autorizada. [Plano da Fase 03](docs/reports/PHASE_03_PLAN.md)

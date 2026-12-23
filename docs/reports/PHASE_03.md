@@ -1,6 +1,6 @@
 # Fase 03 · Dashboard e monitoramento
 
-**Versão em desenvolvimento** 0.3.0 · **Build** 000014.
+**Versão em desenvolvimento** 0.3.0 · **Build** 000015.
 
 ## Etapa 1 · Coletor e testes de leitura
 
@@ -70,3 +70,11 @@ O mantenedor autorizou a ativação. O instalador `installer/debian/manage_dashb
 A ação `rollback` desabilita a coleta e restaura a rota anterior. Mantém o histórico e os arquivos de instalação para `reactivate`. Falhas de partida após a preparação também deixam os arquivos para nova tentativa. O instalador recusa alterações nos arquivos gerenciados antes de reativar ou reverter.
 
 Quatro testes em árvore descartável com serviços simulados cobrem conflito, instalação, reversão, reativação, falta de amostras e falha na verificação do painel. Permanecem pendentes execução na VM, validação visual e confirmação após reboot.
+
+## Correção da instalação DEV · build 000015
+
+A tentativa com a revisão `fd59ae7` confirmou o SHA-256 e parou no pré-requisito de `src/resources/qrcode.js`, antes da criação do backup ou da ativação do timer. O recadastro do autenticador confirma o funcionamento do TOTP, mas não identifica a versão do formulário.
+
+O pacote passa a incluir a biblioteca QR. O instalador aceita os hashes conhecidos da rota DEV original e da atualização QR, cria a biblioteca apenas quando ausente e recusa conteúdo local divergente. O backup fica em `/var/backups/vps-control-dashboard-000015/auth.php`. A reversão operacional mantém a biblioteca, os arquivos preparados e o histórico.
+
+Sete testes locais passaram com serviços simulados, incluindo instalação sem biblioteca, reversão, reativação e preservação de arquivos desconhecidos. A instalação na VM permanece pendente.

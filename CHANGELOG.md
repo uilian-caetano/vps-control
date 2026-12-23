@@ -1,5 +1,9 @@
 # Histórico de alterações
 
+## 0.3.0 em desenvolvimento · build 000015
+
+- Instalador DEV compatível com o formulário original e com a versão com QR local.
+
 ## 0.3.0 em desenvolvimento · build 000014
 
 - Ativação do dashboard e timer DEV com backup e reversão operacional.

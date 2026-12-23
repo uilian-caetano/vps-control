@@ -14,8 +14,9 @@ SOURCE = Path(__file__).resolve().parents[2]
 APP = Path("/opt/vps-control-panel")
 UNITS = Path("/etc/systemd/system")
 STATE = Path("/var/lib/vps-control-metrics")
-BACKUP = Path("/var/backups/vps-control-dashboard-000014")
+BACKUP = Path("/var/backups/vps-control-dashboard-000015")
 ROUTE = APP / "src/routes/auth.php"
+LEGACY = "3017b45323b658c90f9e6634327125b2fd3d93aff08774ffb07397d3ddc9ab20"
 ORIGINAL = "69f9c7cae7c9e2d869f985a06f68cb62a1f2531b74f5c69cf537130c794b70da"
 QR = "6c465ae07f9dbd8f2ce91d54f4fd0b3b0e57875eecb79e96d7498e2e0762a3df"
 TIMER = "vps-control-metrics.timer"
@@ -113,7 +114,14 @@ def deploy(action):
                  APP/"database", BACKUP.parent, UNITS, APP/"installer", APP/"installer/debian",
                  APP/"installer/debian/install_panel_dev.py"):
         trusted(path)
-    require(digest(APP/"src/resources/qrcode.js") == QR, "Biblioteca QR diferente da instalada no build 13")
+    library = APP/"src/resources/qrcode.js"
+    bundled = (SOURCE/"src/resources/qrcode.js").read_bytes()
+    require(hashlib.sha256(bundled).hexdigest() == QR, "Biblioteca QR inválida no pacote")
+    missing = not os.path.lexists(library)
+    if missing:
+        require(action == "install", "Biblioteca QR ausente. Verifique a instalação.")
+    else:
+        require(digest(library) == QR, "Biblioteca QR local diferente. Arquivo preservado.")
     verify_panel()
     before = snapshot()
     target = (SOURCE/"src/routes/auth.php").read_bytes()
@@ -125,7 +133,7 @@ def deploy(action):
         trusted(APP/"agent")
         trusted(APP/"agent/src")
         trusted(BACKUP)
-        require(digest(saved) == ORIGINAL, "Backup divergente")
+        require(digest(saved) in (LEGACY, ORIGINAL), "Backup divergente")
         for path, data in payload.items():
             trusted(path)
             require(path.read_bytes() == data, f"Alteração local em {path}")
@@ -138,7 +146,12 @@ def deploy(action):
             verify_panel()
             print("OK painel anterior restaurado, coleta desativada, histórico preservado.")
             return
-    require(digest(ROUTE) == ORIGINAL, "A rota atual não corresponde ao painel DEV com QR. Instalação interrompida.")
+    expected = digest(ROUTE)
+    require(expected in (LEGACY, ORIGINAL), "Rota DEV desconhecida. Arquivo preservado.")
+    if action == "reactivate":
+        require(expected == digest(saved), "A rota atual diverge do backup.")
+    if missing:
+        payload[library] = bundled
     original = ROUTE.read_bytes()
     with ExitStack() as undo:
         if action == "install":
@@ -155,7 +168,7 @@ def deploy(action):
             with saved.open("xb") as backup:
                 undo.callback(saved.unlink)
                 backup.write(original)
-            require(digest(saved) == ORIGINAL, "Falha ao validar o backup")
+            require(digest(saved) == expected, "Falha ao validar o backup")
             print(f"OK backup em {saved}", flush=True)
             undo.callback(run, SYSTEMCTL, "daemon-reload")
             for folder in (APP/"agent", APP/"agent/src"):
@@ -175,6 +188,8 @@ def deploy(action):
                     f"Definição inesperada de {unit}")
         # Keep the verified staging files for a retry, even if startup fails.
         undo.pop_all()
+        require(digest(library) == QR, "Falha ao conferir a biblioteca QR")
+        print("OK biblioteca QR local e backup verificados.", flush=True)
         undo.callback(stop)
         run(SYSTEMCTL, "enable", "--now", TIMER)
         run(SYSTEMCTL, "is-enabled", "--quiet", TIMER)
@@ -200,4 +215,7 @@ if __name__ == "__main__":
     import fcntl
     lock = os.open(APP, os.O_DIRECTORY | os.O_RDONLY | os.O_NOFOLLOW)
     fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    deploy(sys.argv[1])
+    try:
+        deploy(sys.argv[1])
+    except (RuntimeError, OSError, subprocess.CalledProcessError) as error:
+        sys.exit(f"FALHA: {error}")
