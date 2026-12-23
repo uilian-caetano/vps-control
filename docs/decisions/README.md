@@ -17,3 +17,4 @@
 Registre contexto, decisão, consequências e status em cada ADR.
 
 - [ADR 0012 · QR Code no cadastro TOTP](0012-totp-qr.md)
+- [ADR 0013 · Disponibilidade local e validade TLS](0013-local-health.md)

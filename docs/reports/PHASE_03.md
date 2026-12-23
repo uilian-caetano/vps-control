@@ -143,3 +143,22 @@ As 24 respostas trouxeram os quatro gráficos dentro dos limites de pontos e pre
 O ID de boot mudou. O ID anterior recuperado do SQLite coincidiu com o registrado antes do reinício. O banco permanente passou de 15 para 18 amostras e permaneceu com 20.480 bytes. Em ambas as verificações, as duas últimas amostras pertenciam ao respectivo boot e estavam separadas por 61 segundos. A leitura mais recente após o reinício tinha 4 segundos.
 
 O HTTPS em loopback e o timer de auditoria passaram nas duas verificações. O timer de métricas estava ativo e habilitado, com serviço sob a conta do painel e saída 0. A Etapa 3 está validada no escopo DEV. A reversão do dashboard permanece testada apenas em simulação.
+
+## Etapa 4 · Disponibilidade local e validade TLS
+
+Build 000017, revisão `c15f7f2`. A Etapa 4 foi autorizada para implementação e ensaio isolado. A VM mantém o build 000015. [Decisão técnica, limites e reversão](../decisions/0013-local-health.md)
+
+O monitor Python consulta apenas o endereço IPv4 de loopback e a rota fixa de saúde. A verificação do painel valida a CA local e a identidade do IP antes de usar o vencimento do certificado. O ensaio usa HTTP e HTTPS descartáveis. O dashboard autenticado informa disponibilidade, falhas por janela, recuperação, atraso e vencimento. Os modelos systemd ficam disponíveis para futura instalação autorizada.
+
+### Evidências de desenvolvimento
+
+- Windows com 16 testes Python aprovados e 11 pulados por requisitos Unix. A sintaxe das páginas passou em PHP 8.4.
+- [CI do monitor no Debian 13](https://github.com/uilian-caetano/vps-control/actions/runs/51316494999) aprovado, incluindo destino fixo, rejeição de redirecionamento, timeout, TLS e retenção.
+- [Integração e ensaio Lite](https://github.com/uilian-caetano/vps-control/actions/runs/51316495013) aprovados com duas sondas locais, desafio TOTP, alertas e histórico sintético. [Regressão da Fase 01](https://github.com/uilian-caetano/vps-control/actions/runs/51316495051) aprovada.
+- Blocos offline conferidos por SHA-256, sintaxe Bash e compilação do Python. As falhas de certificado e a transição para recuperação são simuladas. O certificado curto e as consultas aos servidores temporários são reais.
+
+### Aceite pendente na VM
+
+1. Executar 04-01-saude-https.txt e conferir os testes, as respostas locais, o alerta de certificado curto, o isolamento, a recuperação, a autenticação e a limpeza.
+2. Executar 04-02-saude-lite.txt e registrar tempo de sonda, RSS, tamanho do SQLite de 20.160 linhas, CPU, RAM, swap, OOM, latências e 24 respostas válidas. Comparar com a meta de aproximadamente 500 MiB em repouso e o ensaio da Etapa 3. Os tempos de carga medem a consulta aos históricos. O custo da sonda é observado separadamente no primeiro ciclo.
+3. Executar 04-03-https-instalado.txt para conferir a resposta HTTPS e a validade TLS reais em modo de leitura, sem iniciar o timer. Confirmar as saídas antes de concluir a etapa. A ativação permanente e a Fase 04 continuam fora do escopo autorizado.
