@@ -6,7 +6,7 @@
 | Build | 000017 (desenvolvimento) · VM no build 000015 |
 | Fase 01 | Encerrada no escopo de arquitetura, agente e instalação inicial validados na VM Debian 13. |
 | Fase 02 | Encerrada no escopo DEV. Painel permanente em HTTPS, disparo automático do timer e rollback operacional validados na VM Debian 13. |
-| Fase 03 | Etapas 1 e 2 validadas na VM Debian 13 DEV. Etapa 3 validada na VM, incluindo atualização automática, perfil Lite e persistência após reinício. Recadastro do Google Authenticator confirmado na VM. Dashboard instalado na VM DEV e timer de métricas ativo e habilitado. Etapa 4 implementada em ambiente de teste, pendente na VM. |
+| Fase 03 | Etapas 1 e 2 validadas na VM Debian 13 DEV. Etapa 3 validada na VM, incluindo atualização automática, perfil Lite e persistência após reinício. Recadastro do Google Authenticator confirmado na VM. Dashboard instalado na VM DEV e timer de métricas ativo e habilitado. Etapa 4 validada em ambiente temporário na VM e no HTTPS real por leitura. |
 | Git e publicação | Entrega de desenvolvimento na branch `feature/monitoring-collector`. |
 | Licença | MIT |
 
@@ -42,4 +42,4 @@ O mantenedor confirmou a atualização automática. No [ensaio Lite e de persist
 
 ## Próxima atividade
 
-Validar os [três ensaios da Etapa 4](docs/reports/PHASE_03.md#etapa-4--disponibilidade-local-e-validade-tls) pelo MobaXterm. Registrar os resultados e avaliar consumo antes de solicitar autorização para qualquer ativação permanente. [Plano da Fase 03](docs/reports/PHASE_03_PLAN.md)
+A Etapa 4 passou na VM com RAM média de 352,0 MiB em repouso, 24 consultas HTTPS e sonda do certificado real. Preparar a instalação permanente do monitor com backup e rollback antes de ativá-lo. A ativação permanente permanece pendente de autorização. [Plano da Fase 03](docs/reports/PHASE_03_PLAN.md)
