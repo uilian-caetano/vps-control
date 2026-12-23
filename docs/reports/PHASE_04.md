@@ -26,7 +26,9 @@ O bloco offline `04-02-validar-staging-sites.txt` confirmou o SHA-256. Nove test
 
 ## Contas e permissões · build 000023
 
-Cada site recebe nome de conta derivado de identificador validado e shell `/usr/sbin/nologin`. O plano de diretórios prevê raiz compartilhada sem listagem e diretório próprio acessível apenas ao UID do site e ao grupo `www-data`. Três testes locais passaram. O ensaio da VM usa `systemd-sysusers --dry-run` com configuração temporária e compara `/etc/passwd` e `/etc/group` antes e depois; não cria contas reais. O teste na VM e a implementação de instalação/rollback reais permanecem pendentes.
+Cada site recebe nome de conta derivado de identificador validado e shell `/usr/sbin/nologin`. O plano de diretórios prevê raiz compartilhada sem listagem e diretório próprio acessível apenas ao UID do site e ao grupo `www-data`. Três testes locais passaram. O ensaio da VM usa `systemd-sysusers --dry-run` com configuração temporária e compara `/etc/passwd` e `/etc/group` antes e depois; não cria contas reais.
+
+O mantenedor executou o pacote offline duas vezes. Ambas as saídas confirmaram o SHA-256, os três testes e o resultado `OK duas contas de serviço distintas em dry-run; passwd e group preservados.` A política de contas está validada na VM apenas em simulação. A instalação e o rollback de contas reais ainda não foram implementados nem testados.
 
 ## Pendente
 
