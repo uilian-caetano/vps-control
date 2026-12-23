@@ -37,6 +37,14 @@ A comparação antes e depois confirmou a preservação das configurações sele
 
 Build 000011. O histórico oferece janelas de 1 h, 24 h e 7 dias. O teste sintético preenche 10.080 minutos, avança um minuto e confere o descarte do mais antigo. Também cobre concorrência, relógio atrasado, lacunas, banco desconhecido, permissões Unix e rollback da expiração em falha de escrita. [ADR 0010](../decisions/0010-metrics.md)
 
-No Windows, 13 testes passaram e 10 foram pulados por requisitos de plataforma. O CI usa a opção --direct de tests/integration/metrics_periodic.py para conferir a gravação sem systemd. Na VM, a execução padrão solicita duas coletas com timer transitório de 60 s, confere intervalo de 55 a 65 s e CPU, remove o banco e compara configurações selecionadas e estado dos serviços. Validação periódica na VM pendente. Nenhuma instalação permanente nesta etapa.
+No Windows, 13 testes passaram e 10 foram pulados por requisitos de plataforma. O CI usa a opção --direct de tests/integration/metrics_periodic.py para conferir a gravação sem systemd. Na VM, a execução padrão solicita duas coletas com timer transitório de 60 s, confere intervalo de 55 a 65 s e CPU, remove o banco e compara configurações selecionadas e estado dos serviços. Nenhuma instalação permanente nesta etapa.
 
 A revisão `a9ff354` passou no [CI Debian 13](https://github.com/uilian-caetano/vps-control/actions/runs/51202727319), incluindo a gravação direta no banco descartável. O pacote offline para a VM teve o conteúdo comparado à revisão, SHA-256 conferido e sintaxe validada com Bash e Python.
+
+### Validação do histórico na VM Debian 13 DEV
+
+O bloco confirmou o SHA-256 da revisão `a9ff354`. Os seis testes passaram em 0,192 s. A retenção de sete dias e as três janelas de consulta foram verificadas com datas sintéticas.
+
+O timer transitório do systemd produziu duas amostras com **61 s de intervalo**, dentro da tolerância de 55 a 65 s. A primeira leitura deixou a CPU indisponível e a segunda indicou **5,2%** no intervalo. O SQLite privado tinha modo `0600` e 8.192 bytes com duas amostras.
+
+O ensaio removeu o banco temporário e confirmou que as configurações selecionadas e o estado dos serviços monitorados permaneceram iguais. Etapa 2 validada em DEV. A operação contínua por sete dias e o tamanho do banco em uso prolongado ainda não foram medidos.

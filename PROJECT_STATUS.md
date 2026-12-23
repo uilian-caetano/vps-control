@@ -6,7 +6,7 @@
 | Build | 000011 |
 | Fase 01 | Encerrada no escopo de arquitetura, agente e instalação inicial validados na VM Debian 13. |
 | Fase 02 | Encerrada no escopo DEV. Painel permanente em HTTPS, disparo automático do timer e rollback operacional validados na VM Debian 13. |
-| Fase 03 | Etapa 1 validada na VM. Etapa 2 implementada, com validação periódica pendente no Debian 13 DEV. |
+| Fase 03 | Etapas 1 e 2 validadas na VM Debian 13 DEV. |
 | Git e publicação | Entrega de desenvolvimento na branch `feature/monitoring-collector`. |
 | Licença | MIT |
 
@@ -28,6 +28,12 @@ A medição Lite de autenticação registrou 342,7 MiB de RAM média em repouso 
 
 Na VM DEV, o `LAST` do systemd confirmou o disparo automático do timer antes do rollback. O ensaio desativou as três unidades dedicadas, reativou o painel e o timer e preservou o arquivo SQLite. O mantenedor confirmou o retorno de `/admin` no Firefox após a reativação. [Encerramento da Fase 02](docs/reports/PHASE_02.md#encerramento)
 
+## Fase 03
+
+Os seis testes do coletor passaram na VM Debian 13 DEV. A coleta com a conta `vps-control-panel` foi conferida com as fontes do Debian, e o ensaio confirmou a preservação das configurações e dos serviços. Na Etapa 2, os testes locais do histórico passaram no Windows, e o [CI Debian 13](https://github.com/uilian-caetano/vps-control/actions/runs/51202727319) passou na suíte e na gravação direta sem root.
+
+Na VM, os seis testes do histórico passaram, incluindo retenção sintética de sete dias. O timer temporário coletou duas amostras em intervalo de 61 s. A limpeza preservou as configurações e os serviços verificados. [Relatório da Etapa 2](docs/reports/PHASE_03.md#validação-do-histórico-na-vm-debian-13-dev)
+
 ## Próxima atividade
 
-Os seis testes do coletor passaram na VM Debian 13 DEV. A coleta com a conta `vps-control-panel` foi conferida com as fontes do Debian, e o ensaio confirmou a preservação das configurações e dos serviços. Na Etapa 2, os testes locais do histórico passaram no Windows, e o [CI Debian 13](https://github.com/uilian-caetano/vps-control/actions/runs/51202727319) passou na suíte e na gravação direta sem root. Validar o timer transitório, o intervalo, a retenção e a limpeza na VM. A ativação permanente permanece pendente de autorização. [Relatório da Fase 03](docs/reports/PHASE_03.md#resultado-na-vm-debian-13-dev) · [Plano da Fase 03](docs/reports/PHASE_03_PLAN.md)
+A Etapa 3 prevê o dashboard autenticado com gráficos e alertas locais. Aguardar autorização para iniciar a implementação. A ativação permanente da coleta continua pendente de autorização. [Plano da Fase 03](docs/reports/PHASE_03_PLAN.md)
