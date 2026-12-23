@@ -1,5 +1,9 @@
 # Histórico de alterações
 
+## 0.4.0 em desenvolvimento · build 000026
+
+- Corrigido o ciclo de instalação do inventário para reiniciar o PHP-FPM após mudar código e esquema; adicionada reativação protegida a partir do backup existente após rollback.
+
 ## 0.4.0 em desenvolvimento · build 000025
 
 - Adicionado inventário privado de sites e domínios com migração SQLite explícita, cadastro administrativo como rascunho, CSRF e teste de unicidade. O cadastro não ativa Nginx nem PHP-FPM.
