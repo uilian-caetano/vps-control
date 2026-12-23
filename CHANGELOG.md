@@ -1,5 +1,9 @@
 # Histórico de alterações
 
+## 0.4.0 em desenvolvimento · build 000029
+
+- Corrigido o instalador do menu para aceitar o hash observado do template na VM e aplicar apenas as três alterações de navegação ao arquivo instalado, preservando as demais diferenças. Backup e rollback continuam protegidos por hashes.
+
 ## 0.4.0 em desenvolvimento · build 000028
 
 - Adicionado menu principal com links para Visão geral e Sites nas duas telas administrativas. A página de sites usa o cabeçalho do painel e explica que o rascunho não consulta DNS nem ativa o site. Preparado instalador DEV com hashes, backup privado e rollback.

@@ -19,8 +19,33 @@ APP = Path('/opt/vps-control-panel')
 BACKUP = Path('/var/backups/vps-control-navigation-000028')
 FILES = {
     'src/routes/auth.php': 'c45008ea3143cdfd7dec0593a180ae452f23fec4a9f9b18c3cb7ea03db0e13d0',
-    'src/resources/admin.php': 'a7e7acfc65c1c5ab5ef70afc400580d370cb4e11cee92613aeb874b8718f0a01',
+    'src/resources/admin.php': 'dbd52e790e2af4c93598847e9ca9fcefdc0fde62337dd38f88fde51d3e3',
 }
+
+ADMIN_EDITS = (
+    (
+        b'header button{color:white;background:transparent;border-color:#526881}\n',
+        b'header button{color:white;background:transparent;border-color:#526881}\n'
+        b'.section-nav{background:transparent;padding:0;justify-content:flex-start;gap:6px}'
+        b'.section-nav a{color:white;padding:8px 13px}'
+        b'.section-nav a:hover,.section-nav a[aria-current]{background:#28618b}\n',
+    ),
+    (
+        b'</b><div class="row account"><?= $name ?>',
+        b'</b><?= panelNavigation(\'admin\') ?><div class="row account"><?= $name ?>',
+    ),
+    (
+        b'<main><p><a href="/sites">Sites cadastrados</a></p><div class="row">',
+        b'<main><div class="row">',
+    ),
+)
+
+
+def update_admin(data):
+    for old, new in ADMIN_EDITS:
+        require(data.count(old) == 1, 'âncora do menu ausente ou repetida')
+        data = data.replace(old, new, 1)
+    return data
 
 
 def require(ok, message):
@@ -95,9 +120,16 @@ def install():
         modes[name] = stat.S_IMODE(safe_file(path).st_mode)
         current[name] = path.read_bytes()
         require(sha(current[name]) == expected, f'arquivo instalado divergente: {name}')
-        updated[name] = (SOURCE / name).read_bytes()
-        subprocess.run(['/usr/bin/php8.4', '-l', SOURCE / name], check=True, timeout=10,
-                       stdout=subprocess.DEVNULL)
+        updated[name] = update_admin(current[name]) if name == 'src/resources/admin.php' else (SOURCE / name).read_bytes()
+        if name == 'src/resources/admin.php':
+            with tempfile.NamedTemporaryFile(suffix='.php') as candidate:
+                candidate.write(updated[name])
+                candidate.flush()
+                subprocess.run(['/usr/bin/php8.4', '-l', candidate.name], check=True, timeout=10,
+                               stdout=subprocess.DEVNULL)
+        else:
+            subprocess.run(['/usr/bin/php8.4', '-l', SOURCE / name], check=True, timeout=10,
+                           stdout=subprocess.DEVNULL)
     verify()
     BACKUP.mkdir(mode=0o700)
     BACKUP.chmod(0o700)

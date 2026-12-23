@@ -62,6 +62,10 @@ O primeiro teste de leitura do rascunho `fase4a` encontrou SQLite no esquema 5 c
 
 A visão geral e a página de sites receberam um menu principal com links visíveis para ambas as áreas e indicação da página atual. A página de sites passou a usar o mesmo cabeçalho, usuário e logout do painel. O texto do formulário esclarece que o rascunho não consulta DNS nem ativa o site. O teste local renderizou as duas páginas, conferiu os links e passou junto com o teste de migração e inventário. Foram preparados blocos offline em `.local/reports/04-12-instalar-menu-dev.txt` e `.local/reports/04-12-rollback-menu-dev.txt`, com SHA-256, conferência do código instalado, backup root privado, reinício do PHP-FPM dedicado e verificação HTTPS. A instalação e a aparência final na VM aguardam evidência do mantenedor.
 
+### Correção do instalador · build 000029
+
+O primeiro bloco offline confirmou o SHA-256, mas recusou a instalação ao encontrar hash divergente em `src/resources/admin.php`. A captura mostra `auth.php` com o hash esperado e os serviços PHP-FPM e web ativos. A leitura do template instalado confirma as âncoras antigas do menu e o funcionamento do dashboard; a diferença exata do hash não foi identificada. O instalador corrigido exige o hash observado na VM e altera somente as três âncoras de estilo e navegação no template existente. Todo o restante do arquivo é preservado, com backup privado e rollback verificado. Os blocos corrigidos estão em `.local/reports/04-13-instalar-menu-corrigido-dev.txt` e `.local/reports/04-13-rollback-menu-corrigido-dev.txt`. Ainda falta executar o bloco corrigido e conferir as duas páginas no Firefox.
+
 ## Pendente
 
 Validação do novo menu na VM, integração do inventário com o provisionador privilegiado, DNS, TLS, testes de isolamento, falha e rollback do ciclo completo, medição Lite e validação na VM. DNS público e emissão ACME exigem domínio controlado e ambiente externo apropriado. A fase não está encerrada.

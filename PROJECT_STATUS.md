@@ -3,7 +3,7 @@
 | Campo | Situação |
 | --- | --- |
 | Versão | 0.4.0 em desenvolvimento |
-| Build | 000028 (desenvolvimento) · menu preparado para instalação na VM; painel base e monitor local permanecem ativos |
+| Build | 000029 (desenvolvimento) · instalador do menu corrigido após recusa segura na VM; painel e monitor local permanecem ativos |
 | Fase 01 | Encerrada no escopo de arquitetura, agente e instalação inicial validados na VM Debian 13. |
 | Fase 02 | Encerrada no escopo DEV. Painel permanente em HTTPS, disparo automático do timer e rollback operacional validados na VM Debian 13. |
 | Fase 03 | Etapas 1 a 4 validadas na VM Debian 13 DEV. Dashboard, histórico, monitor local, reboot, rollback e reativação confirmados. Fase encerrada no escopo DEV. |
@@ -55,4 +55,4 @@ Na primeira execução permanente, o backup e a migração passaram, mas `/login
 
 Na reativação pela VM, o SHA-256 do build 000026 passou, o backup foi conferido, a migração 005 foi aplicada e o painel HTTPS e o timer passaram na verificação. O SQLite ficou no esquema 5 e os serviços ativos. O teste seguinte confirmou banco íntegro e unidades ativas, mas `/sites` respondeu 404. A allowlist Nginx do painel não incluía a nova rota. O build 000027 passou no [CI Debian 13](https://github.com/uilian-caetano/vps-control/actions/runs/51393422135) e foi ativado na VM: SHA-256, sintaxe Nginx e verificação HTTPS da rota passaram, com os serviços ativos. A próxima atividade é conferir `/sites` após login e testar um rascunho. Fase 04 permanece aberta; não iniciar a Fase 05 sem aprovação.
 
-A primeira consulta de leitura do rascunho `fase4a` não encontrou a linha nem domínio associado, embora o esquema 5 permanecesse íntegro. A captura posterior do navegador mostra `/sites` autenticado, com um rascunho cadastrado sob outro identificador. Assim, a consulta não correspondia ao registro exibido; não há evidência de falha na criação. O build 000028 adiciona menu principal nas páginas de visão geral e sites, com teste local de renderização aprovado. O pacote offline de instalação do menu e rollback está preparado; aguardam execução e conferência visual na VM.
+A primeira consulta de leitura do rascunho `fase4a` não encontrou a linha nem domínio associado, embora o esquema 5 permanecesse íntegro. A captura posterior do navegador mostra `/sites` autenticado, com um rascunho cadastrado sob outro identificador. Assim, a consulta não correspondia ao registro exibido; não há evidência de falha na criação. O build 000028 adiciona menu principal nas páginas de visão geral e sites, com teste local de renderização aprovado. A instalação na VM foi recusada com segurança porque o hash do template da visão geral diferia do hash do Git; os serviços ficaram ativos e o código não foi alterado. O build 000029 preserva o template instalado e aplica somente as três substituições do menu, com verificação de âncoras e hash. A validação na VM permanece pendente.
