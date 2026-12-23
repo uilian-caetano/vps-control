@@ -39,6 +39,7 @@ PHP = "/usr/bin/php8.4"
 RUNUSER = "/usr/sbin/runuser"
 
 FILES = (
+    "src/resources/qrcode.js",
     "src/app/Dashboard.php",
     "src/resources/admin.php",
     "src/resources/dashboard.php",
@@ -287,6 +288,9 @@ def auth_flow(port, tls, username, password, app, database, mfa_key):
     enrollment = login(test_rejection=True)
     match = re.search(r'id="totp-secret">([A-Z2-7]{32})</code>', enrollment[2])
     require(match is not None, "chave manual de TOTP indisponível no cadastro")
+    require('id="totp-qr"' in enrollment[2] and 'otpauth://totp/VPS%20Control:' + username in enrollment[2]
+            and '<script src=' not in enrollment[2], "QR local ausente")
+    print("OK QR local no cadastro e alternativa manual.", flush=True)
     seed = match.group(1)
     step = int(time.time()) // 30
     initial = fixture_code(seed, step)
@@ -308,7 +312,7 @@ def auth_flow(port, tls, username, password, app, database, mfa_key):
     print("OK cadastro TOTP confirmado, semente cifrada e códigos de recuperação armazenados como hashes.", flush=True)
 
     challenges = [login(), login()]
-    require(all(seed not in challenge[2] and 'id="totp-secret"' not in challenge[2] for challenge in challenges),
+    require(all('id="totp-qr"' not in challenge[2] and seed not in challenge[2] and 'id="totp-secret"' not in challenge[2] for challenge in challenges),
             "o desafio de login exibiu a semente já cadastrada")
     require(send(challenges[0], initial)[0] == 401, "código usado no cadastro foi aceito novamente")
     next_step = max(saved_step + 1, int(time.time()) // 30)

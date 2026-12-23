@@ -1,6 +1,6 @@
 # Fase 03 · Dashboard e monitoramento
 
-**Versão em desenvolvimento** 0.3.0 · **Build** 000012.
+**Versão em desenvolvimento** 0.3.0 · **Build** 000013.
 
 ## Etapa 1 · Coletor e testes de leitura
 
@@ -55,4 +55,4 @@ Versão 0.3.0, build 000012. A rota autenticada `/admin` exibe CPU, RAM, swap, d
 
 A revisão `fbda796` passou no [CI Debian 13](https://github.com/uilian-caetano/vps-control/actions/runs/51204964417). O teste HTTPS com Nginx e PHP-FPM usa SQLite descartável e dados sintéticos. Confere bloqueio antes do segundo fator, histórico ausente, janela inválida, quatro gráficos nas três janelas, limites de pontos, alertas, recuperação e expiração sem renovação pela consulta automática. A sintaxe PHP 8.4 e o pacote offline também foram conferidos localmente.
 
-Pendências na VM DEV incluem ensaio temporário, conferência visual em navegador e medição Lite com histórico cheio. O bloco automatizado encerra o site de teste ao final. A publicação no painel permanente e a ativação do coletor exigem autorização separada.
+O ensaio temporário da revisão `fbda796` passou na VM DEV. O mantenedor confirmou por captura os quatro gráficos, as três janelas, lacunas, limites de pontos, recuperação de alertas e expiração sem renovação automática. A suíte confirmou a limpeza e a preservação dos serviços e configurações verificados. Permanecem pendentes a conferência visual em navegador e a medição Lite com histórico cheio. O bloco automatizado encerra o site de teste ao final. A publicação no painel permanente e a ativação do coletor exigem autorização separada.

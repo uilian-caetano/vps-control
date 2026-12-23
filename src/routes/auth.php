@@ -105,8 +105,51 @@ function mfaForm(array $challenge, ?string $secret, bool $failed = false): void
 HTML;
     } else {
         $seed = html($secret);
-        $setup = "<p>Adicione uma conta por chave manual no aplicativo autenticador. Selecione TOTP, 6 dígitos e 30 segundos.</p>"
-            . "<p>Chave <code id=\"totp-secret\">$seed</code></p>";
+        $nonce = base64_encode(random_bytes(18));
+        header("Content-Security-Policy: default-src 'none'; form-action 'self'; frame-ancestors 'none'; "
+            . "base-uri 'none'; script-src 'nonce-$nonce'; style-src 'nonce-$nonce'");
+        $account = rawurlencode($challenge['username']);
+        $library = file_get_contents(__DIR__ . '/../resources/qrcode.js');
+        $setup = <<<HTML
+<style nonce="$nonce">
+body{font:16px/1.5 system-ui;color:#142841;background:#f1f5f9;margin:0}
+main{max-width:430px;margin:4vh auto;padding:22px;background:white;border-radius:16px}
+h1{font-size:24px;margin:0}canvas{max-width:100%;height:auto;image-rendering:pixelated}
+details,form{margin-top:14px}summary,button{cursor:pointer}code{overflow-wrap:anywhere}
+input,button{padding:10px;border:1px solid #b3c4d4;border-radius:7px;font:inherit}
+input{display:block;max-width:90%;letter-spacing:4px}button{background:#164773;color:white}
+</style>
+<p>No aplicativo autenticador, adicione uma conta e escaneie o QR Code. Depois, digite o código de 6 dígitos.</p>
+<canvas id="totp-qr" hidden aria-label="QR Code para cadastrar o VPS Control"></canvas>
+<details open id="manual"><summary>Usar chave manual</summary>
+<p>Selecione TOTP, 6 dígitos e 30 segundos.</p><code id="totp-secret">$seed</code></details>
+<p>Guarde a chave em segredo. Não compartilhe esta tela.</p>
+<script nonce="$nonce">
+$library
+(() => {
+    const seed = document.getElementById('totp-secret').textContent;
+    const qr = qrcode(0, 'M');
+    qr.addData('otpauth://totp/VPS%20Control:$account?secret=' + seed +
+        '&issuer=VPS%20Control&algorithm=SHA1&digits=6&period=30');
+    qr.make();
+    const canvas = document.getElementById('totp-qr');
+    const n = qr.getModuleCount();
+    const scale = Math.floor(370 / (n + 8));
+    canvas.width = canvas.height = (n + 8) * scale;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = 'white';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = 'black';
+    for (let y = 0; y < n; y++) {
+        for (let x = 0; x < n; x++) {
+            if (qr.isDark(y, x)) ctx.fillRect((x+4)*scale, (y+4)*scale, scale, scale);
+        }
+    }
+    canvas.hidden = false;
+    document.getElementById('manual').open = false;
+})();
+</script>
+HTML;
     }
     echo <<<HTML
 <!doctype html>
