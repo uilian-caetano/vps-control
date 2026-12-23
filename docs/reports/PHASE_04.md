@@ -66,6 +66,8 @@ A visão geral e a página de sites receberam um menu principal com links visív
 
 O primeiro bloco offline confirmou o SHA-256, mas recusou a instalação ao encontrar hash divergente em `src/resources/admin.php`. A captura mostra `auth.php` com o hash esperado e os serviços PHP-FPM e web ativos. A leitura do template instalado confirma as âncoras antigas do menu e o funcionamento do dashboard; a diferença exata do hash não foi identificada. O instalador corrigido exige o hash observado na VM e altera somente as três âncoras de estilo e navegação no template existente. Todo o restante do arquivo é preservado, com backup privado e rollback verificado. Os blocos corrigidos estão em `.local/reports/04-13-instalar-menu-corrigido-dev.txt` e `.local/reports/04-13-rollback-menu-corrigido-dev.txt`. Ainda falta executar o bloco corrigido e conferir as duas páginas no Firefox.
 
+O segundo bloco, build 000029, também recusou o arquivo antes da cópia. A transcrição do hash anterior continha apenas 59 caracteres. O build 000030 usa os 64 caracteres observados na captura e valida o formato do hash no início da instalação. Novos blocos offline estão em `.local/reports/04-14-instalar-menu-dev.txt` e `.local/reports/04-14-rollback-menu-dev.txt`. Nenhuma das duas tentativas anteriores alterou o código instalado; as capturas ainda mostram a interface antiga.
+
 ## Pendente
 
 Validação do novo menu na VM, integração do inventário com o provisionador privilegiado, DNS, TLS, testes de isolamento, falha e rollback do ciclo completo, medição Lite e validação na VM. DNS público e emissão ACME exigem domínio controlado e ambiente externo apropriado. A fase não está encerrada.

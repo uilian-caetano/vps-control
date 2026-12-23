@@ -1,5 +1,9 @@
 # Histórico de alterações
 
+## 0.4.0 em desenvolvimento · build 000030
+
+- Corrigida a transcrição do SHA-256 do template observado na VM. O build anterior recusava o arquivo antes de alterá-lo; a checagem agora valida o comprimento e os caracteres do hash.
+
 ## 0.4.0 em desenvolvimento · build 000029
 
 - Corrigido o instalador do menu para aceitar o hash observado do template na VM e aplicar apenas as três alterações de navegação ao arquivo instalado, preservando as demais diferenças. Backup e rollback continuam protegidos por hashes.

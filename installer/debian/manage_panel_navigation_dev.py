@@ -19,7 +19,7 @@ APP = Path('/opt/vps-control-panel')
 BACKUP = Path('/var/backups/vps-control-navigation-000028')
 FILES = {
     'src/routes/auth.php': 'c45008ea3143cdfd7dec0593a180ae452f23fec4a9f9b18c3cb7ea03db0e13d0',
-    'src/resources/admin.php': 'dbd52e790e2af4c93598847e9ca9fcefdc0fde62337dd38f88fde51d3e3',
+    'src/resources/admin.php': 'd5bb52e790e2af4f7b0c93598847e9ca9fceffddf0e62337dd38f88fde51d3e3',
 }
 
 ADMIN_EDITS = (
@@ -111,6 +111,8 @@ def verify():
 
 
 def install():
+    require(all(len(value) == 64 and all(char in '0123456789abcdef' for char in value)
+                for value in FILES.values()), 'hash SHA-256 do instalador inválido')
     require(not os.path.lexists(BACKUP), 'backup já existe')
     current = {}
     updated = {}
