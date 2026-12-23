@@ -42,7 +42,7 @@ def directory(path: Path, uid: int, gid: int, mode: int, *, create: bool) -> boo
         require(create, f"Diretório ausente: {path}")
         path.mkdir(mode=mode)
         try:
-            path.chown(uid, gid)
+            os.chown(path, uid, gid, follow_symlinks=False)
             path.chmod(mode)
         except BaseException:
             path.rmdir()
