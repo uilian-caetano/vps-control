@@ -85,4 +85,17 @@ Na Etapa 3, a saída do MobaXterm confirmou o SHA-256 do pacote `e9786c4` e a co
 
 O systemd criou o vínculo em `timers.target.wants` para `vps-control-metrics.timer`. O timer ficou ativo e habilitado. O PHP executado como `vps-control-panel` leu duas amostras novas com **60 segundos de intervalo**, dentro da faixa de 55 a 65 segundos. A verificação final do HTTPS passou e a comparação das configurações selecionadas e do estado dos serviços monitorados não indicou alterações.
 
-Ainda falta conferir a página autenticada no navegador, observar a atualização automática, medir o perfil Lite com histórico cheio e confirmar a coleta após um reinício autorizado. A reversão operacional do dashboard foi testada apenas em simulação.
+### Conferência visual no Firefox
+
+Na Etapa 3 do build 000015, a captura de `/admin?range=1h` mostrou a página autenticada em duas colunas, com títulos e valores legíveis, escala comum de 0 a 100% e o período de 1 hora destacado. O eixo vai de 23h50 a 00h49 UTC. A última coleta exibida foi em 23/12/2026 às 00h48min33s UTC.
+
+| Indicador | Leitura exibida |
+| --- | --- |
+| CPU | 1,4% |
+| RAM | 32,5% · 315 de 967 MiB |
+| Swap | 0,0% · 0 de 1.022 MiB |
+| Disco raiz | 3,2% · 1.245 de 39.004 MiB |
+
+Os quatro traçados aparecem à direita, em alturas coerentes com os valores. A janela reserva 60 posições de um minuto e deixa vazios os intervalos sem amostra. O traçado mais curto da CPU é compatível com o cálculo por diferença entre duas leituras. A linha de swap coincide com zero. A tela indicou “Nenhum alerta ativo”.
+
+A captura confirma a renderização inicial no desktop. Para verificar a atualização automática, observar se o horário da coleta avança com a aba aberta, sem recarga manual. As janelas de 24 horas e 7 dias já passaram no ensaio automatizado com dados sintéticos e aguardam conferência visual. Permanecem pendentes a medição Lite com histórico cheio e a confirmação da coleta após reinício autorizado. A reversão operacional do dashboard foi testada apenas em simulação.

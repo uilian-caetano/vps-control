@@ -36,6 +36,8 @@ Na VM, os seis testes do histórico passaram, incluindo retenção sintética de
 
 Na Etapa 3, o build 000015 resolveu a ausência da biblioteca QR. O instalador verificou o backup da rota e o PHP sem root leu duas amostras com intervalo de 60 s. As verificações de HTTPS, serviços e configurações monitoradas passaram. [Registro da instalação permanente](docs/reports/PHASE_03.md#instalação-permanente-validada-na-vm-debian-13-dev)
 
+A [conferência visual da Etapa 3](docs/reports/PHASE_03.md#conferência-visual-no-firefox) confirmou os quatro gráficos com dados recentes na janela de 1 hora do painel instalado. A tela indicava ausência de alertas ativos.
+
 ## Próxima atividade
 
-Conferir os gráficos e a atualização automática em `/admin` após autenticação. Permanecem pendentes a medição Lite com histórico cheio e a confirmação da coleta após reinício em janela autorizada. [Plano da Fase 03](docs/reports/PHASE_03_PLAN.md)
+Confirmar o avanço de “Última coleta” sem recarregar a página e conferir as janelas de 24 horas e 7 dias no navegador. Permanecem pendentes a medição Lite com histórico cheio e a confirmação da coleta após reinício em janela autorizada. [Plano da Fase 03](docs/reports/PHASE_03_PLAN.md)
