@@ -6,7 +6,7 @@
 | Build | 000015 |
 | Fase 01 | Encerrada no escopo de arquitetura, agente e instalação inicial validados na VM Debian 13. |
 | Fase 02 | Encerrada no escopo DEV. Painel permanente em HTTPS, disparo automático do timer e rollback operacional validados na VM Debian 13. |
-| Fase 03 | Etapas 1 e 2 validadas na VM Debian 13 DEV. Etapa 3 validada em HTTPS temporário na VM. Recadastro do Google Authenticator confirmado na VM. Instalação permanente do dashboard autorizada e preparada. |
+| Fase 03 | Etapas 1 e 2 validadas na VM Debian 13 DEV. Etapa 3 validada em HTTPS temporário na VM. Recadastro do Google Authenticator confirmado na VM. Dashboard instalado na VM DEV e timer de métricas ativo e habilitado. |
 | Git e publicação | Entrega de desenvolvimento na branch `feature/monitoring-collector`. |
 | Licença | MIT |
 
@@ -34,6 +34,8 @@ Os seis testes do coletor passaram na VM Debian 13 DEV. A coleta com a conta `vp
 
 Na VM, os seis testes do histórico passaram, incluindo retenção sintética de sete dias. O timer temporário coletou duas amostras em intervalo de 61 s. A limpeza preservou as configurações e os serviços verificados. [Relatório da Etapa 2](docs/reports/PHASE_03.md#validação-do-histórico-na-vm-debian-13-dev)
 
+Na Etapa 3, o build 000015 resolveu a ausência da biblioteca QR. O instalador verificou o backup da rota e o PHP sem root leu duas amostras com intervalo de 60 s. As verificações de HTTPS, serviços e configurações monitoradas passaram. [Registro da instalação permanente](docs/reports/PHASE_03.md#instalação-permanente-validada-na-vm-debian-13-dev)
+
 ## Próxima atividade
 
-O build 000014 parou antes do backup por ausência de qrcode.js. O build 000015 inclui a biblioteca. Confirmar a instalação permanente na VM e as duas primeiras amostras do coletor. Permanecem pendentes a verificação visual no navegador e a medição Lite. Verificar a persistência após reinício em janela autorizada. [Plano da Fase 03](docs/reports/PHASE_03_PLAN.md)
+Conferir os gráficos e a atualização automática em `/admin` após autenticação. Permanecem pendentes a medição Lite com histórico cheio e a confirmação da coleta após reinício em janela autorizada. [Plano da Fase 03](docs/reports/PHASE_03_PLAN.md)

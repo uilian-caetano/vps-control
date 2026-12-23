@@ -69,7 +69,7 @@ O mantenedor autorizou a ativação. O instalador `installer/debian/manage_dashb
 
 A ação `rollback` desabilita a coleta e restaura a rota anterior. Mantém o histórico e os arquivos de instalação para `reactivate`. Falhas de partida após a preparação também deixam os arquivos para nova tentativa. O instalador recusa alterações nos arquivos gerenciados antes de reativar ou reverter.
 
-Quatro testes em árvore descartável com serviços simulados cobrem conflito, instalação, reversão, reativação, falta de amostras e falha na verificação do painel. Permanecem pendentes execução na VM, validação visual e confirmação após reboot.
+Quatro testes em árvore descartável com serviços simulados cobrem conflito, instalação, reversão, reativação, falta de amostras e falha na verificação do painel. A tentativa na VM está descrita abaixo.
 
 ## Correção da instalação DEV · build 000015
 
@@ -77,4 +77,12 @@ A tentativa com a revisão `fd59ae7` confirmou o SHA-256 e parou no pré-requisi
 
 O pacote passa a incluir a biblioteca QR. O instalador aceita os hashes conhecidos da rota DEV original e da atualização QR, cria a biblioteca apenas quando ausente e recusa conteúdo local divergente. O backup fica em `/var/backups/vps-control-dashboard-000015/auth.php`. A reversão operacional mantém a biblioteca, os arquivos preparados e o histórico.
 
-Sete testes locais passaram com serviços simulados, incluindo instalação sem biblioteca, reversão, reativação e preservação de arquivos desconhecidos. A instalação na VM permanece pendente.
+Sete testes locais passaram com serviços simulados, incluindo instalação sem biblioteca, reversão, reativação e preservação de arquivos desconhecidos.
+
+### Instalação permanente validada na VM Debian 13 DEV
+
+Na Etapa 3, a saída do MobaXterm confirmou o SHA-256 do pacote `e9786c4` e a conclusão da instalação do build 000015. O instalador conferiu a biblioteca QR e o backup da rota em `/var/backups/vps-control-dashboard-000015/auth.php`.
+
+O systemd criou o vínculo em `timers.target.wants` para `vps-control-metrics.timer`. O timer ficou ativo e habilitado. O PHP executado como `vps-control-panel` leu duas amostras novas com **60 segundos de intervalo**, dentro da faixa de 55 a 65 segundos. A verificação final do HTTPS passou e a comparação das configurações selecionadas e do estado dos serviços monitorados não indicou alterações.
+
+Ainda falta conferir a página autenticada no navegador, observar a atualização automática, medir o perfil Lite com histórico cheio e confirmar a coleta após um reinício autorizado. A reversão operacional do dashboard foi testada apenas em simulação.
