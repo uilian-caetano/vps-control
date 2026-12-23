@@ -6,7 +6,7 @@
 | Build | 000012 |
 | Fase 01 | Encerrada no escopo de arquitetura, agente e instalação inicial validados na VM Debian 13. |
 | Fase 02 | Encerrada no escopo DEV. Painel permanente em HTTPS, disparo automático do timer e rollback operacional validados na VM Debian 13. |
-| Fase 03 | Etapas 1 e 2 validadas na VM Debian 13 DEV. |
+| Fase 03 | Etapas 1 e 2 validadas na VM Debian 13 DEV. Etapa 3 implementada e aprovada no CI, pendente na VM. |
 | Git e publicação | Entrega de desenvolvimento na branch `feature/monitoring-collector`. |
 | Licença | MIT |
 
@@ -36,4 +36,4 @@ Na VM, os seis testes do histórico passaram, incluindo retenção sintética de
 
 ## Próxima atividade
 
-A Etapa 3 prevê o dashboard autenticado com gráficos e alertas locais. Implementação em teste. Validar o dashboard em HTTPS temporário no Debian 13 DEV. A ativação permanente da coleta continua pendente de autorização. [Plano da Fase 03](docs/reports/PHASE_03_PLAN.md)
+Validar o [dashboard e os alertas da Etapa 3](docs/reports/PHASE_03.md#etapa-3--dashboard-administrativo) em HTTPS temporário no Debian 13 DEV. Permanecem pendentes a verificação visual no navegador e a medição Lite. A ativação permanente da coleta continua pendente de autorização. [Plano da Fase 03](docs/reports/PHASE_03_PLAN.md)

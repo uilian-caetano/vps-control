@@ -12,4 +12,6 @@
 
 - [ADR 0010 · Histórico de métricas](0010-metrics.md)
 
+- [ADR 0011 · Dashboard e alertas locais](0011-dashboard.md)
+
 Registre contexto, decisão, consequências e status em cada ADR.

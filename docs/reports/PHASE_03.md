@@ -48,3 +48,11 @@ O bloco confirmou o SHA-256 da revisão `a9ff354`. Os seis testes passaram em 0,
 O timer transitório do systemd produziu duas amostras com **61 s de intervalo**, dentro da tolerância de 55 a 65 s. A primeira leitura deixou a CPU indisponível e a segunda indicou **5,2%** no intervalo. O SQLite privado tinha modo `0600` e 8.192 bytes com duas amostras.
 
 O ensaio removeu o banco temporário e confirmou que as configurações selecionadas e o estado dos serviços monitorados permaneceram iguais. Etapa 2 validada em DEV. A operação contínua por sete dias e o tamanho do banco em uso prolongado ainda não foram medidos.
+
+## Etapa 3 · Dashboard administrativo
+
+Versão 0.3.0, build 000012. A rota autenticada `/admin` exibe CPU, RAM, swap, disco, carga, uptime, inodes livres e horários UTC. O painel mantém logout, revogação de sessões e renovação de códigos. Os gráficos e estilos são locais. [Decisão sobre janelas e alertas](../decisions/0011-dashboard.md)
+
+A revisão `fbda796` passou no [CI Debian 13](https://github.com/uilian-caetano/vps-control/actions/runs/51204964417). O teste HTTPS com Nginx e PHP-FPM usa SQLite descartável e dados sintéticos. Confere bloqueio antes do segundo fator, histórico ausente, janela inválida, quatro gráficos nas três janelas, limites de pontos, alertas, recuperação e expiração sem renovação pela consulta automática. A sintaxe PHP 8.4 e o pacote offline também foram conferidos localmente.
+
+Pendências na VM DEV incluem ensaio temporário, conferência visual em navegador e medição Lite com histórico cheio. O bloco automatizado encerra o site de teste ao final. A publicação no painel permanente e a ativação do coletor exigem autorização separada.
