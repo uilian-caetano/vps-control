@@ -24,6 +24,10 @@ O preparador cria exclusivamente, sob uma raiz temporária privada, o virtual ho
 
 O bloco offline `04-02-validar-staging-sites.txt` confirmou o SHA-256. Nove testes passaram em 0,023 s, incluindo a recusa de symlink no Linux. A configuração Nginx independente passou no teste de sintaxe para dois sites, e o rollback isolado preservou o segundo site e os serviços existentes. O resultado valida apenas o staging descartável, não o provisionamento permanente.
 
+## Contas e permissões · build 000023
+
+Cada site recebe nome de conta derivado de identificador validado e shell `/usr/sbin/nologin`. O plano de diretórios prevê raiz compartilhada sem listagem e diretório próprio acessível apenas ao UID do site e ao grupo `www-data`. Três testes locais passaram. O ensaio da VM usa `systemd-sysusers --dry-run` com configuração temporária e compara `/etc/passwd` e `/etc/group` antes e depois; não cria contas reais. O teste na VM e a implementação de instalação/rollback reais permanecem pendentes.
+
 ## Pendente
 
 Provisionamento com contas e diretórios distintos, inventário persistente, integração autenticada com o painel, DNS, TLS, testes de isolamento, falha e rollback, pacote offline para MobaXterm, medição Lite e validação na VM. DNS público e emissão ACME exigem domínio controlado e ambiente externo apropriado. A fase não está encerrada.

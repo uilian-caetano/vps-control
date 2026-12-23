@@ -1,5 +1,9 @@
 # Histórico de alterações
 
+## 0.4.0 em desenvolvimento · build 000023
+
+- Preparada política de contas de serviço e permissões por site, com ensaio `systemd-sysusers --dry-run` que confere a preservação do banco de identidades da VM.
+
 ## 0.4.0 em desenvolvimento · build 000022
 
 - Staging reversível de dois sites com manifesto de hashes, recusa de colisão, symlink e arquivo alterado; teste de sintaxe Nginx sem recarregar serviços.
