@@ -185,7 +185,8 @@ def rollback():
     if version == 5:
         readonly = sqlite3.connect('file:' + str(DATABASE) + '?mode=ro', uri=True, timeout=5)
         try:
-            require(readonly.execute('SELECT COUNT(*) FROM sites').fetchone()[0] == 0,
+            require(readonly.execute('SELECT COUNT(*) FROM sites').fetchone()[0] == 0 and
+                    readonly.execute('SELECT COUNT(*) FROM site_domains').fetchone()[0] == 0,
                     'cadastros existentes impedem rollback')
         finally:
             readonly.close()
@@ -193,7 +194,8 @@ def rollback():
             "import sqlite3,sys; db=sqlite3.connect(sys.argv[1],timeout=5); "
             "db.execute('BEGIN IMMEDIATE'); "
             "count=db.execute('SELECT COUNT(*) FROM sites').fetchone()[0]; "
-            "assert count==0,'cadastros existentes impedem rollback'; "
+            "domains=db.execute('SELECT COUNT(*) FROM site_domains').fetchone()[0]; "
+            "assert count==0 and domains==0,'cadastros existentes impedem rollback'; "
             "db.execute('DROP TABLE site_domains'); db.execute('DROP TABLE sites'); "
             "db.execute('PRAGMA user_version = 4'); db.commit()"
         )
