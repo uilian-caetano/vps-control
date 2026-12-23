@@ -469,8 +469,9 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--auth", action="store_true", help="testa login e sessões com HTTPS temporário")
     mode.add_argument("--measure-lite", action="store_true", help="mede autenticação concorrente em HTTPS temporário")
+    mode.add_argument("--dashboard-lite", action="store_true", help="mede dashboard com sete dias sintéticos")
     args = parser.parse_args()
-    needs_auth = args.auth or args.measure_lite
+    needs_auth = args.auth or args.measure_lite or args.dashboard_lite
     require(os.geteuid() == 0, "execute o ensaio com sudo")
     os.umask(0o022)
     account = pwd.getpwnam(PANEL)
@@ -602,7 +603,12 @@ def main():
                     migrate = [RUNUSER, "-u", PANEL, "--", PHP, str(app / "src/bin/auth-security.php"), "migrate", str(database)]
                     subprocess.run(migrate, check=True, timeout=10)
                     subprocess.run(migrate, check=True, timeout=10, stdout=subprocess.DEVNULL)
-                    if args.measure_lite:
+                    if args.dashboard_lite:
+                        sys.path.insert(0, str(Path(__file__).resolve().parent))
+                        from dashboard_lite import measure
+
+                        measure(port, tls, username, password, database, nginx_process.pid, fpm.pid)
+                    elif args.measure_lite:
                         sys.path.insert(0, str(Path(__file__).resolve().parent))
                         from panel_auth_lite import measure_authentication
 
@@ -615,7 +621,9 @@ def main():
     require(configuration_state() == before, "configuração existente mudou durante o ensaio")
     require(service_state() == services, "um serviço existente mudou de estado ou PID")
     print("OK configurações e serviços existentes preservados; ambiente temporário removido.", flush=True)
-    if args.measure_lite:
+    if args.dashboard_lite:
+        print("RESULTADO: medição Lite do dashboard concluída em HTTPS.", flush=True)
+    elif args.measure_lite:
         print("RESULTADO: medição Lite de autenticação concluída em HTTPS.", flush=True)
     elif args.auth:
         print("RESULTADO: dashboard, alertas e autenticação validados em HTTPS.", flush=True)

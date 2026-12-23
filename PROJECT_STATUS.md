@@ -3,7 +3,7 @@
 | Campo | Situação |
 | --- | --- |
 | Versão | 0.3.0 em desenvolvimento |
-| Build | 000015 |
+| Build | 000016 (testes) · VM no build 000015 |
 | Fase 01 | Encerrada no escopo de arquitetura, agente e instalação inicial validados na VM Debian 13. |
 | Fase 02 | Encerrada no escopo DEV. Painel permanente em HTTPS, disparo automático do timer e rollback operacional validados na VM Debian 13. |
 | Fase 03 | Etapas 1 e 2 validadas na VM Debian 13 DEV. Etapa 3 validada em HTTPS temporário na VM. Recadastro do Google Authenticator confirmado na VM. Dashboard instalado na VM DEV e timer de métricas ativo e habilitado. |

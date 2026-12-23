@@ -1,5 +1,9 @@
 # Histórico de alterações
 
+## 0.3.0 em desenvolvimento · build 000016
+
+- Ensaio Lite do dashboard com histórico sintético completo e verificação de persistência no Debian.
+
 ## 0.3.0 em desenvolvimento · build 000015
 
 - Instalador DEV compatível com o formulário original e com a versão com QR local.
