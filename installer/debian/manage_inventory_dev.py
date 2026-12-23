@@ -12,6 +12,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+import time
 
 SOURCE = Path(__file__).resolve().parents[2]
 APP = Path('/opt/vps-control-panel')
@@ -84,6 +85,16 @@ def verify_panel():
                    check=True, timeout=45)
 
 
+def restart_fpm():
+    systemctl('restart', 'vps-control-panel-fpm.service')
+    socket = Path('/run/vps-control-panel-fpm/panel.sock')
+    for _ in range(30):
+        if socket.is_socket():
+            return
+        time.sleep(0.2)
+    raise RuntimeError('socket PHP-FPM indisponível após restart')
+
+
 def copy_atomically(path, data, mode):
     with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as output:
         candidate = Path(output.name)
@@ -114,10 +125,13 @@ def backup_db():
     return sha(target.read_bytes())
 
 
-def install():
+def install(reuse=False):
     require(db_version() == 4, 'SQLite deve estar no esquema 4')
     verify_panel()
-    require(fresh(BACKUP), 'backup já existe')
+    if reuse:
+        safe_dir(BACKUP)
+    else:
+        require(fresh(BACKUP), 'backup já existe; use reactivate após rollback verificado')
     source_bytes = {name: (SOURCE / name).read_bytes() for name in ALL}
     for name, expected in OLD.items():
         path = APP / name
@@ -129,19 +143,37 @@ def install():
         if name.endswith('.php'):
             subprocess.run(['/usr/bin/php8.4', '-l', SOURCE / name], check=True, timeout=10,
                            stdout=subprocess.DEVNULL)
-    BACKUP.mkdir(mode=0o700)
-    BACKUP.chmod(0o700)
-    for name in OLD:
-        path = BACKUP / Path(name).name
-        require(fresh(path), 'colisão no backup')
-        path.write_bytes((APP / name).read_bytes())
-        path.chmod(0o600)
-        require(sha(path.read_bytes()) == OLD[name], 'backup divergente')
-    db_hash = backup_db()
-    manifest = {'old': OLD, 'new': {name: sha(data) for name, data in source_bytes.items()}, 'database_backup': db_hash}
-    meta = BACKUP / 'manifest.json'
-    meta.write_text(json.dumps(manifest, sort_keys=True), encoding='utf-8')
-    meta.chmod(0o600)
+    new_hashes = {name: sha(data) for name, data in source_bytes.items()}
+    if reuse:
+        safe_file(BACKUP / 'manifest.json')
+        manifest = json.loads((BACKUP / 'manifest.json').read_text(encoding='utf-8'))
+        require(manifest['old'] == OLD and set(manifest['new']) == set(ALL) and
+                all(isinstance(value, str) and len(value) == 64 for value in manifest['new'].values()),
+                'backup de revisão incompatível')
+        saved = BACKUP / 'panel.sqlite3'
+        safe_file(saved)
+        require(sha(saved.read_bytes()) == manifest['database_backup'], 'backup SQLite alterado')
+        for name, expected in OLD.items():
+            path = BACKUP / Path(name).name
+            safe_file(path)
+            require(sha(path.read_bytes()) == expected, 'backup de código alterado')
+        if manifest['new'] != new_hashes:
+            manifest['new'] = new_hashes
+            copy_atomically(BACKUP / 'manifest.json', json.dumps(manifest, sort_keys=True).encode(), 0o600)
+    else:
+        BACKUP.mkdir(mode=0o700)
+        BACKUP.chmod(0o700)
+        for name in OLD:
+            path = BACKUP / Path(name).name
+            require(fresh(path), 'colisão no backup')
+            path.write_bytes((APP / name).read_bytes())
+            path.chmod(0o600)
+            require(sha(path.read_bytes()) == OLD[name], 'backup divergente')
+        db_hash = backup_db()
+        manifest = {'old': OLD, 'new': new_hashes, 'database_backup': db_hash}
+        meta = BACKUP / 'manifest.json'
+        meta.write_text(json.dumps(manifest, sort_keys=True), encoding='utf-8')
+        meta.chmod(0o600)
     print('OK backup privado e íntegro em', BACKUP, flush=True)
     for name, data in source_bytes.items():
         path = APP / name
@@ -155,6 +187,7 @@ def install():
     subprocess.run(['/usr/sbin/runuser', '-u', PANEL, '--', '/usr/bin/php8.4',
                     APP / 'src/bin/sites-inventory.php', 'migrate', DATABASE], check=True, timeout=45)
     require(db_version() == 5, 'migração não aplicada')
+    restart_fpm()
     verify_panel()
     print('RESULTADO: inventário instalado; SQLite no esquema 5; serviços ativos.', flush=True)
 
@@ -207,20 +240,21 @@ def rollback():
     for name in NEW:
         (APP / name).unlink(missing_ok=True)
     require(db_version() == 4, 'rollback de esquema falhou')
+    restart_fpm()
     verify_panel()
     print('RESULTADO: esquema 4 e código anterior restaurados; sessões e auditoria preservadas.', flush=True)
 
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument('action', choices=('install', 'rollback'))
+    parser.add_argument('action', choices=('install', 'rollback', 'reactivate'))
     action = parser.parse_args().action
     require(os.geteuid() == 0, 'requer root')
     with open('/run/lock/vps-control-inventory.lock', 'a') as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        if action == 'install':
+        if action in ('install', 'reactivate'):
             try:
-                install()
+                install(reuse=action == 'reactivate')
             except BaseException:
                 if (BACKUP / 'manifest.json').is_file():
                     rollback()

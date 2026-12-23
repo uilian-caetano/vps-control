@@ -47,6 +47,7 @@ with tempfile.TemporaryDirectory(prefix='vps-inventory-ci-') as temp:
     helper = upgrade.APP / 'src/bin/interactive-password.php'
     shutil.copyfile(root / 'src/bin/interactive-password.php', helper)
     upgrade.verify_panel = lambda: None
+    upgrade.restart_fpm = lambda: None
     upgrade.install()
     assert upgrade.db_version() == 5
     connection = sqlite3.connect(str(upgrade.DATABASE))
@@ -70,4 +71,8 @@ with tempfile.TemporaryDirectory(prefix='vps-inventory-ci-') as temp:
     connection = sqlite3.connect(str(upgrade.DATABASE))
     assert connection.execute('SELECT COUNT(*) FROM administrators').fetchone()[0] == 1
     connection.close()
+    upgrade.install(reuse=True)
+    assert upgrade.db_version() == 5
+    upgrade.rollback()
+    assert upgrade.db_version() == 4
 print('OK instalação, backup, migração, proteção de dados e rollback no container descartável.')
