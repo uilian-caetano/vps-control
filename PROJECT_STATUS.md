@@ -2,12 +2,13 @@
 
 | Campo | Situação |
 | --- | --- |
-| Versão | 0.3.0 em desenvolvimento |
-| Build | 000019 (desenvolvimento) · painel base da VM no build 000015, monitor local do build 000018 reativado com gerenciador corrigido |
+| Versão | 0.4.0 em desenvolvimento |
+| Build | 000020 (desenvolvimento) · painel base da VM no build 000015, monitor local do build 000018 reativado com gerenciador corrigido |
 | Fase 01 | Encerrada no escopo de arquitetura, agente e instalação inicial validados na VM Debian 13. |
 | Fase 02 | Encerrada no escopo DEV. Painel permanente em HTTPS, disparo automático do timer e rollback operacional validados na VM Debian 13. |
 | Fase 03 | Etapas 1 a 4 validadas na VM Debian 13 DEV. Dashboard, histórico, monitor local, reboot, rollback e reativação confirmados. Fase encerrada no escopo DEV. |
-| Git e publicação | Entrega de desenvolvimento na branch `feature/monitoring-collector`. |
+| Fase 04 | Autorizada e em implementação. Plano, limites da VM e base de validação de nomes/modelos locais criados; instalação e aceite na VM pendentes. |
+| Git e publicação | Desenvolvimento da Fase 04 na branch `feature/sites-dns-tls-php`. |
 | Licença | MIT |
 
 ## Validações e pendências
@@ -44,4 +45,6 @@ O mantenedor confirmou a atualização automática. No [ensaio Lite e de persist
 
 ## Próxima atividade
 
-A Etapa 4 passou na VM com RAM média de 352,0 MiB em repouso e 24 consultas HTTPS. O monitor permanente voltou após reboot e passou pelo rollback, pela reativação corrigida e pela conferência visual do cartão. A Fase 03 está encerrada no escopo DEV. A Fase 04 depende de plano e aprovação do mantenedor. [Plano da Fase 03](docs/reports/PHASE_03_PLAN.md)
+A Etapa 4 passou na VM com RAM média de 352,0 MiB em repouso e 24 consultas HTTPS. O monitor permanente voltou após reboot e passou pelo rollback, pela reativação corrigida e pela conferência visual do cartão. A Fase 03 está encerrada no escopo DEV.
+
+A Fase 04 foi autorizada. O mantenedor informou que ainda não possui domínio público para o teste, então DNS público e Let’s Encrypt dependerão de uma VPS e de um domínio controlado. A base da fase contém o [plano](docs/reports/PHASE_04_PLAN.md), a [decisão técnica](docs/decisions/0014-sites-and-domains.md), modelos locais e três testes de validação. Faltam provisionamento seguro, integração web, DNS/TLS, rollback, testes na VM e medição Lite. Não iniciar a Fase 05 sem aprovação.

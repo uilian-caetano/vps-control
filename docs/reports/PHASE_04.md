@@ -1,0 +1,13 @@
+# Fase 04 · Sites, domínios, DNS, TLS e PHP
+
+**Versão:** 0.4.0 em desenvolvimento. **Build inicial:** 000020. **Estado:** implementação em andamento, sem validação na VM.
+
+O mantenedor autorizou a Fase 04 inteira. A VM Debian 13 DEV será usada inicialmente com nomes e certificados locais; não há domínio público disponível. [Plano e critérios de aceite](PHASE_04_PLAN.md) · [ADR 0014](../decisions/0014-sites-and-domains.md)
+
+## Primeira entrega
+
+Foram adicionados validadores puros para identificador, domínio e versão PHP, e modelos de pool PHP-FPM e virtual host HTTP restrito ao loopback. Três testes locais passaram no Windows, incluindo rejeição de path traversal, injeção em configuração, nome de IP e TLD de teste no modo público. Nenhum serviço ou arquivo da VM foi alterado por esta entrega.
+
+## Pendente
+
+Provisionamento com contas e diretórios distintos, inventário persistente, integração autenticada com o painel, DNS, TLS, testes de isolamento, falha e rollback, pacote offline para MobaXterm, medição Lite e validação na VM. DNS público e emissão ACME exigem domínio controlado e ambiente externo apropriado. A fase não está encerrada.

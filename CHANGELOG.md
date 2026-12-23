@@ -1,5 +1,9 @@
 # Histórico de alterações
 
+## 0.4.0 em desenvolvimento · build 000020
+
+- Iniciada a Fase 04 com plano de aceite, decisão de isolamento e validação de identificadores, domínios e modelos locais de Nginx e PHP-FPM.
+
 ## 0.3.0 em desenvolvimento · build 000019
 
 - Corrigida a reativação do timer após rollback: o estado `disabled` do systemd pode retornar código 1.
