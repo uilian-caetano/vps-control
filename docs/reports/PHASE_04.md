@@ -56,6 +56,8 @@ O bloco de verificação somente de leitura confirmou esquema 5, `integrity_chec
 
 O mantenedor executou `04-10-habilitar-rota-sites.txt` na VM. A saída confirma SHA-256 do build 000027, `nginx -t` com sintaxe válida e `RESULTADO: rota /sites ativa; HTTPS local e serviços verificados.` A verificação do instalador exige resposta 303 da rota sem sessão, além de `/healthz` e `/login` com HTTP 200; assim a allowlist e a proteção por autenticação estão validadas em nível HTTP. A captura não comprova a renderização da página com sessão nem o cadastro de rascunho. O backup da configuração fica em `/etc/vps-control-panel/site.conf.before-sites-000027` e o bloco de rollback está disponível em `.local/reports/04-10-rollback-rota-sites.txt`.
 
+O primeiro teste de leitura do rascunho `fase4a` encontrou SQLite no esquema 5 com integridade `ok`, mas nenhuma linha para esse identificador e nenhum domínio associado. O bloco terminou com `FALHA: rascunho divergente`. Isso não demonstra erro no cadastro: a captura não mostra o envio do formulário nem uma resposta da página. A validação da criação permanece pendente até conferir a navegação autenticada e o resultado do POST.
+
 ## Pendente
 
 Validação da interface `/sites` e de um cadastro em rascunho na VM, integração do inventário com o provisionador privilegiado, DNS, TLS, testes de isolamento, falha e rollback do ciclo completo, medição Lite e validação na VM. DNS público e emissão ACME exigem domínio controlado e ambiente externo apropriado. A fase não está encerrada.
