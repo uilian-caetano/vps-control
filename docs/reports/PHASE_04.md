@@ -76,7 +76,7 @@ As capturas seguintes do Firefox mostram `/admin` com o cabeçalho, as opções 
 
 O comando `bind_site_inventory.py` aceita um identificador, lê domínio e estado no SQLite privado e recusa esquema diferente de 5, banco alterado, registro não local, ausência do domínio principal ou estado inesperado. Sob a trava do provisionador, confere o manifesto, a identidade Linux e os diretórios do site. Apenas depois invoca um processo sob a conta `vps-control-panel` para a transição condicional `draft` → `reserved`. Divergência do domínio ou alteração concorrente deixa o rascunho inalterado. Nenhum serviço é ativado nesta etapa.
 
-O bloco offline `.local/reports/04-15-validar-associacao-inventario-dev.txt` verifica o SHA-256, executa os testes e copia o SQLite permanente para um diretório temporário privado. Insere apenas na cópia um rascunho sintético correspondente à conta DEV já provisionada, faz a associação e verifica o estado resultante. O banco permanente, as configurações e os serviços devem permanecer intactos. CI Debian 13 e execução na VM ainda pendentes.
+O [CI Debian 13](https://github.com/uilian-caetano/vps-control/actions/runs/51405746959) passou nos testes da associação e nas regressões da Fase 04. O bloco offline `.local/reports/04-15-validar-associacao-inventario-dev.txt` verifica o SHA-256, executa os testes e copia o SQLite permanente para um diretório temporário privado. Insere apenas na cópia um rascunho sintético correspondente à conta DEV já provisionada, faz a associação e verifica o estado resultante. O banco permanente, as configurações e os serviços devem permanecer intactos. A execução na VM ainda aguarda evidência.
 
 ## Pendente
 
