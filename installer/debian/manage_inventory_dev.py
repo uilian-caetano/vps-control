@@ -183,6 +183,12 @@ def rollback():
         safe_file(path)
         require(sha(path.read_bytes()) == expected, 'backup de código alterado')
     if version == 5:
+        readonly = sqlite3.connect('file:' + str(DATABASE) + '?mode=ro', uri=True, timeout=5)
+        try:
+            require(readonly.execute('SELECT COUNT(*) FROM sites').fetchone()[0] == 0,
+                    'cadastros existentes impedem rollback')
+        finally:
+            readonly.close()
         script = (
             "import sqlite3,sys; db=sqlite3.connect(sys.argv[1],timeout=5); "
             "db.execute('BEGIN IMMEDIATE'); "
