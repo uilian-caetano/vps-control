@@ -5,6 +5,8 @@ use VpsControl\Dashboard;
 
 require_once __DIR__ . '/../app/Dashboard.php';
 
+require_once __DIR__ . '/health.php';
+
 function chart(array $series, string $label, int $start, int $width): string
 {
     $count = count($series);
@@ -80,4 +82,5 @@ if ($capacity !== null) {
     } catch (Throwable $error) {
         echo '<article role="status"><h2>Métricas indisponíveis</h2><p>Aguardando uma coleta válida. A sessão continua disponível.</p></article>';
     }
+    healthContent($range);
 }

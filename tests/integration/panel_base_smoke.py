@@ -39,6 +39,8 @@ PHP = "/usr/bin/php8.4"
 RUNUSER = "/usr/sbin/runuser"
 
 FILES = (
+    "src/app/LocalHealth.php",
+    "src/resources/health.php",
     "src/resources/qrcode.js",
     "src/app/Dashboard.php",
     "src/resources/admin.php",
@@ -511,12 +513,16 @@ def main():
         with socket.socket() as reserved:
             reserved.bind(("127.0.0.1", 0))
             port = reserved.getsockname()[1]
+            with socket.socket() as plain:
+                plain.bind(("127.0.0.1", 0))
+                http_port = plain.getsockname()[1]
         public = app / "src/public"
         fpm_pool = (ROOT / "installer/templates/vps-control-panel.fpm.conf").read_text()
         metrics = work / "metrics"
         metrics.mkdir(mode=0o700)
         os.chown(metrics, account.pw_uid, account.pw_gid)
         fpm_pool += f"\nenv[VPS_CONTROL_METRICS] = {metrics}/metrics.sqlite3\n"
+        fpm_pool += f"env[VPS_CONTROL_HEALTH] = {metrics}/health.sqlite3\n"
         pool_file = work / "pool.conf"
         pool_file.write_text(fpm_pool.replace("@PANEL_FPM_SOCKET@", str(endpoint))
                              .replace("@PANEL_DATABASE@", str(database))
@@ -532,6 +538,9 @@ def main():
             site = site.replace(f"listen 127.0.0.1:{port};",
                                 f"listen 127.0.0.1:{port} ssl;\n"
                                 f"    ssl_certificate {cert};\n    ssl_certificate_key {key};")
+        if args.auth or args.dashboard_lite:
+            site += (f"\nserver {{ listen 127.0.0.1:{http_port}; access_log off; "
+                     """location = /healthz { return 200 '{"status":"ok"}'; } location / { return 404; } }""")
         nginx_file = work / "nginx.conf"
         paths = "\n".join(
             f"{directive}_temp_path {nginx_runtime}/{directive};"
@@ -570,6 +579,10 @@ def main():
                               Path(f"/proc/{pid}/status").read_text(), re.MULTILINE)
                     for pid in child_ids
                 ), "o worker do pool não executou com o UID dedicado")
+                if args.auth or args.dashboard_lite:
+                    subprocess.run([RUNUSER, "-u", PANEL, "--", "/usr/bin/python3", "-I", "-B",
+                                    str(ROOT/"tests/integration/health_smoke.py"), str(work), str(http_port),
+                                    str(port), "full" if args.dashboard_lite else "short"], check=True, timeout=18)
                 print("OK site em loopback, HTTP 200 e pool com UID dedicado.", flush=True)
                 print("OK POST recusado e caminhos administrativos e privados sem rota pública.", flush=True)
 

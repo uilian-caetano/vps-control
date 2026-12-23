@@ -1,6 +1,6 @@
 # Fase 03 · Dashboard e monitoramento
 
-**Versão em desenvolvimento** 0.3.0 · **Build** 000016.
+**Versão em desenvolvimento** 0.3.0 · **Build** 000017.
 
 ## Etapa 1 · Coletor e testes de leitura
 

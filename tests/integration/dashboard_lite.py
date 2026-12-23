@@ -72,6 +72,7 @@ def measure(port, tls, username, password, database, nginx, fpm):
         elapsed = 1000*(time.monotonic()-started)
         count = page.count("<circle")
         require(status == 200 and headers.get("x-dashboard") == "metrics" and page.count("<svg") == 4
+                and "HTTPS local" in page and "Recuperado em" in page
                 and 4*(WINDOWS[window]-3) <= count <= 4*WINDOWS[window], "resposta inválida em "+window)
         return window, elapsed
 

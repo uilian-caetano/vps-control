@@ -18,6 +18,23 @@ def check_dashboard(request, active, database, require):
     require(not path.exists(), "a consulta criou um banco")
     require(request("/admin?range[]=7d", token=active)[0] == 400, "janela inválida aceita")
     require(request("/admin?refresh=1")[0] == 303, "consulta pública")
+    health = path.with_name("health.sqlite3")
+    def check_card(expected):
+        status, page, _ = request("/admin?refresh=1", token=active)
+        require(status == 200 and expected in page and "HTTPS local" in page, "estado ausente: "+expected)
+
+    check_card("Recuperado em")
+    check_card("Crítico")
+    with closing(sqlite3.connect(health)) as local:
+        for outcome, label in (("offline", "Indisponível"), ("expired", "Certificado vencido"),
+                               ("tls", "Falha na validação TLS")):
+            local.execute("UPDATE checks SET outcome=?, expires=NULL WHERE target='https'", (outcome,))
+            local.commit()
+            check_card(label)
+        local.execute("UPDATE checks SET checked=checked-600,minute=minute-10")
+        local.commit()
+        check_card("Verificação atrasada")
+    print("OK alertas HTTPS, vencimento, indisponibilidade, retomada e atraso no painel autenticado.")
     token_hash = hashlib.sha256(active.encode()).hexdigest()
     end = int(time.time()) // 60
 

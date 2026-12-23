@@ -1,5 +1,9 @@
 # Histórico de alterações
 
+## 0.3.0 em desenvolvimento · build 000017
+
+- Verificações locais HTTP e HTTPS, vencimento TLS, histórico de sete dias e alertas com recuperação no dashboard.
+
 ## 0.3.0 em desenvolvimento · build 000016
 
 - Ensaio Lite do dashboard com histórico sintético completo e verificação de persistência no Debian.

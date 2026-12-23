@@ -1,0 +1,10 @@
+[Unit]
+Description=VPS Control local health timer
+
+[Timer]
+OnActiveSec=5s
+OnUnitActiveSec=60s
+AccuracySec=1s
+
+[Install]
+WantedBy=timers.target
