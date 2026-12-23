@@ -6,7 +6,7 @@
 | Build | 000019 (desenvolvimento) · painel base da VM no build 000015, monitor local do build 000018 reativado com gerenciador corrigido |
 | Fase 01 | Encerrada no escopo de arquitetura, agente e instalação inicial validados na VM Debian 13. |
 | Fase 02 | Encerrada no escopo DEV. Painel permanente em HTTPS, disparo automático do timer e rollback operacional validados na VM Debian 13. |
-| Fase 03 | Etapas 1 e 2 validadas na VM Debian 13 DEV. Etapa 3 validada na VM, incluindo atualização automática, perfil Lite e persistência após reinício. Recadastro do Google Authenticator confirmado na VM. Dashboard instalado na VM DEV e timer de métricas ativo e habilitado. Etapa 4 validada em ambiente temporário na VM e no HTTPS real por leitura. |
+| Fase 03 | Etapas 1 a 4 validadas na VM Debian 13 DEV. Dashboard, histórico, monitor local, reboot, rollback e reativação confirmados. Fase encerrada no escopo DEV. |
 | Git e publicação | Entrega de desenvolvimento na branch `feature/monitoring-collector`. |
 | Licença | MIT |
 
@@ -30,7 +30,7 @@ Na VM DEV, o `LAST` do systemd confirmou o disparo automático do timer antes do
 
 ## Fase 03
 
-O monitor local do build 000018 voltou ativo após reboot: novo ID de boot, timer habilitado e ativo, serviço com saída 0 e HTTPS `ok` recente. O rollback restaurou o dashboard anterior, desativou o timer e preservou o SQLite. A primeira reativação falhou no teste do estado `disabled` do systemd; o build 000019 corrigiu a checagem. A reativação corrigida passou na VM: SHA-256 confirmado, dashboard restaurado, histórico preservado, timer `enabled` e `active`, serviço com `Result=success` e `ExecMainStatus=0`. O cartão visual após a reativação aguarda captura. [Registro](docs/reports/PHASE_03.md#persistência-após-reboot-e-reversão-operacional)
+O monitor local do build 000018 voltou ativo após reboot: novo ID de boot, timer habilitado e ativo, serviço com saída 0 e HTTPS `ok` recente. O rollback restaurou o dashboard anterior, desativou o timer e preservou o SQLite. A primeira reativação falhou no teste do estado `disabled` do systemd; o build 000019 corrigiu a checagem. A reativação corrigida passou na VM: SHA-256 confirmado, dashboard restaurado, histórico preservado, timer `enabled` e `active`, serviço com `Result=success` e `ExecMainStatus=0`. O cartão visual após a reativação mostrou HTTPS disponível, certificado válido e 13 verificações sem falhas no período selecionado. [Registro](docs/reports/PHASE_03.md#persistência-após-reboot-e-reversão-operacional)
 
 Os seis testes do coletor passaram na VM Debian 13 DEV. A coleta com a conta `vps-control-panel` foi conferida com as fontes do Debian, e o ensaio confirmou a preservação das configurações e dos serviços. Na Etapa 2, os testes locais do histórico passaram no Windows, e o [CI Debian 13](https://github.com/uilian-caetano/vps-control/actions/runs/51202727319) passou na suíte e na gravação direta sem root.
 
@@ -44,4 +44,4 @@ O mantenedor confirmou a atualização automática. No [ensaio Lite e de persist
 
 ## Próxima atividade
 
-A Etapa 4 passou na VM com RAM média de 352,0 MiB em repouso e 24 consultas HTTPS. O monitor permanente voltou após reboot e passou pelo rollback e pela reativação corrigida. Falta conferir visualmente o cartão HTTPS local após a reativação. Não iniciar a Fase 04 sem aprovação. [Plano da Fase 03](docs/reports/PHASE_03_PLAN.md)
+A Etapa 4 passou na VM com RAM média de 352,0 MiB em repouso e 24 consultas HTTPS. O monitor permanente voltou após reboot e passou pelo rollback, pela reativação corrigida e pela conferência visual do cartão. A Fase 03 está encerrada no escopo DEV. A Fase 04 depende de plano e aprovação do mantenedor. [Plano da Fase 03](docs/reports/PHASE_03_PLAN.md)
