@@ -31,12 +31,24 @@ def main() -> None:
         raise SystemExit("UID do site incorreto")
     if directory.stat().st_gid != grp.getgrnam("www-data").gr_gid:
         raise SystemExit("Grupo de leitura incorreto")
+    marker = directory / "public/keep.txt"
+    marker.write_text("preserve", encoding="utf-8")
+    denied = subprocess.run(["/usr/bin/python3", "-I", "-B", str(MANAGER),
+                             "rollback", first], capture_output=True, timeout=30)
+    if denied.returncode == 0 or marker.read_text(encoding="utf-8") != "preserve":
+        raise SystemExit("Rollback não protegeu conteúdo existente")
+    marker.unlink()
     call("rollback", first)
     if directory.exists() or pwd.getpwnam("vps-site-" + first).pw_uid != info.pw_uid:
         raise SystemExit("Rollback não preservou a reserva de UID")
+    call("reactivate", first)
+    call("verify", first)
+    if directory.stat().st_uid != info.pw_uid:
+        raise SystemExit("Reativação mudou o UID")
     call("verify", names[1])
+    call("rollback", first)
     call("rollback", names[1])
-    print("RESULTADO: duas contas reais isoladas no container, rollback e UIDs reservados.")
+    print("RESULTADO: duas contas reais isoladas no container, rollback, reativação e UIDs reservados.")
 
 
 if __name__ == "__main__":

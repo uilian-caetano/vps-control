@@ -215,10 +215,39 @@ def rollback(site: SiteSpec, record: dict) -> None:
     print("OK diretórios vazios removidos; UID/GID e reserva preservados.")
 
 
+def reactivate(site: SiteSpec, record: dict) -> None:
+    require(record["slug"] == site.slug and record["domain"] == site.domain
+            and record["status"] == "reserved", "Reserva divergente")
+    uid, _ = identity(site, record)
+    for item in directories(site)[:2]:
+        directory(Path(item.path), 0, 0, item.mode, create=False)
+    require(all(existing(p) is None for p in site_paths(site)), "Diretório do site ocupado")
+    www_gid = grp.getgrnam("www-data").gr_gid
+    created = []
+    try:
+        for target in site_paths(site):
+            directory(target, uid, www_gid, 0o750, create=True)
+            created.append(target)
+        record["status"] = "active"
+        write_manifest(manifest_path(site.slug), record)
+        verify(site, record)
+    except BaseException:
+        cleanup_failed = False
+        for target in reversed(created):
+            try:
+                target.rmdir()
+            except OSError:
+                cleanup_failed = True
+        record["status"] = "needs_review" if cleanup_failed else "reserved"
+        write_manifest(manifest_path(site.slug), record)
+        raise
+    print("OK diretórios reativados com o UID/GID reservado; nenhum serviço foi alterado.")
+
+
 def main() -> None:
-    require(len(sys.argv) in (3, 4), "Uso: install SLUG DOMAIN | verify SLUG | rollback SLUG")
+    require(len(sys.argv) in (3, 4), "Uso: install SLUG DOMAIN | verify SLUG | rollback SLUG | reactivate SLUG")
     action, slug = sys.argv[1:3]
-    require(action in {"install", "verify", "rollback"}, "Ação inválida")
+    require(action in {"install", "verify", "rollback", "reactivate"}, "Ação inválida")
     if action == "install":
         require(len(sys.argv) == 4, "Domínio obrigatório")
         site = SiteSpec(slug, sys.argv[3], local=True)
@@ -232,7 +261,12 @@ def main() -> None:
         else:
             record = read_manifest(manifest_path(slug))
             site = SiteSpec(slug, record["domain"], local=True)
-            (verify(site, record) if action == "verify" else rollback(site, record))
+            if action == "verify":
+                verify(site, record)
+            elif action == "rollback":
+                rollback(site, record)
+            else:
+                reactivate(site, record)
             if action == "verify":
                 print("OK conta e diretórios verificados.")
     finally:
