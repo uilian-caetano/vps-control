@@ -39,6 +39,9 @@ PHP = "/usr/bin/php8.4"
 RUNUSER = "/usr/sbin/runuser"
 
 FILES = (
+    "src/app/Dashboard.php",
+    "src/resources/admin.php",
+    "src/resources/dashboard.php",
     "src/app/AdministratorBootstrap.php",
     "src/app/PanelDatabase.php",
     "src/app/Authentication.php",
@@ -66,7 +69,8 @@ def require(condition, message):
 
 
 def service_state():
-    units = ("nginx", "php8.4-fpm", "vps-control-agent.socket")
+    units = ("nginx", "php8.4-fpm", "vps-control-agent.socket", "vps-control-panel-web.service",
+             "vps-control-panel-fpm.service", "vps-control-audit-prune.timer")
     if Path("/proc/1/comm").read_text().strip() != "systemd":
         return ()
     values = []
@@ -217,7 +221,7 @@ def https_request(port, tls, path, method="GET", token=None, fields=None, source
     )) as client:
         client.request(method, path, body, headers)
         response = client.getresponse()
-        return response.status, response.read(8192).decode("utf-8"), {
+        return response.status, response.read(262144).decode("utf-8"), {
             name.lower(): value for name, value in response.getheaders()
         }
 
@@ -264,6 +268,7 @@ def auth_flow(port, tls, username, password, app, database, mfa_key):
         require(pending != anonymous, "ID da pré-sessão foi reutilizado")
         require(request("/admin", token=anonymous)[2].get("location") == "/login", "pré-sessão manteve acesso")
         require(request("/admin", token=pending)[2].get("location") == "/mfa", "senha isolada liberou a administração")
+        require(request("/admin?refresh=1", token=pending)[2].get("location") == "/mfa", "consulta antes do MFA")
         status, page, _ = request("/mfa", token=pending)
         require(status == 200, "formulário de MFA indisponível em HTTPS")
         return pending, csrf_token(page), page
@@ -319,6 +324,9 @@ def auth_flow(port, tls, username, password, app, database, mfa_key):
     status, body, _ = request("/admin", token=active)
     require(status == 200 and username in body, "sessão válida não abriu a área administrativa")
     csrf = csrf_token(body)
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from dashboard_smoke import check_dashboard
+    check_dashboard(request, active, database, require)
     require(request("/logout", "POST", active, {"csrf": "invalid"})[0] == 403, "logout aceitou CSRF inválido")
     require(request("/logout", token=active)[0] == 405, "logout aceitou GET")
     require(request("/sessions/revoke-others", "POST", active, {"csrf": csrf})[0] == 303,
@@ -500,6 +508,10 @@ def main():
             port = reserved.getsockname()[1]
         public = app / "src/public"
         fpm_pool = (ROOT / "installer/templates/vps-control-panel.fpm.conf").read_text()
+        metrics = work / "metrics"
+        metrics.mkdir(mode=0o700)
+        os.chown(metrics, account.pw_uid, account.pw_gid)
+        fpm_pool += f"\nenv[VPS_CONTROL_METRICS] = {metrics}/metrics.sqlite3\n"
         pool_file = work / "pool.conf"
         pool_file.write_text(fpm_pool.replace("@PANEL_FPM_SOCKET@", str(endpoint))
                              .replace("@PANEL_DATABASE@", str(database))
@@ -602,7 +614,7 @@ def main():
     if args.measure_lite:
         print("RESULTADO: medição Lite de autenticação concluída em HTTPS.", flush=True)
     elif args.auth:
-        print("RESULTADO: limites de autenticação e retenção da auditoria validados em HTTPS.", flush=True)
+        print("RESULTADO: dashboard, alertas e autenticação validados em HTTPS.", flush=True)
     else:
         print("RESULTADO: base do painel e bootstrap validados.", flush=True)
 

@@ -1,5 +1,9 @@
 # Histórico de alterações
 
+## 0.3.0 em desenvolvimento · build 000012
+
+- Dashboard autenticado com gráficos, histórico, alertas locais e atualização sem renovação de sessão.
+
 ## 0.3.0 em desenvolvimento · build 000011
 
 - Histórico SQLite privado com retenção de sete dias, modelos systemd e ensaio temporário de coleta por minuto.

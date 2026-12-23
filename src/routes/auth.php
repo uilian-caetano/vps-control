@@ -62,24 +62,26 @@ $message
 HTML;
 }
 
-function adminPage(array $session): void
+function adminPage(array $session, bool $refresh): void
 {
+    $range = $_GET['range'] ?? '1h';
+    require_once __DIR__ . '/../resources/dashboard.php';
+    if (!is_string($range) || !isset(\VpsControl\Dashboard::WINDOWS[$range])) {
+        http_response_code(400);
+        return;
+    }
     header('Content-Type: text/html; charset=UTF-8');
+    if ($refresh) {
+        header('X-Dashboard: metrics');
+        dashboardContent($range);
+        return;
+    }
     $name = html($session['username']);
     $token = html($session['csrf_token']);
-    echo <<<HTML
-<!doctype html>
-<html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Administração do VPS Control</title>
-<main><h1>Administração do VPS Control</h1>
-<p>Sessão ativa para $name.</p>
-<form method="post" action="/logout"><input type="hidden" name="csrf" value="$token"><button>Sair</button></form>
-<form method="post" action="/sessions/revoke-others"><input type="hidden" name="csrf" value="$token"><button>Encerrar outras sessões</button></form>
-<form method="post" action="/recovery/codes"><input type="hidden" name="csrf" value="$token">
-<p><label>Código atual do autenticador <input name="code" inputmode="numeric" required maxlength="6" pattern="[0-9]{6}"></label></p>
-<button>Substituir códigos de recuperação</button></form>
-</main></html>
-HTML;
+    $nonce = base64_encode(random_bytes(18));
+    header("Content-Security-Policy: default-src 'none'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'; "
+        . "style-src 'nonce-$nonce'; script-src 'nonce-$nonce'; connect-src 'self'");
+    require __DIR__ . '/../resources/admin.php';
 }
 
 function mfaForm(array $challenge, ?string $secret, bool $failed = false): void
@@ -274,7 +276,8 @@ function authRequest(string $path, string $method): void
         redirectTo($challenge === null ? '/login' : '/mfa');
         return;
     }
-    if (!$auth->touch($session, $now)) {
+    $refresh = $path === '/admin' && ($_GET['refresh'] ?? null) === '1';
+    if (!$refresh && !$auth->touch($session, $now)) {
         redirectTo('/login');
         return;
     }
@@ -300,5 +303,5 @@ function authRequest(string $path, string $method): void
         return;
     }
 
-    adminPage($session);
+    adminPage($session, $refresh);
 }

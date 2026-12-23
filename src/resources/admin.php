@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Visão geral · VPS Control</title>
+<style nonce="<?= $nonce ?>">
+*{box-sizing:border-box}body{margin:0;background:#f1f5f9;color:#142841;font:15px/1.5 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+header{background:#10243b;color:white}main,header>div{width:min(1110px,93%);margin:auto}
+.row,nav{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+header>div{padding:16px 0}header b{font-size:19px;letter-spacing:-.6px}header b span{color:#63e2cd}
+header button{color:white;background:transparent;border-color:#526881}
+h1{font-size:clamp(25px,4vw,34px);letter-spacing:-1.2px;margin:0}h2{margin:0;font-size:16px}
+main{padding:32px 0}nav{gap:3px;background:#e2e9f1;border-radius:10px;padding:4px}
+a,button,input{padding:8px 15px;border-radius:7px;font:inherit;color:inherit}
+a{text-decoration:none;font-weight:600}a[aria-current],button:hover{background:#174a78;color:white}
+button,input{background:white;border:1px solid #cbd6e2}button,summary{cursor:pointer}input{max-width:100%}
+.meta,small,.unit,.axis{color:#536880;font-size:13px}.meta{margin:15px 0}.live{color:#007263}.warn,#error{color:#a4430c}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;margin-bottom:18px}
+article,details{background:white;border:1px solid #dfe6ee;border-radius:15px;padding:21px;box-shadow:0 3px 8px #16345105}
+strong{font-size:32px;letter-spacing:-1px}svg{display:block;width:100%;color:#006eaa;margin:10px 0}
+article:nth-child(2) svg{color:#008473}article:nth-child(3) svg{color:#7956c5}article:nth-child(4) svg{color:#c66022}
+circle:hover{r:5}summary{font-weight:650}details form{margin-top:14px}.account{overflow-wrap:anywhere}
+@media(max-width:720px){.grid{grid-template-columns:1fr}article{padding:16px}main{padding-top:20px}.account{font-size:13px}}
+</style></head><body>
+<header><div class="row"><b><span>▰</span> VPS Control</b><div class="row account"><?= $name ?>
+<form method="post" action="/logout"><input type="hidden" name="csrf" value="<?= $token ?>"><button>Sair</button></form>
+</div></div></header>
+<main><div class="row"><h1>Visão geral</h1><nav aria-label="Período">
+<?php foreach (['1h'=>'1 hora','24h'=>'24 horas','7d'=>'7 dias'] as $key=>$label): ?>
+<a href="/admin?range=<?= $key ?>"<?= $range === $key ? ' aria-current="page"' : '' ?>><?= $label ?></a>
+<?php endforeach ?>
+</nav></div>
+<div id="error" role="status"></div>
+<div id="metrics"><?php dashboardContent($range); ?></div>
+<details><summary>Segurança da conta</summary>
+<form method="post" action="/sessions/revoke-others"><input type="hidden" name="csrf" value="<?= $token ?>"><button>Encerrar outras sessões</button></form>
+<form method="post" action="/recovery/codes"><input type="hidden" name="csrf" value="<?= $token ?>">
+<p><label>Código atual do autenticador <input name="code" inputmode="numeric" required maxlength="6" pattern="[0-9]{6}"></label></p>
+<button>Substituir códigos de recuperação</button></form>
+</details></main>
+<script nonce="<?= $nonce ?>">
+async function refresh(){
+    try {
+        const response=await fetch('/admin?range=<?= $range ?>&refresh=1',{redirect:'manual',cache:'no-store'});
+        if(response.type==='opaqueredirect'){ location.replace('/login'); return; }
+        if(!response.ok || response.headers.get('X-Dashboard')!=='metrics') throw Error();
+        document.getElementById('metrics').innerHTML=await response.text();
+        document.getElementById('error').textContent='';
+    } catch {
+        document.getElementById('error').textContent='Falha na atualização. Os dados exibidos podem estar desatualizados.';
+    }
+    setTimeout(refresh,60000);
+}
+setTimeout(refresh,60000);
+</script></body></html>
