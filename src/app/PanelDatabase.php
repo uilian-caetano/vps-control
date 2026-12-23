@@ -16,7 +16,7 @@ final class PanelDatabase
     {
         $applicationId = (int) $connection->query('PRAGMA application_id')->fetchColumn();
         $version = (int) $connection->query('PRAGMA user_version')->fetchColumn();
-        if ($applicationId === self::APPLICATION_ID && in_array($version, [1, 2, 3, 4], true)) {
+        if ($applicationId === self::APPLICATION_ID && in_array($version, [1, 2, 3, 4, 5], true)) {
             return $version;
         }
         if ($applicationId === 0 && $version === 0 &&
@@ -39,6 +39,11 @@ final class PanelDatabase
     public static function migrateAuthSecurity(PDO $database): void
     {
         self::migrate($database, 3, 4, '004_auth_security.sql');
+    }
+
+    public static function migrateSites(PDO $database): void
+    {
+        self::migrate($database, 4, 5, '005_sites_inventory.sql');
     }
 
     private static function migrate(PDO $database, int $from, int $to, string $filename): void

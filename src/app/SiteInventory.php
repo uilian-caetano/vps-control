@@ -1,0 +1,88 @@
+<?php
+declare(strict_types=1);
+
+namespace VpsControl;
+
+use DomainException;
+use PDO;
+
+final class SiteInventory
+{
+    public static function slug(string $slug): string
+    {
+        if (preg_match('/\A[a-z][a-z0-9-]{1,18}[a-z0-9]\z/D', $slug) !== 1) {
+            throw new DomainException('Identificador de site inválido.');
+        }
+        return $slug;
+    }
+
+    public static function domain(string $domain, bool $local): string
+    {
+        if (strlen($domain) > 253 || strlen($domain) < 3 || $domain !== strtolower($domain) ||
+            filter_var($domain, FILTER_VALIDATE_IP) !== false) {
+            throw new DomainException('Domínio inválido.');
+        }
+        $labels = explode('.', $domain);
+        if (count($labels) < 2 || ctype_digit((string) end($labels))) {
+            throw new DomainException('Domínio inválido.');
+        }
+        foreach ($labels as $label) {
+            if (preg_match('/\A[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\z/D', $label) !== 1) {
+                throw new DomainException('Domínio inválido.');
+            }
+        }
+        $tld = (string) end($labels);
+        if (in_array($tld, ['local', 'localhost'], true) ||
+            (!$local && in_array($tld, ['test', 'invalid', 'example'], true))) {
+            throw new DomainException('Domínio reservado.');
+        }
+        return $domain;
+    }
+
+    public static function register(PDO $database, string $slug, string $domain, bool $local, int $administrator, int $now): int
+    {
+        self::requireSchema($database);
+        self::slug($slug);
+        self::domain($domain, $local);
+        if ($administrator < 1 || $now < 1) {
+            throw new DomainException('Administrador ou horário inválido.');
+        }
+        return PanelDatabase::write($database, static function () use ($database, $slug, $domain, $local, $administrator, $now): int {
+            $insert = $database->prepare('INSERT INTO sites (slug, primary_domain, php_version, local_only, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?)');
+            $insert->execute([$slug, $domain, '8.4', (int) $local, $administrator, $now]);
+            $id = (int) $database->lastInsertId();
+            $insert = $database->prepare('INSERT INTO site_domains (site_id, domain, created_at) VALUES (?, ?, ?)');
+            $insert->execute([$id, $domain, $now]);
+            return $id;
+        });
+    }
+
+    public static function addDomain(PDO $database, int $siteId, string $domain, int $now): void
+    {
+        self::requireSchema($database);
+        $query = $database->prepare('SELECT local_only FROM sites WHERE id = ?');
+        $query->execute([$siteId]);
+        $local = $query->fetchColumn();
+        if ($local === false || $now < 1) {
+            throw new DomainException('Site ou horário inválido.');
+        }
+        self::domain($domain, (bool) $local);
+        PanelDatabase::write($database, static function () use ($database, $siteId, $domain, $now): void {
+            $insert = $database->prepare('INSERT INTO site_domains (site_id, domain, created_at) VALUES (?, ?, ?)');
+            $insert->execute([$siteId, $domain, $now]);
+        });
+    }
+
+    public static function list(PDO $database): array
+    {
+        self::requireSchema($database);
+        return $database->query('SELECT id, slug, primary_domain, php_version, local_only, state, created_at FROM sites ORDER BY id DESC LIMIT 100')->fetchAll(PDO::FETCH_ASSOC);
+    }
+
+    private static function requireSchema(PDO $database): void
+    {
+        if (PanelDatabase::version($database) !== 5) {
+            throw new DomainException('Migração do inventário pendente.');
+        }
+    }
+}

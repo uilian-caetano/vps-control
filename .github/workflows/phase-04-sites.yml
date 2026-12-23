@@ -8,6 +8,14 @@ on:
       - "installer/debian/provision_site_account.py"
       - "tests/installer/test_site_*.py"
       - "tests/integration/site_account_provision_smoke.py"
+      - "tests/integration/test_sites_inventory.php"
+      - "database/migrations/005_sites_inventory.sql"
+      - "src/app/SiteInventory.php"
+      - "src/app/PanelDatabase.php"
+      - "src/app/Authentication.php"
+      - "src/routes/auth.php"
+      - "src/resources/admin.php"
+      - "src/bin/sites-inventory.php"
       - ".github/workflows/phase-04-sites.yml"
   pull_request:
     paths:
@@ -15,6 +23,14 @@ on:
       - "installer/debian/provision_site_account.py"
       - "tests/installer/test_site_*.py"
       - "tests/integration/site_account_provision_smoke.py"
+      - "tests/integration/test_sites_inventory.php"
+      - "database/migrations/005_sites_inventory.sql"
+      - "src/app/SiteInventory.php"
+      - "src/app/PanelDatabase.php"
+      - "src/app/Authentication.php"
+      - "src/routes/auth.php"
+      - "src/resources/admin.php"
+      - "src/bin/sites-inventory.php"
       - ".github/workflows/phase-04-sites.yml"
 
 permissions:
@@ -29,7 +45,7 @@ jobs:
       - name: Preparar dependências no container descartável
         run: |
           apt-get update --error-on=any
-          apt-get install -y --no-install-recommends ca-certificates git passwd python3 systemd-standalone-sysusers
+          apt-get install -y --no-install-recommends ca-certificates git passwd python3 systemd-standalone-sysusers php8.4-cli php8.4-sqlite3
           getent group www-data >/dev/null || groupadd --system www-data
           useradd --system --no-create-home --shell /usr/sbin/nologin vps-control-panel
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
@@ -41,3 +57,5 @@ jobs:
         env:
           VPS_CONTROL_CI_DISPOSABLE: "1"
         run: python3 -I -B tests/integration/site_account_provision_smoke.py
+      - name: Validar migração e inventário privados
+        run: php8.4 tests/integration/test_sites_inventory.php

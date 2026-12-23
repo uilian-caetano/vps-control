@@ -23,7 +23,7 @@ circle:hover{r:5}summary{font-weight:650}details form{margin-top:14px}.account{o
 <header><div class="row"><b><span>▰</span> VPS Control</b><div class="row account"><?= $name ?>
 <form method="post" action="/logout"><input type="hidden" name="csrf" value="<?= $token ?>"><button>Sair</button></form>
 </div></div></header>
-<main><div class="row"><h1>Visão geral</h1><nav aria-label="Período">
+<main><p><a href="/sites">Sites cadastrados</a></p><div class="row"><h1>Visão geral</h1><nav aria-label="Período">
 <?php foreach (['1h'=>'1 hora','24h'=>'24 horas','7d'=>'7 dias'] as $key=>$label): ?>
 <a href="/admin?range=<?= $key ?>"<?= $range === $key ? ' aria-current="page"' : '' ?>><?= $label ?></a>
 <?php endforeach ?>

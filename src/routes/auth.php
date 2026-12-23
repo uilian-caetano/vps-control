@@ -5,10 +5,12 @@ use VpsControl\Authentication;
 use VpsControl\AttemptLimiter;
 use VpsControl\Mfa;
 use VpsControl\PanelDatabase;
+use VpsControl\SiteInventory;
 
 const AUTH_METHODS = [
     '/login' => ['GET', 'POST'], '/mfa' => ['GET', 'POST'], '/admin' => ['GET'],
     '/logout' => ['POST'], '/sessions/revoke-others' => ['POST'], '/recovery/codes' => ['POST'],
+    '/sites' => ['GET', 'POST'],
 ];
 
 function sessionCookie(string $value, int $expires = 0): void
@@ -82,6 +84,32 @@ function adminPage(array $session, bool $refresh): void
     header("Content-Security-Policy: default-src 'none'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'; "
         . "style-src 'nonce-$nonce'; script-src 'nonce-$nonce'; connect-src 'self'");
     require __DIR__ . '/../resources/admin.php';
+}
+
+function sitesPage(PDO $database, array $session, ?string $message = null, int $status = 200): void
+{
+    http_response_code($status);
+    header('Content-Type: text/html; charset=UTF-8');
+    $nonce = base64_encode(random_bytes(18));
+    header("Content-Security-Policy: default-src 'none'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'; style-src 'nonce-$nonce'");
+    $token = html($session['csrf_token']);
+    $notice = $message === null ? '' : '<p role="status">' . html($message) . '</p>';
+    $rows = '';
+    foreach (SiteInventory::list($database) as $site) {
+        $rows .= '<tr><td>' . html($site['slug']) . '</td><td>' . html($site['primary_domain']) .
+            '</td><td>' . html($site['state']) . '</td></tr>';
+    }
+    echo <<<HTML
+<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sites · VPS Control</title><style nonce="$nonce">body{font:16px/1.5 system-ui;max-width:780px;margin:2rem auto;padding:0 1rem;color:#142841}input,button{font:inherit;padding:.5rem}label{display:block;margin:.8rem 0}table{width:100%;border-collapse:collapse}td,th{padding:.5rem;border-bottom:1px solid #ccd}p[role=status]{color:#a43}</style>
+<main><p><a href="/admin">← Visão geral</a></p><h1>Sites cadastrados</h1>
+<p>O cadastro apenas reserva o nome no inventário. A instalação do site exige uma operação separada.</p>$notice
+<table><thead><tr><th>Identificador</th><th>Domínio principal</th><th>Estado</th></tr></thead><tbody>$rows</tbody></table>
+<h2>Cadastrar site DEV</h2><form method="post" action="/sites"><input type="hidden" name="csrf" value="$token">
+<label>Identificador <input name="slug" required maxlength="20" pattern="[a-z][a-z0-9-]{1,18}[a-z0-9]"></label>
+<label>Domínio local <input name="domain" required maxlength="253" placeholder="exemplo.test"></label>
+<button>Cadastrar como rascunho</button></form></main></html>
+HTML;
 }
 
 function mfaForm(array $challenge, ?string $secret, bool $failed = false): void
@@ -209,7 +237,7 @@ function authRequest(string $path, string $method): void
     require_once __DIR__ . '/../app/Mfa.php';
     require_once __DIR__ . '/../app/AttemptLimiter.php';
     $connection = PanelDatabase::open($database);
-    if (PanelDatabase::version($connection) !== 4) {
+    if (!in_array(PanelDatabase::version($connection), [4, 5], true)) {
         throw new RuntimeException('Migração de segurança pendente.');
     }
     $key = Mfa::readKey($keyPath);
@@ -343,6 +371,34 @@ function authRequest(string $path, string $method): void
     if ($path === '/sessions/revoke-others') {
         $auth->revokeOtherSessions($session, $now, $origin);
         redirectTo('/admin');
+        return;
+    }
+
+    if ($path === '/sites') {
+        require_once __DIR__ . '/../app/SiteInventory.php';
+        if ($method === 'GET') {
+            sitesPage($connection, $session);
+            return;
+        }
+        $slug = $_POST['slug'] ?? null;
+        $domain = $_POST['domain'] ?? null;
+        if (!is_string($slug) || !is_string($domain)) {
+            sitesPage($connection, $session, 'Dados inválidos.', 400);
+            return;
+        }
+        try {
+            SiteInventory::register($connection, $slug, $domain, true, (int) $session['administrator_id'], $now);
+        } catch (DomainException) {
+            sitesPage($connection, $session, 'Identificador ou domínio inválido.', 400);
+            return;
+        } catch (PDOException $error) {
+            if (($error->errorInfo[0] ?? '') !== '23000') {
+                throw $error;
+            }
+            sitesPage($connection, $session, 'Identificador ou domínio já cadastrado.', 409);
+            return;
+        }
+        redirectTo('/sites');
         return;
     }
 

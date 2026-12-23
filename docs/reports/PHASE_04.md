@@ -38,6 +38,12 @@ O [CI Debian 13](https://github.com/uilian-caetano/vps-control/actions/runs/5137
 
 Na VM Debian 13 DEV, a captura do mantenedor confirma o SHA-256 da revisão `2e25097`, os seis testes aprovados, o backup privado em `/var/backups/vps-control-sites-000024`, a criação e verificação das contas `vps-site-fase4a` e `vps-site-fase4b`, o rollback dos diretórios vazios de `fase4b` com UID/GID reservados e a reativação seguida da verificação de ambas as contas. O bloco terminou com `RESULTADO: duas contas DEV e diretórios isolados ativos; rollback e reativação verificados.` A saída informa que Nginx e PHP-FPM não foram alterados. Não há evidência de teste funcional de Nginx/PHP-FPM com essas contas nesta etapa.
 
+## Inventário administrativo · build 000025
+
+A migração SQLite 005 cria cadastro privado de sites e associação de domínios, com unicidade e estado inicial `draft`. A rota `/sites` exige a sessão administrativa existente, HTTPS e CSRF. O formulário cadastra apenas nomes locais válidos; não solicita operação privilegiada nem afirma que o site esteja publicado. O código de autenticação e o timer de auditoria aceitam o esquema 5 sem perder o suporte ao esquema 4 durante a transição. Um comando CLI aplica a migração explicitamente sob a conta do painel.
+
+No Windows, o teste de migração e inventário passou com dois sites sintéticos, domínio adicional, recusa de colisões e entradas inválidas, idempotência, integridade do SQLite e preservação dos dados administrativos. A regressão de limites e auditoria também passou. A execução no CI Debian 13 e a atualização da VM estão pendentes; nenhum banco da VM foi migrado por esta entrega.
+
 ## Pendente
 
-Inventário persistente, integração autenticada com o painel, DNS, TLS, testes de isolamento, falha e rollback do ciclo completo, medição Lite e validação na VM. DNS público e emissão ACME exigem domínio controlado e ambiente externo apropriado. A fase não está encerrada.
+Validação do inventário e da interface na VM, integração do inventário com o provisionador privilegiado, DNS, TLS, testes de isolamento, falha e rollback do ciclo completo, medição Lite e validação na VM. DNS público e emissão ACME exigem domínio controlado e ambiente externo apropriado. A fase não está encerrada.

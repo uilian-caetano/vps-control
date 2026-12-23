@@ -1,5 +1,9 @@
 # Histórico de alterações
 
+## 0.4.0 em desenvolvimento · build 000025
+
+- Adicionado inventário privado de sites e domínios com migração SQLite explícita, cadastro administrativo como rascunho, CSRF e teste de unicidade. O cadastro não ativa Nginx nem PHP-FPM.
+
 ## 0.4.0 em desenvolvimento · build 000024
 
 - Provisionador DEV de UID/GID e diretórios por site, com manifesto privado, trava, verificação e rollback que preserva a identidade reservada; ensaio real limitado ao container descartável do CI.

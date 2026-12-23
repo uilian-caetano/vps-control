@@ -23,7 +23,7 @@ try {
         PanelDatabase::migrateAuthSecurity($database);
         fwrite(STDOUT, "OK migração de limites e auditoria aplicada ou já presente.\n");
     } else {
-        if (PanelDatabase::version($database) !== 4) {
+        if (PanelDatabase::version($database) < 4) {
             throw new DomainException('Aplique a migração de segurança primeiro.');
         }
         $deleted = SecurityAudit::prune($database, time());
