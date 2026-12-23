@@ -1,6 +1,6 @@
 # Fase 03 · Dashboard e monitoramento
 
-**Versão em desenvolvimento** 0.3.0 · **Build** 000013.
+**Versão em desenvolvimento** 0.3.0 · **Build** 000014.
 
 ## Etapa 1 · Coletor e testes de leitura
 
@@ -61,4 +61,12 @@ O ensaio temporário da revisão `fbda796` passou na VM DEV. O mantenedor confir
 
 A revisão `5174181` passou no [CI Debian 13](https://github.com/uilian-caetano/vps-control/actions/runs/51208281492). O ensaio HTTPS verificou a presença do QR no cadastro, a chave manual e a ausência do QR no desafio de uma conta já vinculada. Um teste local executou o script do formulário com canvas simulado e decodificou os pixels com jsQR para dois nomes fictícios de 8 e 64 caracteres. Os dados corresponderam ao URI esperado com SHA1, seis dígitos e período de 30 segundos.
 
-Os blocos offline tiveram sintaxe Bash e Python conferida. O formulário compatível com a revisão DEV original passou na análise PHP 8.4. A simulação em arquivos temporários no Windows restaurou a rota original, com verificações do sistema e serviços simuladas. A atualização, a reversão e a leitura pelo celular na VM ainda não foram confirmadas. [ADR 0012](../decisions/0012-totp-qr.md)
+Os blocos offline tiveram sintaxe Bash e Python conferida. O formulário compatível com a revisão DEV original passou na análise PHP 8.4. A simulação em arquivos temporários no Windows restaurou a rota original, com verificações do sistema e serviços simuladas. O mantenedor confirmou a atualização e o recadastro do Google Authenticator após recuperação na VM. A reversão do QR não foi exercitada na VM. [ADR 0012](../decisions/0012-totp-qr.md)
+
+## Instalação permanente DEV · build 000014
+
+O mantenedor autorizou a ativação. O instalador `installer/debian/manage_dashboard_dev.py` exige a rota da versão DEV corrigida com QR, confere a biblioteca e recusa destinos ocupados. Faz backup da rota em `/var/backups/vps-control-dashboard-000014/auth.php`. O timer inicia no boot e solicita uma coleta por minuto. A página só muda após leitura pelo PHP de duas amostras novas com 55 a 65 segundos de intervalo. O teste final confere HTTPS, configurações selecionadas e estado dos serviços. A configuração do painel, o banco de autenticação e o cadastro TOTP não são substituídos.
+
+A ação `rollback` desabilita a coleta e restaura a rota anterior. Mantém o histórico e os arquivos de instalação para `reactivate`. Falhas de partida após a preparação também deixam os arquivos para nova tentativa. O instalador recusa alterações nos arquivos gerenciados antes de reativar ou reverter.
+
+Quatro testes em árvore descartável com serviços simulados cobrem conflito, instalação, reversão, reativação, falta de amostras e falha na verificação do painel. Permanecem pendentes execução na VM, validação visual e confirmação após reboot.

@@ -1,5 +1,9 @@
 # Histórico de alterações
 
+## 0.3.0 em desenvolvimento · build 000014
+
+- Ativação do dashboard e timer DEV com backup e reversão operacional.
+
 ## 0.3.0 em desenvolvimento · build 000013
 
 - QR Code local para cadastro TOTP com alternativa manual.
