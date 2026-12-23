@@ -19,6 +19,7 @@ with tempfile.TemporaryDirectory(prefix='vps-inventory-ci-') as temp:
     upgrade.APP = base / 'app'
     upgrade.BACKUP = base / 'backup'
     (upgrade.APP / 'database/migrations').mkdir(parents=True)
+    (upgrade.APP / 'installer/debian').mkdir(parents=True)
     data = base / 'data'
     data.mkdir(mode=0o700)
     os.chown(data, panel.pw_uid, panel.pw_gid)
