@@ -170,4 +170,6 @@ Uma correção incluiu o caminho dos módulos no Python isolado (`-I`); um teste
 
 A primeira execução do bloco na VPS confirmou os cinco hashes SHA-256 e parou em `FALHA: DNS diverge do inventário de IP público`. O diagnóstico somente de leitura mostrou A `191.252.241.116` em `ahostsv4` e apenas `::ffff:191.252.241.116` em `ahostsv6`. Esse último é uma forma IPv6 mapeada do mesmo IPv4, não prova de um AAAA publicado. Como a recusa ocorreu em `host_check`, nenhuma configuração Nginx ou backup do desafio foi criada pelo instalador. O build 000043 ignora o mapeamento em `site_dns.lookup`; o teste de regressão usa exatamente a forma observada na VPS. A implantação corrigida e a prova externa continuam pendentes.
 
+Os testes locais e o [CI Debian 13 da Fase 04](https://github.com/uilian-caetano/vps-control/actions/runs/51661160929) passaram para a correção. O bloco privado `04-41b-retomar-desafio-http-qa.txt` fixa o commit e os cinco hashes antes de tentar novamente a instalação, sem reaproveitar o código anterior. A VPS ainda não executou esse bloco.
+
 Apurar, se necessário, a sequência do rollback TLS inicialmente recusado. Quando houver domínio controlado e QA, implementar e homologar a emissão ACME e a renovação. O DNS `.test` não respondeu dentro do limite; seu estado foi registrado sem modificar o resolvedor. A fase não está encerrada.
