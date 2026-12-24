@@ -3,7 +3,7 @@
 | Campo | Situação |
 | --- | --- |
 | Versão | 0.4.0 em desenvolvimento |
-| Build | 000036 (desenvolvimento) · modelo ACME HTTP-01 inerte preparado; sem emissão pública |
+| Build | 000037 (desenvolvimento) · validador prévio de certificado público preparado; sem emissão pública |
 | Fase 01 | Encerrada no escopo de arquitetura, agente e instalação inicial validados na VM Debian 13. |
 | Fase 02 | Encerrada no escopo DEV. Painel permanente em HTTPS, disparo automático do timer e rollback operacional validados na VM Debian 13. |
 | Fase 03 | Etapas 1 a 4 validadas na VM Debian 13 DEV. Dashboard, histórico, monitor local, reboot, rollback e reativação confirmados. Fase encerrada no escopo DEV. |
@@ -74,3 +74,5 @@ A conferência final na VM confirmou SHA-256 `76f6a46078c4c1621431528232acb0e4ed
 O ensaio de falhas isoladas passou na VM: Nginx rejeitou diretiva inválida em arquivo temporário, TLS rejeitou nome incorreto e arquivos, inventário e serviços permanentes ficaram preservados. O build 000035 acrescenta política pura de pré-emissão pública: somente domínio não local, endereços globais e DNS A/AAAA completo e igual ao inventário aprovado. Quatro testes sintéticos locais e o [CI Debian 13](https://github.com/uilian-caetano/vps-control/actions/runs/51592715958) passaram. Na VM, o bloco offline terminou com seis testes aprovados e `RESULTADO: política de DNS público e emissão recusou entradas inseguras; VM preservada.` Não houve tentativa de emitir certificado público. Emissão ACME, renovação e DNS público seguem bloqueados pela ausência de domínio controlado e ambiente QA. A Fase 05 não foi autorizada.
 
 O build 000036 prepara somente os dados inertes do desafio HTTP-01 e os argumentos do Certbot webroot após verificar novamente domínio, DNS e IPs públicos. Os testes locais e o [CI Debian 13](https://github.com/uilian-caetano/vps-control/actions/runs/51595971054) passaram, incluindo a sintaxe Nginx. Na VM, o bloco offline concluiu oito testes em 0,037 s e terminou com `RESULTADO: modelo HTTP-01 e argumentos Certbot validados em /run; nenhum serviço alterado.` Nenhuma configuração foi instalada ou porta pública aberta. O fluxo de emissão e renovação não foi homologado, pois ainda não há domínio controlado nem ambiente QA.
+
+O build 000037 prepara a verificação de um certificado público antes de implantação: CA confiável, finalidade de servidor, nome, 30 dias de validade e chave privada correspondente. Os testes sintéticos usam somente arquivos descartáveis. O CI Debian 13 e a validação offline na VM estão pendentes. Nenhum certificado real foi emitido ou substituído; a Fase 04 segue aberta para implantação e homologação QA.

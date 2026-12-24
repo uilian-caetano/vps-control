@@ -122,6 +122,10 @@ A política pura `site_public_policy.py` bloqueia domínios locais, IPs não glo
 
 O modelo `site_acme_plan.py` confere novamente a política de DNS/IP e produz um virtual host Nginx exclusivo para HTTP-01 na porta 80 e um vetor de argumentos `certbot certonly --webroot`. O caminho do desafio deriva apenas do identificador validado; o restante das rotas retorna 404. Contato inválido, domínio local ou DNS divergente são recusados. O código não grava configuração, não abre porta e não contata ACME. Os testes locais e o [CI Debian 13](https://github.com/uilian-caetano/vps-control/actions/runs/51595971054) passaram, inclusive a sintaxe Nginx. Na VM Debian 13, o bloco offline `04-30-validar-modelo-acme-offline.txt` concluiu oito testes em 0,037 s e terminou com `RESULTADO: modelo HTTP-01 e argumentos Certbot validados em /run; nenhum serviço alterado.` O instalador público, a emissão, a renovação e o rollback ainda dependem de domínio controlado e ambiente QA.
 
+## Verificação prévia do certificado · build 000037
+
+O validador `site_acme_certificate.py` confere arquivos regulares e chave privada restrita, cadeia confiável, finalidade `sslserver`, nome do domínio, ao menos 30 dias de validade e correspondência criptográfica entre certificado e chave. Ele não toca Nginx ou certificados da VM. Os testes criam CA e certificados sintéticos em diretório descartável e tentam nome incorreto, prazo curto, chave diferente e symlink. O Windows não executa OpenSSL nesses testes; o CI Debian 13 executará. O bloco offline `04-31-validar-certificado-publico-offline.txt` foi preparado para repetir o ensaio na VM. Ainda faltam implantação, renovação e rollback com domínio controlado em QA.
+
 ## Pendente
 
 Apurar, se necessário, a sequência do rollback TLS inicialmente recusado. Quando houver domínio controlado e QA, implementar e homologar a emissão ACME e a renovação. O DNS `.test` não respondeu dentro do limite; seu estado foi registrado sem modificar o resolvedor. A fase não está encerrada.

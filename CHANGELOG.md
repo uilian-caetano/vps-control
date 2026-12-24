@@ -1,5 +1,9 @@
 # Histórico de alterações
 
+## 0.4.0 em desenvolvimento · build 000037
+
+- Adicionada validação prévia de certificado público com OpenSSL: cadeia de confiança, finalidade de servidor, nome, validade mínima e correspondência entre certificado e chave privada. Testes usam certificados sintéticos descartáveis e incluem recusa de nome, prazo, chave e symlink inválidos. Nenhuma configuração ou certificado real foi alterado.
+
 ## 0.4.0 em desenvolvimento · build 000036
 
 - Adicionado modelo inerte de virtual host HTTP-01 na porta 80 e vetor de argumentos Certbot webroot, construídos somente após validação de domínio, DNS e IPs públicos. Inclui recusas para domínio local, DNS divergente e contato inválido. Nenhuma emissão ou alteração de serviços foi feita.
