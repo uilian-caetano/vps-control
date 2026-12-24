@@ -106,6 +106,8 @@ O rollback TLS retornou ao HTTP local preservando os certificados privados, e a 
 
 A tentativa seguinte de confirmação retornou `PENDENTE: Boot ID não mudou`; a sessão SSH foi encerrada com `logout` e reaberta, sem evidência de `sudo reboot`. Essa reconexão não atende ao critério de persistência da VM.
 
+Na confirmação posterior, o Boot ID mudou de `f5f2ed80-40c3-40de-83f7-f3b79a691a31` para `0637bd0a-1940-414a-8c86-da001b9213c0`. As quatro unidades estavam ativas, e o bloco validou o inventário e o HTTPS local depois do reboot real. A saída terminou com `RESULTADO: Boot ID mudou; inventário e HTTPS local preservados após reboot real.` A persistência está comprovada no DEV.
+
 ## Pendente
 
-Repetir o bloco DNS local com timeout tratado, comprovar reboot com Boot ID diferente, ensaiar o rollback completo HTTP/TLS na VM e registrar os testes de falha restantes. DNS público e emissão ACME exigem domínio controlado e ambiente externo apropriado. A fase não está encerrada.
+Ensaiar o rollback completo HTTP/TLS na VM e registrar os testes de falha restantes. O DNS `.test` não respondeu dentro do limite; seu estado foi registrado sem modificar o resolvedor. DNS público e emissão ACME exigem domínio controlado e ambiente externo apropriado. A fase não está encerrada.
