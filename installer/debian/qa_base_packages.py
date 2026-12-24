@@ -18,6 +18,7 @@ PACKAGES = ('ca-certificates', 'git', 'python3', 'php8.4-cli', 'php8.4-sqlite3',
 PROTECTED = frozenset({'openssh-server', 'nginx', 'php8.4-fpm', 'certbot', 'systemd', 'nftables'})
 BACKUP = Path('/var/backups/vps-control-qa-base-000040')
 MANIFEST = BACKUP / 'manifest.json'
+APT_LOG = BACKUP / 'apt-install.log'
 SSH_CONFIG = Path('/etc/ssh/sshd_config')
 
 
@@ -113,6 +114,10 @@ def read_manifest():
             stat.S_IMODE(info.st_mode) == 0o600, 'manifesto de backup inseguro')
     record = json.loads(MANIFEST.read_text(encoding='utf-8'))
     require(record.get('packages') == list(PACKAGES), 'manifesto QA divergente')
+    require(isinstance(record.get('ssh_sha256'), str) and
+            re.fullmatch(r'[0-9a-f]{64}', record['ssh_sha256']), 'hash SSH inválido no manifesto')
+    require(isinstance(record.get('before'), dict) and set(record['before']) == set(PACKAGES),
+            'estado anterior incompleto no manifesto')
     return record
 
 
@@ -128,37 +133,76 @@ def verify():
     print('RESULTADO: base QA instalada; SSH íntegro e serviços web sem ativação.', flush=True)
 
 
-def install(snapshot_confirmed):
-    require(snapshot_confirmed, 'crie snapshot pelo provedor antes de instalar')
-    common_checks()
-    require(not BACKUP.exists() and not BACKUP.is_symlink(), 'backup QA já existe; pare e revise')
+def simulate():
     simulation = run('/usr/bin/apt-get', '-s', '--no-install-recommends', 'install', *PACKAGES, timeout=40)
     require(simulation.returncode == 0, 'simulação APT falhou: ' + simulation.stdout[-1000:])
     changes = validate_simulation(simulation.stdout)
     if not changes:
         require(all(installed(package).startswith('installed ') for package in PACKAGES),
                 'simulação vazia com pacotes ausentes')
+    return changes
+
+
+def apply_packages():
+    require(not APT_LOG.exists() and not APT_LOG.is_symlink(), 'log APT já existe; pare e revise')
+    fd = os.open(APT_LOG, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+    try:
+        os.fchmod(fd, 0o600)
+        environment = dict(os.environ, DEBIAN_FRONTEND='noninteractive')
+        try:
+            result = run('/usr/bin/apt-get', '-y', '--no-remove', '--no-install-recommends',
+                         '-o', 'Dpkg::Options::=--force-confold', 'install', *PACKAGES,
+                         timeout=900, env=environment)
+            output = result.stdout
+            code = result.returncode
+        except subprocess.TimeoutExpired as error:
+            output = error.stdout or b''
+            if isinstance(output, bytes):
+                output = output.decode('utf-8', errors='replace')
+            output += '\nFALHA: tempo limite do APT\n'
+            code = 124
+        with os.fdopen(fd, 'w', encoding='utf-8', closefd=False) as log:
+            log.write(output)
+            log.flush()
+            os.fsync(log.fileno())
+    finally:
+        os.close(fd)
+    require(code == 0, 'APT falhou; saída integral em ' + str(APT_LOG) + '; últimas linhas: ' +
+            '\n'.join(output.splitlines()[-12:]))
+    verify()
+
+
+def install(snapshot_confirmed):
+    require(snapshot_confirmed, 'crie snapshot pelo provedor antes de instalar')
+    common_checks()
+    require(not BACKUP.exists() and not BACKUP.is_symlink(), 'backup QA já existe; use resume após conferir o manifesto')
+    changes = simulate()
     record = {'packages': list(PACKAGES), 'before': {name: installed(name) for name in PACKAGES},
               'ssh_sha256': sha(SSH_CONFIG), 'planned': changes}
     write_manifest(record)
     print('OK backup privado do estado anterior em', BACKUP, flush=True)
-    environment = dict(os.environ, DEBIAN_FRONTEND='noninteractive')
-    result = run('/usr/bin/apt-get', '-y', '--no-remove', '--no-install-recommends',
-                 '-o', 'Dpkg::Options::=--force-confold', 'install', *PACKAGES,
-                 timeout=900, env=environment)
-    if result.returncode:
-        raise RuntimeError('APT falhou; não remova dependências automaticamente. Use o snapshot do provedor. '
-                           + result.stdout[-1200:])
-    verify()
+    apply_packages()
+
+
+def resume(snapshot_confirmed):
+    require(snapshot_confirmed, 'confirme que o snapshot do provedor permanece disponível')
+    common_checks()
+    record = read_manifest()
+    require(sha(SSH_CONFIG) == record['ssh_sha256'], 'configuração SSH alterada desde o backup')
+    simulate()
+    print('OK manifesto existente e SSH conferidos; retomando pacotes base.', flush=True)
+    apply_packages()
 
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument('action', choices=('install', 'verify'))
+    parser.add_argument('action', choices=('install', 'resume', 'verify'))
     parser.add_argument('--snapshot-confirmed', action='store_true')
     args = parser.parse_args()
     if args.action == 'install':
         install(args.snapshot_confirmed)
+    elif args.action == 'resume':
+        resume(args.snapshot_confirmed)
     else:
         verify()
 

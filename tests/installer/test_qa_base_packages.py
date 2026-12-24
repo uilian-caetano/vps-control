@@ -2,10 +2,13 @@
 
 from pathlib import Path
 import sys
+from unittest import mock
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'installer/debian'))
-from qa_base_packages import validate_simulation  # noqa: E402
+import qa_base_packages as base  # noqa: E402
+
+validate_simulation = base.validate_simulation
 
 
 class AptPlanTests(unittest.TestCase):
@@ -21,6 +24,26 @@ class AptPlanTests(unittest.TestCase):
         for package in ('openssh-server', 'nginx', 'php8.4-fpm', 'certbot', 'systemd', 'nftables'):
             with self.subTest(package=package), self.assertRaises(ValueError):
                 validate_simulation('Inst ' + package + ' (1.0 Debian)')
+
+    def test_resume_refuses_changed_ssh_before_apt(self):
+        record = {'ssh_sha256': 'a' * 64}
+        with mock.patch.object(base, 'common_checks'), mock.patch.object(base, 'read_manifest', return_value=record), \
+             mock.patch.object(base, 'sha', return_value='b' * 64), \
+             mock.patch.object(base, 'simulate') as simulate, mock.patch.object(base, 'apply_packages') as apply:
+            with self.assertRaisesRegex(RuntimeError, 'SSH alterada'):
+                base.resume(True)
+            simulate.assert_not_called()
+            apply.assert_not_called()
+
+    def test_resume_checks_plan_before_apt(self):
+        record = {'ssh_sha256': 'a' * 64}
+        with mock.patch.object(base, 'common_checks'), mock.patch.object(base, 'read_manifest', return_value=record), \
+             mock.patch.object(base, 'sha', return_value='a' * 64), \
+             mock.patch.object(base, 'simulate', side_effect=ValueError('plano inseguro')), \
+             mock.patch.object(base, 'apply_packages') as apply:
+            with self.assertRaisesRegex(ValueError, 'plano inseguro'):
+                base.resume(True)
+            apply.assert_not_called()
 
 
 if __name__ == '__main__':

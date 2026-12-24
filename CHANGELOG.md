@@ -1,5 +1,9 @@
 # Histórico de alterações
 
+## 0.4.0 em desenvolvimento · build 000041
+
+- Preparada retomada da instalação base de QA após manifesto existente: valida estado e hash de SSH, simula novamente o APT e grava saída integral em log root privado para diagnóstico. O download APT passou e o Git 2.47.3 foi instalado separadamente na VPS; PHP CLI e SQLite CLI ainda aguardam verificação.
+
 ## 0.4.0 em desenvolvimento · build 000040
 
 - Preparado instalador restrito da base QA sem daemon, com simulação APT, recusa de remoções e alterações de serviços protegidos, backup privado de estado e verificação do SSH após instalar. Não altera Nginx, PHP-FPM, Certbot, DNS ou firewall. A execução depende de snapshot do provedor.

@@ -3,7 +3,7 @@
 | Campo | Situação |
 | --- | --- |
 | Versão | 0.4.0 em desenvolvimento |
-| Build | 000040 (desenvolvimento) · instalador restrito dos pacotes base de QA preparado; execução pendente |
+| Build | 000041 (desenvolvimento) · retomada verificável da base de QA preparada; execução pendente |
 | Fase 01 | Encerrada no escopo de arquitetura, agente e instalação inicial validados na VM Debian 13. |
 | Fase 02 | Encerrada no escopo DEV. Painel permanente em HTTPS, disparo automático do timer e rollback operacional validados na VM Debian 13. |
 | Fase 03 | Etapas 1 a 4 validadas na VM Debian 13 DEV. Dashboard, histórico, monitor local, reboot, rollback e reativação confirmados. Fase encerrada no escopo DEV. |
@@ -94,3 +94,5 @@ A primeira tentativa do bloco `04-36-instalar-base-qa.txt` terminou com a mensag
 O mantenedor preferiu entregas futuras por Git. A [decisão 0015](docs/decisions/0015-qa-git-delivery.md) prepara checkout em staging, commit e hashes fixados e instalação/rollback verificáveis, sem `git pull` na aplicação ativa. O próximo passo imediato é diagnosticar a instalação base interrompida; ainda não há evidência de Git instalado ou de atualização pela rede na VPS.
 
 A inspeção curta após a falha encontrou o diretório de backup privado criado, mas Git, PHP CLI/SQLite e SQLite CLI ausentes no `dpkg-query`; `ssh.service` segue `active`. Assim a tentativa avançou além da criação do backup, mas não concluiu a instalação dos pacotes. A mensagem específica do APT e o estado do manifesto ainda faltam; nenhum novo comando de instalação deve ser executado antes desse diagnóstico.
+
+O `apt-get --download-only` baixou 4.379 kB de arquivos Debian e terminou sem instalar pacotes; o plano exibiu 21 instalações e nenhuma remoção. Em comando separado, o mantenedor instalou Git pelos repositórios Debian e confirmou `git version 2.47.3`. Isso não explica a falha inicial nem comprova a instalação de PHP CLI e SQLite CLI. O build 000041 prepara `resume` para conferir o manifesto anterior e o hash de SSH, simular novamente o APT e registrar a saída integral da tentativa em log privado antes de verificar os pacotes e serviços. A execução na VPS e o checkout Git ainda dependem de evidência. O snapshot do provedor continua sendo o retorno integral de pacotes.
