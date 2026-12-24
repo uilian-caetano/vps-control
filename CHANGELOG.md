@@ -1,5 +1,9 @@
 # Histórico de alterações
 
+## 0.4.0 em desenvolvimento · build 000033
+
+- Preparada associação permanente do site DEV sintético ao inventário, com backup privado e reversão de estado sem apagar registros. Adicionado ativador HTTP em loopback para Nginx e PHP-FPM, com arquivos exclusivos, testes de sintaxe, reload verificado e rollback que preserva o conteúdo do site.
+
 ## 0.4.0 em desenvolvimento · build 000032
 
 - Adicionado ensaio temporário de virtual host Nginx e pool PHP-FPM para a conta DEV já provisionada. O teste confere HTTP 200 e a propriedade de um arquivo criado pelo PHP sob o UID do site, sem instalar configuração permanente.

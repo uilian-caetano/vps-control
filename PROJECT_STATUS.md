@@ -3,7 +3,7 @@
 | Campo | Situação |
 | --- | --- |
 | Versão | 0.4.0 em desenvolvimento |
-| Build | 000032 (desenvolvimento) · ensaio temporário Nginx e PHP-FPM validado na VM |
+| Build | 000033 (desenvolvimento) · associação e ativação HTTP permanentes preparadas; validação na VM pendente |
 | Fase 01 | Encerrada no escopo de arquitetura, agente e instalação inicial validados na VM Debian 13. |
 | Fase 02 | Encerrada no escopo DEV. Painel permanente em HTTPS, disparo automático do timer e rollback operacional validados na VM Debian 13. |
 | Fase 03 | Etapas 1 a 4 validadas na VM Debian 13 DEV. Dashboard, histórico, monitor local, reboot, rollback e reativação confirmados. Fase encerrada no escopo DEV. |
@@ -60,3 +60,5 @@ A primeira consulta de leitura do rascunho `fase4a` não encontrou a linha nem d
 O build 000031 associa um rascunho local à conta de site previamente provisionada. A operação root lê domínio e estado do SQLite privado, verifica identidade e diretórios sob a trava do provisionador e delega à conta sem privilégios do painel somente a transição condicional `draft` → `reserved`. O [CI Debian 13](https://github.com/uilian-caetano/vps-control/actions/runs/51405746959) passou nos testes da associação e nas regressões da Fase 04. Na VM, o pacote offline passou no SHA-256, quatro testes passaram e o bloco confirmou a associação em cópia temporária do banco com a reserva DEV existente. A saída registra preservação do SQLite permanente, dos serviços e das configurações. A associação no banco permanente, a ativação de Nginx/PHP-FPM e a integração via UI continuam pendentes.
 
 O build 000032 ensaiou um virtual host Nginx e um pool PHP-FPM temporários sob a conta DEV já provisionada. O teste usou porta, socket e arquivos em `/run`, conferiu a resposta HTTP e um arquivo criado sob o UID do site, e comparou o estado dos serviços permanentes antes e depois. O [CI Debian 13](https://github.com/uilian-caetano/vps-control/actions/runs/51575856144) passou. Na VM, o SHA-256 do pacote passou, o virtual host retornou HTTP 200 e o PHP executou sob UID dedicado. A saída confirmou preservação das configurações e dos serviços permanentes. Nenhuma configuração permanente foi ativada; a próxima atividade autorizada na Fase 04 é preparar a ativação controlada com backup e rollback.
+
+O preflight somente de leitura da VM confirmou SQLite no esquema 5 íntegro, conta DEV ativa, rascunho `fase4a` ainda ausente, destinos de configuração e conteúdo livres, portas 8080/8444 sem listener e Nginx e PHP-FPM ativos. O build 000033 prepara a associação do rascunho sintético ao SQLite permanente com backup privado e estado `reserved`, seguida de ativação HTTP em loopback com testes de sintaxe, reload, verificação de resposta e rollback que preserva o conteúdo. Os blocos offline estão prontos, mas CI e execução na VM ainda não foram validados. TLS local, DNS e medições permanecem pendentes.

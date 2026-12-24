@@ -84,6 +84,14 @@ Foi preparado um ensaio para o provisionamento já existente no DEV. O código g
 
 Na VM Debian 13 DEV, o mantenedor executou o bloco. Após a autenticação `sudo`, a saída confirmou `OK SHA-256 do ensaio runtime build 000032`, HTTP 200 no virtual host temporário e execução do PHP sob UID dedicado. O bloco terminou com `RESULTADO: Nginx e PHP-FPM temporários validados; configurações e serviços permanentes preservados.` O primeiro prompt de `sudo` recebeu uma tentativa inválida, seguida de execução bem-sucedida; isso não altera o resultado técnico do ensaio. A configuração permanente ainda não foi instalada.
 
+## Associação permanente e HTTP local · build 000033
+
+O preflight da VM Debian 13 confirmou esquema 5 íntegro, ausência do rascunho sintético, conta DEV ativa, quatro unidades de serviço ativas, destinos livres e portas 8080/8444 sem listener. A configuração Nginx inclui `sites-enabled`. Nenhum arquivo foi alterado pelo preflight.
+
+O instalador preparado cadastra ou confere o rascunho `fase4a.test` sob a conta sem privilégios do painel, guarda backup consistente do SQLite em diretório root privado e usa o comando de associação já ensaiado para marcar o estado `reserved`. A reversão volta o estado a `draft` sem apagar o registro ou restaurar por cima de sessões e auditoria. O ativador separado cria somente arquivos exclusivos para esse site, valida Nginx e PHP-FPM, recarrega os dois serviços, exige HTTP 200 pelo Host local e então muda o inventário para `active`. Seu rollback remove as configurações próprias e retorna a `reserved`, preservando o conteúdo do site. Ambos recusam colisões e divergências.
+
+Blocos offline preparados: `.local/reports/04-18-associar-site-dev.txt`, `.local/reports/04-18-rollback-associacao-site-dev.txt`, `.local/reports/04-19-ativar-site-http-dev.txt` e `.local/reports/04-19-rollback-site-http-dev.txt`. CI Debian 13 e execução na VM ainda pendentes. O listener permanece em loopback; DNS/TLS locais serão adicionados depois da validação de HTTP.
+
 ## Pendente
 
 Integração do inventário com o provisionador privilegiado, DNS, TLS, testes de isolamento, falha e rollback do ciclo completo, medição Lite e validação na VM. DNS público e emissão ACME exigem domínio controlado e ambiente externo apropriado. A fase não está encerrada.
