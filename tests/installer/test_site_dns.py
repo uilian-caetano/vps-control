@@ -11,6 +11,19 @@ from site_specs import SiteSpec  # noqa: E402
 
 
 class DnsTests(unittest.TestCase):
+    def test_ipv4_mapped_ahostsv6_is_not_aaaa(self):
+        site = SiteSpec('qa-site', 'qa.cdns.dev.br')
+
+        def fake_run(command, **_kwargs):
+            answer = ('191.252.241.116 STREAM qa.cdns.dev.br\n' if command[1] == 'ahostsv4'
+                      else '::ffff:191.252.241.116 STREAM qa.cdns.dev.br\n')
+            return SimpleNamespace(returncode=0, stdout=answer)
+
+        with patch('site_dns.subprocess.run', side_effect=fake_run):
+            data = lookup(site)
+        self.assertEqual(data['A'], {'status': 'resolvido', 'addresses': ['191.252.241.116']})
+        self.assertEqual(data['AAAA'], {'status': 'sem_registro', 'addresses': []})
+
     def test_only_validated_domain_is_queried(self):
         site = SiteSpec("demo", "demo.test", local=True)
         calls = []

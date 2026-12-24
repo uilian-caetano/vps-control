@@ -28,7 +28,9 @@ def lookup(site: SiteSpec, *, timeout: float = 3.0) -> dict:
                     parsed = ipaddress.ip_address(token)
                 except ValueError:
                     continue
-                if parsed.version == family:
+                # glibc may synthesize ::ffff:A.B.C.D for ahostsv6 when the
+                # domain has only an A record. It is not a published AAAA.
+                if parsed.version == family and not (family == 6 and parsed.ipv4_mapped):
                     addresses.add(str(parsed))
         result[str(family)] = {
             "status": "resolvido" if addresses else "sem_registro",

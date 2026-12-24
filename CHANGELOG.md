@@ -1,5 +1,9 @@
 # Histórico de alterações
 
+## 0.4.0 em desenvolvimento · build 000043
+
+- Corrigida a leitura DNS de `getent ahostsv6` para não contar endereços IPv4 mapeados (`::ffff:`) como registros AAAA publicados. A recusa anterior ocorreu antes de instalar o desafio HTTP-01.
+
 ## 0.4.0 em desenvolvimento · build 000042
 
 - Preparado instalador QA para o virtual host restrito ao desafio HTTP-01 na porta 80. Confere DNS público e IP aprovado, preserva o painel em loopback, guarda o estado do site padrão Nginx, testa sintaxe e resposta local, e oferece rollback do próprio virtual host. Nenhum certificado é emitido neste build.

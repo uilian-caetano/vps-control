@@ -3,7 +3,7 @@
 | Campo | Situação |
 | --- | --- |
 | Versão | 0.4.0 em desenvolvimento |
-| Build | 000042 (desenvolvimento) · desafio HTTP-01 QA preparado; instalação e ACME pendentes |
+| Build | 000043 (desenvolvimento) · leitura DNS corrigida para IPv4 mapeado; desafio QA pendente |
 | Fase 01 | Encerrada no escopo de arquitetura, agente e instalação inicial validados na VM Debian 13. |
 | Fase 02 | Encerrada no escopo DEV. Painel permanente em HTTPS, disparo automático do timer e rollback operacional validados na VM Debian 13. |
 | Fase 03 | Etapas 1 a 4 validadas na VM Debian 13 DEV. Dashboard, histórico, monitor local, reboot, rollback e reativação confirmados. Fase encerrada no escopo DEV. |
@@ -108,3 +108,5 @@ A primeira retomada parou antes da cópia devido a um SHA-256 transcrito incompl
 O mantenedor executou a retomada corrigida. A saída final confirma `1 timers listed`, `RESULTADO: painel HTTPS em loopback e timer ativos`, verificação `OK` do hash de `/etc/ssh/sshd_config` e `RESULTADO: painel QA em HTTPS no loopback, inventário migrado e SSH preservado`. A instalação do painel e a migração do inventário estão confirmadas na VPS pública. O acesso visual por túnel SSH, o DNS público, o site de QA e a emissão ACME ainda não foram comprovados nesta saída.
 
 O DNS público de `qa.cdns.dev.br` passou a retornar o IPv4 aprovado da VPS no servidor autoritativo Cloudflare e nos resolvedores 1.1.1.1/8.8.8.8, sem AAAA observado. O build 000042 prepara um virtual host Nginx exclusivo para o desafio HTTP-01 em porta 80, com verificação do DNS, backup da configuração padrão, teste local e rollback. A instalação na VPS, a prova de acesso externo à porta 80, a emissão Certbot e o site PHP público ainda dependem de evidência.
+
+A primeira execução do desafio QA conferiu os cinco hashes, mas parou em `DNS diverge do inventário de IP público` antes de criar o virtual host. O `getent ahostsv4` da VPS retornou o IPv4 aprovado; `ahostsv6` devolveu apenas `::ffff:` desse mesmo IPv4, sem registro AAAA real. O build 000043 exclui esses endereços IPv4 mapeados do resultado AAAA. O teste de regressão passa localmente; a retomada na VPS ainda depende de evidência.
