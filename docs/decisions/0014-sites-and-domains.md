@@ -12,6 +12,8 @@ Separar a validação pura de nomes e a geração de configuração da instalaç
 
 DNS, TLS e ativação de Nginx serão etapas separadas da criação do inventário. A publicação em endereço público e a emissão ACME exigirão domínio sob controle do mantenedor e homologação em VPS própria.
 
+Antes de uma futura emissão pública, a política `site_public_policy.py` exige que o domínio venha de um inventário validado, não seja local, tenha resposta A/AAAA completa dentro do prazo e corresponda exatamente aos IPs públicos aprovados pelo mantenedor. Ela não faz conexão ao IP resolvido, não emite certificado e não muda o Nginx. A verificação HTTP-01 precisará de conectividade pública na porta 80, conforme a [documentação oficial da Let's Encrypt](https://letsencrypt.org/docs/challenge-types/). A emissão e renovação ficam bloqueadas até existir domínio controlado e ambiente QA apropriado.
+
 ## Consequências
 
 Os modelos de configuração são dados inertes até serem aprovados por um instalador com verificação de destinos, sintaxe, permissões e restauração. Essa separação permite testar rejeição de entradas malformadas no Windows e no Debian sem tocar serviços existentes.

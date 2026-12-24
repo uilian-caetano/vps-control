@@ -112,6 +112,12 @@ No ensaio de rollback completo, a primeira captura mostra o rollback TLS recusad
 
 A conferência de leitura final passou: SHA-256 da configuração TLS `76f6a46078c4c1621431528232acb0e4ed904bd9e760a4f586103608763aec63`, inventário `('active', 'fase4a.test')`, quatro serviços `active` e HTTPS 200. O bloco terminou com `RESULTADO: runtime HTTP e TLS reativados; inventário, configuração e serviços íntegros.` Isso confirma o estado operacional após o ciclo; não determina a causa da recusa inicial do rollback TLS.
 
+## Falhas isoladas e política de emissão · build 000035
+
+Na VM DEV, o ensaio temporário `04-28-validar-falhas-isoladas-dev.txt` terminou com `RESULTADO`: Nginx recusou uma diretiva inválida em arquivo sob `/run`, o cliente TLS recusou um nome diferente do SAN, e os arquivos, o inventário e os quatro serviços permanentes conservaram o estado inicial. Nenhum serviço foi recarregado pelo ensaio.
+
+A política pura `site_public_policy.py` bloqueia domínios locais, IPs não globais, DNS indisponível, resposta de outro domínio e divergência entre A/AAAA e o inventário de IPs aprovado. Ela apenas avalia dados; não emite certificado nem altera a VM. Os testes sintéticos locais passaram. O bloco SHA-256 offline `04-29-validar-politica-publica-offline.txt` aguarda execução na VM. A emissão ACME HTTP-01 e a renovação requerem domínio controlado e QA com porta 80 pública, conforme a [documentação da Let's Encrypt](https://letsencrypt.org/docs/challenge-types/) e a [documentação do Certbot](https://eff-certbot.readthedocs.io/en/latest/man/certbot.html).
+
 ## Pendente
 
-Apurar, se necessário, a sequência do rollback TLS inicialmente recusado e registrar os testes de falha restantes. O DNS `.test` não respondeu dentro do limite; seu estado foi registrado sem modificar o resolvedor. DNS público e emissão ACME exigem domínio controlado e ambiente externo apropriado. A fase não está encerrada.
+Apurar, se necessário, a sequência do rollback TLS inicialmente recusado. Validar a política pública em Debian 13 e, quando houver domínio controlado e QA, implementar e homologar a emissão ACME e a renovação. O DNS `.test` não respondeu dentro do limite; seu estado foi registrado sem modificar o resolvedor. A fase não está encerrada.

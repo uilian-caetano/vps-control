@@ -1,5 +1,9 @@
 # Histórico de alterações
 
+## 0.4.0 em desenvolvimento · build 000035
+
+- Adicionada política pura que exige domínio público validado e correspondência exata entre A/AAAA e inventário de IPs globais antes de qualquer futura emissão ACME. O ensaio de falhas isoladas passou na VM: Nginx e TLS recusaram entradas inválidas sem alterar arquivos, inventário ou serviços permanentes.
+
 ## 0.4.0 em desenvolvimento · build 000034
 
 - Adicionado HTTPS local para `fase4a.test` em loopback, com CA e chave privadas, validação do nome e cadeia, backup da configuração HTTP, rollback e reativação. O runtime HTTP também pode ser reativado após rollback sem recriar o conteúdo do site.

@@ -3,7 +3,7 @@
 | Campo | Situação |
 | --- | --- |
 | Versão | 0.4.0 em desenvolvimento |
-| Build | 000034 (desenvolvimento) · HTTP e HTTPS locais ativos na VM; TLS, rollback, reboot e Lite validados no DEV |
+| Build | 000035 (desenvolvimento) · falhas isoladas validadas no DEV; política pública preparada |
 | Fase 01 | Encerrada no escopo de arquitetura, agente e instalação inicial validados na VM Debian 13. |
 | Fase 02 | Encerrada no escopo DEV. Painel permanente em HTTPS, disparo automático do timer e rollback operacional validados na VM Debian 13. |
 | Fase 03 | Etapas 1 a 4 validadas na VM Debian 13 DEV. Dashboard, histórico, monitor local, reboot, rollback e reativação confirmados. Fase encerrada no escopo DEV. |
@@ -70,3 +70,5 @@ Na execução posterior de `04-24b-confirmar-reboot-site-dev.txt`, o Boot ID pas
 No ensaio seguinte, a primeira tentativa de rollback TLS recusou o arquivo `/etc/nginx/sites-available/vps-site-fase4a.conf` por hash divergente, sem aplicar a mudança. Capturas posteriores mostram o rollback HTTP aprovado, seguido de reativação HTTP e TLS aprovadas, com quatro serviços ativos e HTTPS local verificado pelo ativador. Isso comprova a capacidade de remover e reativar o runtime HTTP, mas a sequência exata entre a recusa TLS e o rollback HTTP não está documentada. Foi preparado um bloco somente de leitura para conferir hash TLS final, inventário, serviços e resposta HTTPS antes de fechar o ciclo no registro.
 
 A conferência final na VM confirmou SHA-256 `76f6a46078c4c1621431528232acb0e4ed904bd9e760a4f586103608763aec63` da configuração TLS, inventário `active` para `fase4a.test`, quatro serviços ativos e resposta HTTPS 200. O bloco terminou com `RESULTADO: runtime HTTP e TLS reativados; inventário, configuração e serviços íntegros.` A causa da recusa no primeiro rollback TLS continua sem evidência suficiente; o site está operacional. Fase 04 permanece aberta para falhas restantes e homologação pública futura.
+
+O ensaio de falhas isoladas passou na VM: Nginx rejeitou diretiva inválida em arquivo temporário, TLS rejeitou nome incorreto e arquivos, inventário e serviços permanentes ficaram preservados. O build 000035 acrescenta política pura de pré-emissão pública: somente domínio não local, endereços globais e DNS A/AAAA completo e igual ao inventário aprovado. Quatro testes sintéticos locais passaram; o CI Debian 13 e o bloco offline na VM aguardam resultado. Não houve tentativa de emitir certificado público. Emissão ACME, renovação e DNS público seguem bloqueados pela ausência de domínio controlado e ambiente QA. A Fase 05 não foi autorizada.
