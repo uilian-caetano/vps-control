@@ -1,5 +1,9 @@
 # Histórico de alterações
 
+## 0.4.0 em desenvolvimento · build 000042
+
+- Preparado instalador QA para o virtual host restrito ao desafio HTTP-01 na porta 80. Confere DNS público e IP aprovado, preserva o painel em loopback, guarda o estado do site padrão Nginx, testa sintaxe e resposta local, e oferece rollback do próprio virtual host. Nenhum certificado é emitido neste build.
+
 ## 0.4.0 em desenvolvimento · build 000041
 
 - Preparada retomada da instalação base de QA após manifesto existente: valida estado e hash de SSH, simula novamente o APT e grava saída integral em log root privado para diagnóstico. O download APT passou e o Git 2.47.3 foi instalado separadamente na VPS; PHP CLI e SQLite CLI ainda aguardam verificação.
