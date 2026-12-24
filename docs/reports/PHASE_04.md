@@ -144,4 +144,6 @@ Na primeira tentativa na VPS pública, o mantenedor enviou apenas a mensagem fin
 
 O mantenedor propôs substituir os pacotes longos colados no terminal por entregas a partir do Git. A [decisão 0015](../decisions/0015-qa-git-delivery.md) define checkout em staging sem privilégios, commit e hashes fixados, instalador com backup e saúde e rollback separado. A transição depende do diagnóstico da instalação interrompida e da disponibilidade do Git e da confiança TLS na VPS; nenhuma atualização por Git foi executada ainda.
 
+A inspeção posterior de três comandos somente de leitura confirmou `/var/backups/vps-control-qa-base-000040` como diretório root `0700`, ausência de `git`, `php8.4-cli`, `php8.4-sqlite3` e `sqlite3` no `dpkg-query` e `ssh.service active`. Isso restringe a falha à etapa posterior à criação do diretório de backup, sem comprovar que o APT iniciou a instalação. A linha de erro do APT e o conteúdo do manifesto ainda precisam ser observados; a tentativa não deve ser repetida antes disso.
+
 Apurar, se necessário, a sequência do rollback TLS inicialmente recusado. Quando houver domínio controlado e QA, implementar e homologar a emissão ACME e a renovação. O DNS `.test` não respondeu dentro do limite; seu estado foi registrado sem modificar o resolvedor. A fase não está encerrada.
