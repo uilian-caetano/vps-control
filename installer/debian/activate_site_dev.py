@@ -67,9 +67,13 @@ def account():
         os.close(fd)
 
 
-def no_collision():
-    for path in (NGINX_AVAILABLE, NGINX_ENABLED, POOL, INDEX):
+def no_collision(*, reactivate=False):
+    for path in (NGINX_AVAILABLE, NGINX_ENABLED, POOL):
         require(not os.path.lexists(path), f'destino ocupado: {path}')
+    if reactivate:
+        checked_file(INDEX, metadata()['index_sha256'])
+    else:
+        require(not os.path.lexists(INDEX), f'destino ocupado: {INDEX}')
     with socket.socket() as listener:
         listener.bind(('127.0.0.1', 8080))
 
@@ -169,20 +173,24 @@ def remove_runtime(index=False):
         INDEX.unlink()
 
 
-def install():
+def install(reactivate=False):
     require(os.geteuid() == 0, 'requer root')
     bridge.safe_database(bridge.DATABASE)
     require(state() == 'reserved', 'site deve estar reservado no inventário')
     account()
     services()
-    no_collision()
-    create_backup()
+    no_collision(reactivate=reactivate)
+    if reactivate:
+        verify_backup()
+    else:
+        create_backup()
     owner = pwd.getpwnam(SITE.user)
     web = pwd.getpwnam('www-data')
     created = []
     try:
-        write_new(INDEX, INDEX_DATA, 0o640, owner.pw_uid, web.pw_gid)
-        created.append(INDEX)
+        if not reactivate:
+            write_new(INDEX, INDEX_DATA, 0o640, owner.pw_uid, web.pw_gid)
+            created.append(INDEX)
         write_new(POOL, SITE.fpm_pool().encode(), 0o644)
         created.append(POOL)
         write_new(NGINX_AVAILABLE, SITE.nginx_http().encode(), 0o644)
@@ -249,10 +257,10 @@ def rollback():
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument('action', choices=('install', 'rollback'))
+    parser.add_argument('action', choices=('install', 'rollback', 'reactivate'))
     action = parser.parse_args().action
-    if action == 'install':
-        install()
+    if action in ('install', 'reactivate'):
+        install(reactivate=action == 'reactivate')
     else:
         rollback()
 

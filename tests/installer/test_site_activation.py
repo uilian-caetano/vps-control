@@ -68,6 +68,15 @@ class SiteActivationTests(unittest.TestCase):
         self.assertEqual(self.current_state, 'active')
         self.assertTrue(activation.NGINX_ENABLED.is_symlink())
 
+    def test_reactivate_after_rollback_reuses_content_and_backup(self):
+        activation.install()
+        activation.rollback()
+        previous = activation.INDEX.read_bytes()
+        activation.install(reactivate=True)
+        self.assertEqual(self.current_state, 'active')
+        self.assertEqual(activation.INDEX.read_bytes(), previous)
+        self.assertTrue(activation.NGINX_ENABLED.is_symlink())
+
 
 if __name__ == '__main__':
     unittest.main()

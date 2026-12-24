@@ -1,5 +1,9 @@
 # Histórico de alterações
 
+## 0.4.0 em desenvolvimento · build 000034
+
+- Adicionado HTTPS local para `fase4a.test` em loopback, com CA e chave privadas, validação do nome e cadeia, backup da configuração HTTP, rollback e reativação. O runtime HTTP também pode ser reativado após rollback sem recriar o conteúdo do site.
+
 ## 0.4.0 em desenvolvimento · build 000033
 
 - Preparada associação permanente do site DEV sintético ao inventário, com backup privado e reversão de estado sem apagar registros. Adicionado ativador HTTP em loopback para Nginx e PHP-FPM, com arquivos exclusivos, testes de sintaxe, reload verificado e rollback que preserva o conteúdo do site.
