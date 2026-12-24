@@ -3,7 +3,7 @@
 | Campo | Situação |
 | --- | --- |
 | Versão | 0.4.0 em desenvolvimento |
-| Build | 000039 (desenvolvimento) · biblioteca de transação QA para certificado público; sem emissão pública |
+| Build | 000040 (desenvolvimento) · instalador restrito dos pacotes base de QA preparado; execução pendente |
 | Fase 01 | Encerrada no escopo de arquitetura, agente e instalação inicial validados na VM Debian 13. |
 | Fase 02 | Encerrada no escopo DEV. Painel permanente em HTTPS, disparo automático do timer e rollback operacional validados na VM Debian 13. |
 | Fase 03 | Etapas 1 a 4 validadas na VM Debian 13 DEV. Dashboard, histórico, monitor local, reboot, rollback e reativação confirmados. Fase encerrada no escopo DEV. |
@@ -86,3 +86,5 @@ Na VM Debian 13 DEV, o mantenedor executou `04-33-validar-transacao-qa-offline.t
 O mantenedor disponibilizou uma VPS pública de QA e registrou um domínio próprio para esta fase. O preflight somente de leitura confirmou Debian 13, 2 vCPUs, cerca de 1 GiB de RAM, disco com espaço livre, NTP sincronizado e SSH ativo. Nginx, PHP-FPM 8.4 e Certbot estão ausentes; portas 80 e 443 não possuem listener. O nome temporário do provedor resolveu localmente para `127.0.1.1`, portanto a saída da VPS não comprova seu DNS público; consulta externa confirmou o apontamento ao IP exibido no painel. O subdomínio de QA ainda não resolve. Nenhuma configuração foi alterada. O domínio e o IP específicos ficam no inventário privado em `.local/inventory/qa-publica.md`. Próximo passo: preparar instalação base e proteção do acesso SSH com backup e recuperação verificável; emissão ACME aguarda DNS de QA e porta 80 externa.
 
 Foi preparado o bloco privado `04-35-preinstalacao-base-qa.txt` para conferir a política efetiva de SSH, candidatos APT e simular a instalação de pacotes sem daemon. O [plano da Fase 04](docs/reports/PHASE_04_PLAN.md#preparação-da-vps-pública-de-qa) separa essa base da ativação de Nginx/PHP-FPM. A instalação de pacotes aguarda a saída dessa simulação, a confirmação do console de recuperação e um snapshot do provedor. Nenhum pacote foi instalado nesta atividade.
+
+A captura do preflight APT mostra simulação concluída sem remoções. O mantenedor confirmou acesso ao console e enviou captura de um ponto de restauração com estado `Disponível`; a restauração ainda não foi exercitada. O build 000040 prepara o instalador QA apenas para CA, Git, Python, PHP CLI/SQLite e SQLite CLI. Ele recusa remoções, upgrades de serviços protegidos, portas web ocupadas e destino de backup anterior, registra estado privado antes do APT e verifica SSH e portas depois. Nginx, PHP-FPM, Certbot, firewall e DNS não são configurados por esse instalador. Três testes locais da política APT passaram; CI Debian 13 e execução na VPS ainda aguardam evidência. Em caso de falha de pacote, o retorno integral é pelo ponto de restauração do provedor, não por remoção automática de dependências.

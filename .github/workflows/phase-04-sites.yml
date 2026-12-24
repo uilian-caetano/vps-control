@@ -5,12 +5,14 @@ on:
     branches: [main, "feature/**", "fix/**"]
     paths:
       - "installer/debian/site_*.py"
+      - "installer/debian/qa_base_packages.py"
       - "installer/debian/provision_site_account.py"
       - "installer/debian/bind_site_inventory.py"
       - "installer/debian/prepare_site_dev.py"
       - "installer/debian/activate_site_dev.py"
       - "installer/debian/activate_site_tls_dev.py"
       - "tests/installer/test_site_*.py"
+      - "tests/installer/test_qa_base_packages.py"
       - "tests/integration/site_account_provision_smoke.py"
       - "tests/integration/test_sites_inventory.php"
       - "database/migrations/005_sites_inventory.sql"
@@ -30,12 +32,14 @@ on:
   pull_request:
     paths:
       - "installer/debian/site_*.py"
+      - "installer/debian/qa_base_packages.py"
       - "installer/debian/provision_site_account.py"
       - "installer/debian/bind_site_inventory.py"
       - "installer/debian/prepare_site_dev.py"
       - "installer/debian/activate_site_dev.py"
       - "installer/debian/activate_site_tls_dev.py"
       - "tests/installer/test_site_*.py"
+      - "tests/installer/test_qa_base_packages.py"
       - "tests/integration/site_account_provision_smoke.py"
       - "tests/integration/test_sites_inventory.php"
       - "database/migrations/005_sites_inventory.sql"
@@ -73,6 +77,8 @@ jobs:
           persist-credentials: false
       - name: Validar modelos e políticas
         run: python3 -m unittest discover -s tests/installer -p 'test_site*.py' -v
+      - name: Validar plano APT da base QA
+        run: python3 -m unittest discover -s tests/installer -p 'test_qa_base_packages.py' -v
       - name: Criar e reverter duas contas no container
         env:
           VPS_CONTROL_CI_DISPOSABLE: "1"

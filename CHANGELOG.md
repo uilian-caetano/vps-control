@@ -1,5 +1,9 @@
 # Histórico de alterações
 
+## 0.4.0 em desenvolvimento · build 000040
+
+- Preparado instalador restrito da base QA sem daemon, com simulação APT, recusa de remoções e alterações de serviços protegidos, backup privado de estado e verificação do SSH após instalar. Não altera Nginx, PHP-FPM, Certbot, DNS ou firewall. A execução depende de snapshot do provedor.
+
 ## 0.4.0 em desenvolvimento · build 000039
 
 - Adicionada biblioteca de transação QA para instalação, renovação e rollback de certificados previamente preparados. Usa trava, gerações privadas, backup, validação antes de reload e restauração em falha. Testes descartáveis simulam serviços; não há comando público de implantação ou execução de Certbot.
