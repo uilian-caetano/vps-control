@@ -154,4 +154,6 @@ O bloco privado `04-39-instalar-painel-qa-git.txt` foi preparado para o bootstra
 
 A primeira execução desse bloco parou no instalador do agente com `No such file or directory: '/run/vps-qa-panel-root-000042/agent/src/server.py'`. O bloco omitiu `agent/` da cópia para staging root. O texto original foi corrigido para futuras instalações. A retomada `04-39b-retomar-painel-qa.txt` copia somente essa árvore, confere o SHA-256 do arquivo esperado e prossegue sem repetir APT ou Composer. O erro recebido não prova que o painel ou o agente tenham sido instalados; o resultado da retomada ainda é necessário.
 
+A primeira tentativa da retomada também parou antes da cópia: o SHA-256 do arquivo do agente havia sido transcrito com 55 caracteres, e `sha256sum` recusou a linha malformada. O digest foi recalculado do commit fixado e conferido com 64 caracteres em ambos os blocos privados. A instalação da aplicação permanece pendente.
+
 Apurar, se necessário, a sequência do rollback TLS inicialmente recusado. Quando houver domínio controlado e QA, implementar e homologar a emissão ACME e a renovação. O DNS `.test` não respondeu dentro do limite; seu estado foi registrado sem modificar o resolvedor. A fase não está encerrada.

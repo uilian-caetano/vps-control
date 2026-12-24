@@ -102,3 +102,5 @@ O mantenedor executou o bloco Git fixado do build 000041 na VPS. Os dois hashes 
 O bloco privado `04-39-instalar-painel-qa-git.txt` prepara o bootstrap do painel na VPS a partir de commit e hashes fixados, com Nginx e PHP-FPM padrão desabilitados, dependências Composer fixadas e painel dedicado em loopback. A execução ainda depende da saída do mantenedor. O ponto de restauração do provedor é o rollback integral de pacotes; emissão ACME e publicação DNS não fazem parte deste bloco.
 
 A primeira execução parou porque a cópia root do checkout não incluiu `agent/src/server.py`. O bloco foi corrigido e a retomada privada `04-39b-retomar-painel-qa.txt` foi preparada sem repetir APT nem Composer. A instalação do painel QA continua pendente da saída dessa retomada.
+
+A primeira retomada parou antes da cópia devido a um SHA-256 transcrito incompleto no TXT. O hash foi recalculado do commit e corrigido no bloco de retomada e no bloco original. Nenhum novo resultado de instalação foi recebido.
