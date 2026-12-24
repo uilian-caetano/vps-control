@@ -100,7 +100,11 @@ Na VM, a saída recebida confirma `OK SHA-256 do TLS local build 000034`, quatro
 
 A conferência independente encontrou inventário `active`, Nginx, PHP-FPM e painel ativos, HTTPS 200 com SAN `fase4a.test` e vencimento em 22/06/2027. A conta do site `fase4b` não pôde ler o arquivo de `fase4a`. O `getent ahostsv4 fase4a.test` ultrapassou 3 s e provocou uma exceção no bloco antes de imprimir `RESULTADO`. Isso indica resposta DNS local indisponível dentro do limite, não falha do HTTPS; o bloco privado foi ajustado para capturar e informar o timeout de cada família sem mudar o resolvedor.
 
+O mantenedor repetiu o bloco ajustado na VM: inventário `active`, quatro unidades ativas, HTTPS 200 com SAN e vencimento esperados, isolamento confirmado, `ahostsv4` e `ahostsv6` com `tempo esgotado`, e `RESULTADO` final. O domínio `.test` não tem resolução local comprovada; o acesso HTTPS foi validado por SNI e Host fixos em loopback.
+
 O rollback TLS retornou ao HTTP local preservando os certificados privados, e a reativação TLS seguinte passou; ambas as saídas confirmam SHA-256 e quatro serviços ativos. A medição Lite na VM registrou RAM estimada de 308,1 MiB em repouso e 315,1 MiB em carga, CPU de 2,1% e 4,1%, swap 0 MiB, zero OOM novo e 24 respostas HTTPS 200 com mediana de 19,8 ms e máximo de 47,7 ms. O Boot ID antes e depois do bloco de verificação foi o mesmo, `f5f2ed80-40c3-40de-83f7-f3b79a691a31`. Portanto, ainda não há evidência de reboot real; o teste de persistência não foi marcado como concluído. O bloco privado `04-24b-confirmar-reboot-site-dev.txt` exige ID diferente e verifica novamente o inventário e o HTTPS.
+
+A tentativa seguinte de confirmação retornou `PENDENTE: Boot ID não mudou`; a sessão SSH foi encerrada com `logout` e reaberta, sem evidência de `sudo reboot`. Essa reconexão não atende ao critério de persistência da VM.
 
 ## Pendente
 
