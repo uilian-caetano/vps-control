@@ -160,4 +160,6 @@ Na execução seguinte da retomada, o mantenedor enviou a saída final com timer
 
 Consulta DNS externa posterior mostrou `cdns.dev.br` ainda delegado aos nameservers automáticos do Registro.br e nenhum A/AAAA para `qa.cdns.dev.br`. A atribuição dos nameservers da zona Cloudflare precisa ser informada pelo mantenedor antes da troca de delegação; nenhuma alteração DNS foi feita nesta atividade. O desafio HTTP-01 e a emissão ACME permanecem bloqueados até a resolução do nome para o IP público aprovado e a conectividade externa na porta 80.
 
+Após o mantenedor informar a transição, consultas a 1.1.1.1 e 8.8.8.8 retornaram `fiona.ns.cloudflare.com` e `jeremy.ns.cloudflare.com` como NS de `cdns.dev.br`. A consulta A/AAAA de `qa.cdns.dev.br` não retornou endereço. A delegação está observada, mas o registro do subdomínio e sua correspondência com o IP aprovado ainda precisam ser confirmados antes de abrir o desafio HTTP-01 ou emitir certificado.
+
 Apurar, se necessário, a sequência do rollback TLS inicialmente recusado. Quando houver domínio controlado e QA, implementar e homologar a emissão ACME e a renovação. O DNS `.test` não respondeu dentro do limite; seu estado foi registrado sem modificar o resolvedor. A fase não está encerrada.
