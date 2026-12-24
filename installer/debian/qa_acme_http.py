@@ -155,6 +155,7 @@ def install(site, expected_ip):
         run('/usr/sbin/nginx', '-t')
         run('/usr/bin/systemctl', 'enable', '--now', 'nginx.service')
         verify(site)
+        write_new(challenge / 'vps-control-external-probe', b'qa-external-ready\n', 0o644)
     except Exception:
         run('/usr/bin/systemctl', 'disable', '--now', 'nginx.service')
         if enabled.is_symlink() and os.readlink(enabled) == str(config):
