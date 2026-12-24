@@ -73,7 +73,7 @@ class TransactionTests(unittest.TestCase):
                     config=self.config, releases=self.releases, backups=self.backups,
                     lock=self.locks / 'sample.lock', expected_config_sha256=digest(self.config.read_bytes()),
                     preflight=self.preflight, nginx_test=self.nginx_test, reload=self.reload,
-                    probe=self.probe_new, validator=self.validator)
+                    probe=self.probe_new, probe_previous=self.probe_old, validator=self.validator)
 
     def test_install_renew_and_explicit_rollback(self):
         first = release(self.site, **self.args())
@@ -87,7 +87,7 @@ class TransactionTests(unittest.TestCase):
         rollback(self.site, second, config=self.config, backups=self.backups,
                  lock=self.locks / 'sample.lock', expected_active_sha256=digest(self.config.read_bytes()),
                  preflight=self.preflight, nginx_test=self.nginx_test, reload=self.reload,
-                 probe=self.probe_old)
+                 probe=self.probe_old, probe_active=self.probe_old)
         self.assertEqual(self.config.read_bytes(), active)
         self.assertEqual((self.releases / first / 'cert.pem').read_bytes(), b'cert-v1')
         self.assertEqual((self.releases / second / 'cert.pem').read_bytes(), b'cert-v2')
@@ -122,7 +122,7 @@ class TransactionTests(unittest.TestCase):
             rollback(self.site, generation, config=self.config, backups=self.backups,
                      lock=self.locks / 'sample.lock', expected_active_sha256=digest(active),
                      preflight=self.preflight, nginx_test=self.nginx_test, reload=self.reload,
-                     probe=self.probe_old)
+                     probe=self.probe_old, probe_active=self.probe_old)
         self.assertEqual(self.config.read_bytes(), active)
 
     def test_tamper_and_local_site_are_rejected_before_change(self):

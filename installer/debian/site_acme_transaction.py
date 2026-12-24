@@ -85,7 +85,7 @@ def _nginx(site: SiteSpec, cert: Path, key: Path) -> bytes:
 
 def release(site: SiteSpec, *, cert: Path, chain: Path, key: Path, trust: Path,
             config: Path, releases: Path, backups: Path, lock: Path,
-            expected_config_sha256: str, preflight, nginx_test, reload, probe,
+            expected_config_sha256: str, preflight, nginx_test, reload, probe, probe_previous,
             validator=validate_certificate) -> str:
     """Install or renew from staged files, restoring the old config on failure.
 
@@ -138,6 +138,7 @@ def release(site: SiteSpec, *, cert: Path, chain: Path, key: Path, trust: Path,
                     _replace(config, old, 0o644)
                     nginx_test()
                     reload()
+                    probe_previous(site.domain)
                 except Exception as rollback_error:
                     raise RuntimeError('falha na liberação e na restauração; backup preservado') from rollback_error
             raise RuntimeError('liberação recusada; configuração anterior restaurada') from error
@@ -145,7 +146,7 @@ def release(site: SiteSpec, *, cert: Path, chain: Path, key: Path, trust: Path,
 
 
 def rollback(site: SiteSpec, generation: str, *, config: Path, backups: Path, lock: Path,
-             expected_active_sha256: str, preflight, nginx_test, reload, probe) -> None:
+             expected_active_sha256: str, preflight, nginx_test, reload, probe, probe_active) -> None:
     """Explicit rollback under the same per-site lock; preserves both generations."""
     plan(site)
     if not isinstance(generation, str) or len(generation) != 24 or any(c not in '0123456789abcdef' for c in generation):
@@ -177,4 +178,5 @@ def rollback(site: SiteSpec, generation: str, *, config: Path, backups: Path, lo
             _replace(config, active, 0o644)
             nginx_test()
             reload()
+            probe_active(site.domain)
             raise RuntimeError('rollback recusado; configuração ativa restaurada') from error
