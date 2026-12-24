@@ -94,7 +94,9 @@ Blocos offline preparados: `.local/reports/04-18-associar-site-dev.txt`, `.local
 
 ## TLS local do site DEV · build 000034
 
-O instalador de TLS preparado duplica somente o virtual host sintético, adicionando o listener `127.0.0.1:8444` com certificado para `fase4a.test` assinado por CA local privada. A CA e a chave do site ficam em diretório root privado. O bloco confere o hash da configuração HTTP instalada, os serviços e o inventário antes de mudar Nginx. Faz backup privado da configuração, testa `nginx -t`, recarrega Nginx e verifica HTTPS 200 com validação da CA e do nome. Em falha restaura a configuração HTTP. O rollback preserva os certificados para reativação, e a reativação HTTP também reutiliza o arquivo do site depois de rollback. A validação na VM e a medição Lite estão pendentes.
+O instalador de TLS duplica somente o virtual host sintético, adicionando o listener `127.0.0.1:8444` com certificado para `fase4a.test` assinado por CA local privada. A CA e a chave do site ficam em diretório root privado. O bloco confere o hash da configuração HTTP instalada, os serviços e o inventário antes de mudar Nginx. Faz backup privado da configuração, testa `nginx -t`, recarrega Nginx e verifica HTTPS 200 com validação da CA e do nome. Em falha restaura a configuração HTTP. O rollback preserva os certificados para reativação, e a reativação HTTP também reutiliza o arquivo do site depois de rollback. O [CI Debian 13](https://github.com/uilian-caetano/vps-control/actions/runs/51581626111) passou nos testes de configuração, recusa de alteração divergente e reativação HTTP.
+
+Na VM, a saída recebida confirma `OK SHA-256 do TLS local build 000034`, quatro serviços ativos e `RESULTADO: HTTPS DEV em loopback ativo, certificado local validado; HTTP e painel preservados.` O instalador exige uma consulta HTTPS 200 com CA e nome verificados antes desse resultado. Ainda faltam uma conferência de leitura independente, o ensaio de rollback/reativação e o reboot. Os blocos privados estão em `.local/reports/04-20-*` e `.local/reports/04-22-verificar-site-tls-dev.txt`.
 
 ## Pendente
 
