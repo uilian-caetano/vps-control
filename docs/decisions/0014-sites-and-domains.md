@@ -18,6 +18,8 @@ O modelo `site_acme_plan.py` chama a política novamente antes de gerar a config
 
 A validação pós-emissão deve conferir a cadeia até uma CA confiável, a finalidade de servidor TLS, o nome esperado e o prazo restante antes de qualquer troca de configuração. A chave privada precisa corresponder à chave pública do certificado e permanecer em arquivo privado. `site_acme_certificate.py` aplica essas verificações com OpenSSL em arquivos preparados, sem reload ou cópia de segredos. A [documentação do OpenSSL](https://docs.openssl.org/3.0/man1/openssl-verification-options/) descreve as opções de cadeia, finalidade e nome; o [comando x509](https://docs.openssl.org/master/man1/openssl-x509/) oferece a checagem de vencimento. A futura implantação QA ainda precisa conferir a origem dos arquivos do Certbot e refazer a validação sob uma trava antes do reload.
 
+O modelo inerte `site_acme_release.py` fixa a ordem da futura transação QA: trava por site, backup verificável, emissão em staging, validação do certificado, teste de sintaxe, troca atômica, reload e prova HTTPS. O rollback deverá restaurar a geração anterior sob a mesma trava. O executor privilegiado e a homologação em QA ainda não existem.
+
 ## Consequências
 
 Os modelos de configuração são dados inertes até serem aprovados por um instalador com verificação de destinos, sintaxe, permissões e restauração. Essa separação permite testar rejeição de entradas malformadas no Windows e no Debian sem tocar serviços existentes.

@@ -1,5 +1,9 @@
 # Histórico de alterações
 
+## 0.4.0 em desenvolvimento · build 000038
+
+- Preparado modelo inerte da sequência de implantação e rollback de certificado público em QA, com escopo por site, trava, backup, validação antes de reload e teste HTTPS posterior. Não executa Certbot nem altera serviços.
+
 ## 0.4.0 em desenvolvimento · build 000037
 
 - Adicionada validação prévia de certificado público com OpenSSL: cadeia de confiança, finalidade de servidor, nome, validade mínima e correspondência entre certificado e chave privada. Testes usam certificados sintéticos descartáveis e incluem recusa de nome, prazo, chave e symlink inválidos. Nenhuma configuração ou certificado real foi alterado.

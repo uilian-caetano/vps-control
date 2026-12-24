@@ -128,4 +128,6 @@ O validador `site_acme_certificate.py` confere arquivos regulares e chave privad
 
 ## Pendente
 
+O build 000038 acrescentou `site_acme_release.py`, um modelo inerte da transação de liberação QA. Dois testes locais confirmaram o escopo dos caminhos, a recusa de site local e a ordem entre validação, teste de sintaxe e reload. O teste no Debian 13 e a implementação do executor privilegiado ainda não foram realizados; não houve alteração da VM DEV.
+
 Apurar, se necessário, a sequência do rollback TLS inicialmente recusado. Quando houver domínio controlado e QA, implementar e homologar a emissão ACME e a renovação. O DNS `.test` não respondeu dentro do limite; seu estado foi registrado sem modificar o resolvedor. A fase não está encerrada.
