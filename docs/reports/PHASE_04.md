@@ -80,7 +80,7 @@ O [CI Debian 13](https://github.com/uilian-caetano/vps-control/actions/runs/5140
 
 ## Runtime isolado de site · build 000032
 
-Foi preparado um ensaio para o provisionamento já existente no DEV. O código gera a partir de `SiteSpec` um pool PHP-FPM e um virtual host Nginx em árvore temporária sob `/run`, altera apenas os caminhos e a porta dessa árvore, testa a sintaxe, inicia processos separados e faz uma consulta HTTP com `Host` fixo. A resposta exige HTTP 200 e o PHP deve criar um arquivo cujo UID seja o da conta do site. O ensaio encerra os processos, remove a árvore temporária e confere o estado dos serviços permanentes. O bloco offline está em `.local/reports/04-16-validar-runtime-sites-dev.txt`. CI Debian 13 e VM ainda pendentes; não há instalação permanente de Nginx ou PHP-FPM nesta entrega.
+Foi preparado um ensaio para o provisionamento já existente no DEV. O código gera a partir de `SiteSpec` um pool PHP-FPM e um virtual host Nginx em árvore temporária sob `/run`, altera apenas os caminhos e a porta dessa árvore, testa a sintaxe, inicia processos separados e faz uma consulta HTTP com `Host` fixo. A resposta exige HTTP 200 e o PHP deve criar um arquivo cujo UID seja o da conta do site. O ensaio encerra os processos, remove a árvore temporária e confere o estado dos serviços permanentes. O [CI Debian 13](https://github.com/uilian-caetano/vps-control/actions/runs/51575856144) passou com conta real em container descartável. O bloco offline está em `.local/reports/04-16-validar-runtime-sites-dev.txt`. A execução na VM ainda está pendente; não há instalação permanente de Nginx ou PHP-FPM nesta entrega.
 
 ## Pendente
 
