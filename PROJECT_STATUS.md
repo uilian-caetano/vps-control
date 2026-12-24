@@ -3,7 +3,7 @@
 | Campo | Situação |
 | --- | --- |
 | Versão | 0.4.0 em desenvolvimento |
-| Build | 000032 (desenvolvimento) · ensaio temporário Nginx e PHP-FPM preparado; validação na VM pendente |
+| Build | 000032 (desenvolvimento) · ensaio temporário Nginx e PHP-FPM validado na VM |
 | Fase 01 | Encerrada no escopo de arquitetura, agente e instalação inicial validados na VM Debian 13. |
 | Fase 02 | Encerrada no escopo DEV. Painel permanente em HTTPS, disparo automático do timer e rollback operacional validados na VM Debian 13. |
 | Fase 03 | Etapas 1 a 4 validadas na VM Debian 13 DEV. Dashboard, histórico, monitor local, reboot, rollback e reativação confirmados. Fase encerrada no escopo DEV. |
@@ -59,4 +59,4 @@ A primeira consulta de leitura do rascunho `fase4a` não encontrou a linha nem d
 
 O build 000031 associa um rascunho local à conta de site previamente provisionada. A operação root lê domínio e estado do SQLite privado, verifica identidade e diretórios sob a trava do provisionador e delega à conta sem privilégios do painel somente a transição condicional `draft` → `reserved`. O [CI Debian 13](https://github.com/uilian-caetano/vps-control/actions/runs/51405746959) passou nos testes da associação e nas regressões da Fase 04. Na VM, o pacote offline passou no SHA-256, quatro testes passaram e o bloco confirmou a associação em cópia temporária do banco com a reserva DEV existente. A saída registra preservação do SQLite permanente, dos serviços e das configurações. A associação no banco permanente, a ativação de Nginx/PHP-FPM e a integração via UI continuam pendentes.
 
-O build 000032 prepara um ensaio temporário do virtual host Nginx e do pool PHP-FPM sob a conta DEV já provisionada. O teste usa porta, socket e arquivos em `/run`, confere a resposta HTTP e um arquivo criado sob o UID do site, e compara o estado dos serviços permanentes antes e depois. O [CI Debian 13](https://github.com/uilian-caetano/vps-control/actions/runs/51575856144) passou; falta a execução na VM. Nenhuma configuração permanente foi ativada.
+O build 000032 ensaiou um virtual host Nginx e um pool PHP-FPM temporários sob a conta DEV já provisionada. O teste usou porta, socket e arquivos em `/run`, conferiu a resposta HTTP e um arquivo criado sob o UID do site, e comparou o estado dos serviços permanentes antes e depois. O [CI Debian 13](https://github.com/uilian-caetano/vps-control/actions/runs/51575856144) passou. Na VM, o SHA-256 do pacote passou, o virtual host retornou HTTP 200 e o PHP executou sob UID dedicado. A saída confirmou preservação das configurações e dos serviços permanentes. Nenhuma configuração permanente foi ativada; a próxima atividade autorizada na Fase 04 é preparar a ativação controlada com backup e rollback.
