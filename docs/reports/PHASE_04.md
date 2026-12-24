@@ -78,6 +78,10 @@ O comando `bind_site_inventory.py` aceita um identificador, lê domínio e estad
 
 O [CI Debian 13](https://github.com/uilian-caetano/vps-control/actions/runs/51405746959) passou nos testes da associação e nas regressões da Fase 04. O bloco offline `.local/reports/04-15-validar-associacao-inventario-dev.txt` verifica o SHA-256, executa os testes e copia o SQLite permanente para um diretório temporário privado. Insere apenas na cópia um rascunho sintético correspondente à conta DEV já provisionada, faz a associação e verifica o estado resultante. Na VM, a captura confirma `OK SHA-256 da associação build 000031`, quatro testes aprovados e o resultado de associação da conta DEV ao rascunho na cópia temporária. A saída registra preservação do SQLite permanente, dos serviços e das configurações. Nenhum registro do banco permanente foi associado por este ensaio.
 
+## Runtime isolado de site · build 000032
+
+Foi preparado um ensaio para o provisionamento já existente no DEV. O código gera a partir de `SiteSpec` um pool PHP-FPM e um virtual host Nginx em árvore temporária sob `/run`, altera apenas os caminhos e a porta dessa árvore, testa a sintaxe, inicia processos separados e faz uma consulta HTTP com `Host` fixo. A resposta exige HTTP 200 e o PHP deve criar um arquivo cujo UID seja o da conta do site. O ensaio encerra os processos, remove a árvore temporária e confere o estado dos serviços permanentes. O bloco offline está em `.local/reports/04-16-validar-runtime-sites-dev.txt`. CI Debian 13 e VM ainda pendentes; não há instalação permanente de Nginx ou PHP-FPM nesta entrega.
+
 ## Pendente
 
 Integração do inventário com o provisionador privilegiado, DNS, TLS, testes de isolamento, falha e rollback do ciclo completo, medição Lite e validação na VM. DNS público e emissão ACME exigem domínio controlado e ambiente externo apropriado. A fase não está encerrada.

@@ -3,7 +3,7 @@
 | Campo | Situação |
 | --- | --- |
 | Versão | 0.4.0 em desenvolvimento |
-| Build | 000031 (desenvolvimento) · associação de inventário e conta validada em cópia temporária na VM |
+| Build | 000032 (desenvolvimento) · ensaio temporário Nginx e PHP-FPM preparado; validação na VM pendente |
 | Fase 01 | Encerrada no escopo de arquitetura, agente e instalação inicial validados na VM Debian 13. |
 | Fase 02 | Encerrada no escopo DEV. Painel permanente em HTTPS, disparo automático do timer e rollback operacional validados na VM Debian 13. |
 | Fase 03 | Etapas 1 a 4 validadas na VM Debian 13 DEV. Dashboard, histórico, monitor local, reboot, rollback e reativação confirmados. Fase encerrada no escopo DEV. |
@@ -58,3 +58,5 @@ Na reativação pela VM, o SHA-256 do build 000026 passou, o backup foi conferid
 A primeira consulta de leitura do rascunho `fase4a` não encontrou a linha nem domínio associado, embora o esquema 5 permanecesse íntegro. A captura posterior do navegador mostra `/sites` autenticado, com um rascunho cadastrado sob outro identificador. Assim, a consulta não correspondia ao registro exibido; não há evidência de falha na criação. O build 000028 adiciona menu principal nas páginas de visão geral e sites, com teste local de renderização aprovado. As duas primeiras tentativas foram recusadas com segurança por divergência e transcrição incompleta do hash do template. O build 000030 corrigiu o SHA-256. A VM confirmou o pacote offline, a instalação do menu e as verificações HTTPS e de serviços. Capturas posteriores mostram o menu e a indicação da seção atual em `/admin` e `/sites`, com métricas e rascunho visíveis. O clique entre as seções não foi registrado separadamente.
 
 O build 000031 associa um rascunho local à conta de site previamente provisionada. A operação root lê domínio e estado do SQLite privado, verifica identidade e diretórios sob a trava do provisionador e delega à conta sem privilégios do painel somente a transição condicional `draft` → `reserved`. O [CI Debian 13](https://github.com/uilian-caetano/vps-control/actions/runs/51405746959) passou nos testes da associação e nas regressões da Fase 04. Na VM, o pacote offline passou no SHA-256, quatro testes passaram e o bloco confirmou a associação em cópia temporária do banco com a reserva DEV existente. A saída registra preservação do SQLite permanente, dos serviços e das configurações. A associação no banco permanente, a ativação de Nginx/PHP-FPM e a integração via UI continuam pendentes.
+
+O build 000032 prepara um ensaio temporário do virtual host Nginx e do pool PHP-FPM sob a conta DEV já provisionada. O teste usa porta, socket e arquivos em `/run`, confere a resposta HTTP e um arquivo criado sob o UID do site, e compara o estado dos serviços permanentes antes e depois. Ainda faltam o CI Debian 13 e a execução na VM; nenhuma configuração permanente foi ativada.

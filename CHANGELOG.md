@@ -1,5 +1,9 @@
 # Histórico de alterações
 
+## 0.4.0 em desenvolvimento · build 000032
+
+- Adicionado ensaio temporário de virtual host Nginx e pool PHP-FPM para a conta DEV já provisionada. O teste confere HTTP 200 e a propriedade de um arquivo criado pelo PHP sob o UID do site, sem instalar configuração permanente.
+
 ## 0.4.0 em desenvolvimento · build 000031
 
 - Adicionada associação controlada entre rascunho do inventário e conta de site já provisionada: o comando root confere o manifesto e os diretórios sob trava, e a conta do painel altera apenas o estado do registro correspondente. Preparado ensaio com cópia temporária do SQLite.

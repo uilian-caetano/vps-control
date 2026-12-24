@@ -19,6 +19,7 @@ on:
       - "src/bin/sites-inventory.php"
       - "installer/debian/manage_inventory_dev.py"
       - "tests/integration/site_inventory_upgrade_smoke.py"
+      - "tests/integration/site_runtime_smoke.py"
       - "installer/debian/enable_sites_route_dev.py"
       - "installer/templates/vps-control-panel.nginx.conf"
       - "tests/installer/test_sites_route.py"
@@ -40,6 +41,7 @@ on:
       - "src/bin/sites-inventory.php"
       - "installer/debian/manage_inventory_dev.py"
       - "tests/integration/site_inventory_upgrade_smoke.py"
+      - "tests/integration/site_runtime_smoke.py"
       - "installer/debian/enable_sites_route_dev.py"
       - "installer/templates/vps-control-panel.nginx.conf"
       - "tests/installer/test_sites_route.py"
@@ -57,7 +59,7 @@ jobs:
       - name: Preparar dependências no container descartável
         run: |
           apt-get update --error-on=any
-          apt-get install -y --no-install-recommends ca-certificates git passwd python3 systemd-standalone-sysusers php8.4-cli php8.4-sqlite3
+          apt-get install -y --no-install-recommends ca-certificates git passwd python3 systemd-standalone-sysusers php8.4-cli php8.4-sqlite3 php8.4-fpm nginx
           getent group www-data >/dev/null || groupadd --system www-data
           useradd --system --no-create-home --shell /usr/sbin/nologin vps-control-panel
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
@@ -69,6 +71,13 @@ jobs:
         env:
           VPS_CONTROL_CI_DISPOSABLE: "1"
         run: python3 -I -B tests/integration/site_account_provision_smoke.py
+      - name: Validar Nginx e PHP-FPM temporários por UID de site
+        env:
+          VPS_CONTROL_CI_DISPOSABLE: "1"
+        run: |
+          python3 -I -B installer/debian/provision_site_account.py install fase4a fase4a.test
+          python3 -I -B tests/integration/site_runtime_smoke.py
+          python3 -I -B installer/debian/provision_site_account.py rollback fase4a
       - name: Validar migração e inventário privados
         run: php8.4 tests/integration/test_sites_inventory.php
       - name: Validar rota Nginx do painel
