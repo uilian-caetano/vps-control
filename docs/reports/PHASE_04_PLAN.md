@@ -33,3 +33,11 @@
 ## Limite da VM DEV
 
 DNS público e Let’s Encrypt não podem ser aceitos sem um domínio controlado e uma VPS de teste com conectividade pública. Esses itens serão implementados, mas permanecerão pendentes de homologação externa. Nenhum serviço permanente da VM será alterado antes do pacote ser revisado e de uma validação isolada. A Fase 05 não começa sem nova autorização.
+
+## Preparação da VPS pública de QA
+
+O preflight inicial confirmou Debian 13 com recursos compatíveis com o perfil Lite e SSH ativo; Nginx, PHP-FPM e Certbot ainda não estão instalados. O nome temporário do provedor serve para acesso inicial, sem emissão ACME. O subdomínio próprio de QA aguarda publicação DNS. Host e IP ficam apenas no inventário privado.
+
+A preparação começa com simulação APT e leitura da configuração efetiva de SSH, sem alterações. A primeira instalação deverá limitar-se a pacotes sem daemon: CA, Git, Python, PHP CLI com SQLite e SQLite CLI. Antes de executar APT, confirmar no painel do provedor o acesso ao console de recuperação e criar um snapshot. Registrar o conjunto de pacotes e o hash da configuração SSH anterior. Após a instalação, conferir SSH, portas 80/443 e recursos. A reversão integral de pacotes dependerá do snapshot do provedor; não remover dependências automaticamente na VPS.
+
+Nginx, PHP-FPM, firewall e o painel serão preparados em etapa separada, com configuração testada antes de ativar serviços. O painel administrativo continuará em loopback. Certbot e o desafio HTTP-01 só serão ativados após a publicação DNS do domínio controlado, conferência da porta 80 externa e backup verificável. O DNS e os serviços de outros domínios do mantenedor permanecem fora do escopo.
