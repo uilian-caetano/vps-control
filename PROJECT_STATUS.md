@@ -3,7 +3,7 @@
 | Campo | Situação |
 | --- | --- |
 | Versão | 0.4.0 em desenvolvimento |
-| Build | 000041 (desenvolvimento) · base de pacotes QA instalada; aplicação e serviços web pendentes |
+| Build | 000041 (desenvolvimento) · base e painel QA instalados em loopback; site público e ACME pendentes |
 | Fase 01 | Encerrada no escopo de arquitetura, agente e instalação inicial validados na VM Debian 13. |
 | Fase 02 | Encerrada no escopo DEV. Painel permanente em HTTPS, disparo automático do timer e rollback operacional validados na VM Debian 13. |
 | Fase 03 | Etapas 1 a 4 validadas na VM Debian 13 DEV. Dashboard, histórico, monitor local, reboot, rollback e reativação confirmados. Fase encerrada no escopo DEV. |
@@ -104,3 +104,5 @@ O bloco privado `04-39-instalar-painel-qa-git.txt` prepara o bootstrap do painel
 A primeira execução parou porque a cópia root do checkout não incluiu `agent/src/server.py`. O bloco foi corrigido e a retomada privada `04-39b-retomar-painel-qa.txt` foi preparada sem repetir APT nem Composer. A instalação do painel QA continua pendente da saída dessa retomada.
 
 A primeira retomada parou antes da cópia devido a um SHA-256 transcrito incompleto no TXT. O hash foi recalculado do commit e corrigido no bloco de retomada e no bloco original. Nenhum novo resultado de instalação foi recebido.
+
+O mantenedor executou a retomada corrigida. A saída final confirma `1 timers listed`, `RESULTADO: painel HTTPS em loopback e timer ativos`, verificação `OK` do hash de `/etc/ssh/sshd_config` e `RESULTADO: painel QA em HTTPS no loopback, inventário migrado e SSH preservado`. A instalação do painel e a migração do inventário estão confirmadas na VPS pública. O acesso visual por túnel SSH, o DNS público, o site de QA e a emissão ACME ainda não foram comprovados nesta saída.
