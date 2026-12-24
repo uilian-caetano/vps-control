@@ -6,6 +6,7 @@ on:
     paths:
       - "installer/debian/site_*.py"
       - "installer/debian/qa_base_packages.py"
+      - "installer/debian/qa_acme_http.py"
       - "installer/debian/provision_site_account.py"
       - "installer/debian/bind_site_inventory.py"
       - "installer/debian/prepare_site_dev.py"
@@ -33,6 +34,7 @@ on:
     paths:
       - "installer/debian/site_*.py"
       - "installer/debian/qa_base_packages.py"
+      - "installer/debian/qa_acme_http.py"
       - "installer/debian/provision_site_account.py"
       - "installer/debian/bind_site_inventory.py"
       - "installer/debian/prepare_site_dev.py"
