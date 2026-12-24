@@ -14,6 +14,8 @@ DNS, TLS e ativação de Nginx serão etapas separadas da criação do inventár
 
 Antes de uma futura emissão pública, a política `site_public_policy.py` exige que o domínio venha de um inventário validado, não seja local, tenha resposta A/AAAA completa dentro do prazo e corresponda exatamente aos IPs públicos aprovados pelo mantenedor. Ela não faz conexão ao IP resolvido, não emite certificado e não muda o Nginx. A verificação HTTP-01 precisará de conectividade pública na porta 80, conforme a [documentação oficial da Let's Encrypt](https://letsencrypt.org/docs/challenge-types/). A emissão e renovação ficam bloqueadas até existir domínio controlado e ambiente QA apropriado.
 
+O modelo `site_acme_plan.py` chama a política novamente antes de gerar a configuração e os argumentos. O virtual host proposto serviria apenas `/.well-known/acme-challenge/` do webroot isolado e retornaria 404 no restante. O Certbot seria invocado por vetor de argumentos, sem shell, no modo `certonly --webroot`, conforme a [documentação oficial do Certbot](https://eff-certbot.readthedocs.io/en/stable/using.html). O modelo é dado inerte: não instala Nginx, não executa Certbot e não altera a VM DEV. Um instalador QA futuro ainda precisará validar conectividade externa, contato, posse do domínio, certificado emitido, backup, reload e rollback.
+
 ## Consequências
 
 Os modelos de configuração são dados inertes até serem aprovados por um instalador com verificação de destinos, sintaxe, permissões e restauração. Essa separação permite testar rejeição de entradas malformadas no Windows e no Debian sem tocar serviços existentes.

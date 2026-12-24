@@ -1,5 +1,9 @@
 # Histórico de alterações
 
+## 0.4.0 em desenvolvimento · build 000036
+
+- Adicionado modelo inerte de virtual host HTTP-01 na porta 80 e vetor de argumentos Certbot webroot, construídos somente após validação de domínio, DNS e IPs públicos. Inclui recusas para domínio local, DNS divergente e contato inválido. Nenhuma emissão ou alteração de serviços foi feita.
+
 ## 0.4.0 em desenvolvimento · build 000035
 
 - Adicionada política pura que exige domínio público validado e correspondência exata entre A/AAAA e inventário de IPs globais antes de qualquer futura emissão ACME. O ensaio de falhas isoladas passou na VM: Nginx e TLS recusaram entradas inválidas sem alterar arquivos, inventário ou serviços permanentes.

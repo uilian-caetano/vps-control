@@ -118,6 +118,10 @@ Na VM DEV, o ensaio temporário `04-28-validar-falhas-isoladas-dev.txt` terminou
 
 A política pura `site_public_policy.py` bloqueia domínios locais, IPs não globais, DNS indisponível, resposta de outro domínio e divergência entre A/AAAA e o inventário de IPs aprovado. Ela apenas avalia dados; não emite certificado nem altera a VM. Os testes sintéticos locais e o [CI Debian 13](https://github.com/uilian-caetano/vps-control/actions/runs/51592715958) passaram. Na VM Debian 13, o bloco offline `04-29-validar-politica-publica-offline.txt` concluiu seis testes em 0,011 s e terminou com `RESULTADO: política de DNS público e emissão recusou entradas inseguras; VM preservada.` A saída enviada não inclui a linha inicial do SHA-256; o bloco a confere antes de executar os testes. A emissão ACME HTTP-01 e a renovação requerem domínio controlado e QA com porta 80 pública, conforme a [documentação da Let's Encrypt](https://letsencrypt.org/docs/challenge-types/) e a [documentação do Certbot](https://eff-certbot.readthedocs.io/en/latest/man/certbot.html).
 
+## Modelo inerte de desafio ACME · build 000036
+
+O modelo `site_acme_plan.py` confere novamente a política de DNS/IP e produz um virtual host Nginx exclusivo para HTTP-01 na porta 80 e um vetor de argumentos `certbot certonly --webroot`. O caminho do desafio deriva apenas do identificador validado; o restante das rotas retorna 404. Contato inválido, domínio local ou DNS divergente são recusados. O código não grava configuração, não abre porta e não contata ACME. Os testes locais passaram; a sintaxe Nginx será conferida no CI Debian 13. O bloco offline `04-30-validar-modelo-acme-offline.txt` aguarda execução na VM. O instalador público, a emissão, a renovação e o rollback ainda dependem de domínio controlado e ambiente QA.
+
 ## Pendente
 
 Apurar, se necessário, a sequência do rollback TLS inicialmente recusado. Quando houver domínio controlado e QA, implementar e homologar a emissão ACME e a renovação. O DNS `.test` não respondeu dentro do limite; seu estado foi registrado sem modificar o resolvedor. A fase não está encerrada.
