@@ -120,7 +120,7 @@ A política pura `site_public_policy.py` bloqueia domínios locais, IPs não glo
 
 ## Modelo inerte de desafio ACME · build 000036
 
-O modelo `site_acme_plan.py` confere novamente a política de DNS/IP e produz um virtual host Nginx exclusivo para HTTP-01 na porta 80 e um vetor de argumentos `certbot certonly --webroot`. O caminho do desafio deriva apenas do identificador validado; o restante das rotas retorna 404. Contato inválido, domínio local ou DNS divergente são recusados. O código não grava configuração, não abre porta e não contata ACME. Os testes locais passaram; a sintaxe Nginx será conferida no CI Debian 13. O bloco offline `04-30-validar-modelo-acme-offline.txt` aguarda execução na VM. O instalador público, a emissão, a renovação e o rollback ainda dependem de domínio controlado e ambiente QA.
+O modelo `site_acme_plan.py` confere novamente a política de DNS/IP e produz um virtual host Nginx exclusivo para HTTP-01 na porta 80 e um vetor de argumentos `certbot certonly --webroot`. O caminho do desafio deriva apenas do identificador validado; o restante das rotas retorna 404. Contato inválido, domínio local ou DNS divergente são recusados. O código não grava configuração, não abre porta e não contata ACME. Os testes locais e o [CI Debian 13](https://github.com/uilian-caetano/vps-control/actions/runs/51595971054) passaram, inclusive a sintaxe Nginx. O bloco offline `04-30-validar-modelo-acme-offline.txt` aguarda execução na VM. O instalador público, a emissão, a renovação e o rollback ainda dependem de domínio controlado e ambiente QA.
 
 ## Pendente
 
