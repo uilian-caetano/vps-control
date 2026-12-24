@@ -1,5 +1,9 @@
 # Histórico de alterações
 
+## 0.4.0 em desenvolvimento · build 000039
+
+- Adicionada biblioteca de transação QA para instalação, renovação e rollback de certificados previamente preparados. Usa trava, gerações privadas, backup, validação antes de reload e restauração em falha. Testes descartáveis simulam serviços; não há comando público de implantação ou execução de Certbot.
+
 ## 0.4.0 em desenvolvimento · build 000038
 
 - Preparado modelo inerte da sequência de implantação e rollback de certificado público em QA, com escopo por site, trava, backup, validação antes de reload e teste HTTPS posterior. Não executa Certbot nem altera serviços.

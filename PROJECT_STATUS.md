@@ -3,7 +3,7 @@
 | Campo | Situação |
 | --- | --- |
 | Versão | 0.4.0 em desenvolvimento |
-| Build | 000038 (desenvolvimento) · sequência inerte de implantação e rollback QA preparada; sem emissão pública |
+| Build | 000039 (desenvolvimento) · biblioteca de transação QA para certificado público; sem emissão pública |
 | Fase 01 | Encerrada no escopo de arquitetura, agente e instalação inicial validados na VM Debian 13. |
 | Fase 02 | Encerrada no escopo DEV. Painel permanente em HTTPS, disparo automático do timer e rollback operacional validados na VM Debian 13. |
 | Fase 03 | Etapas 1 a 4 validadas na VM Debian 13 DEV. Dashboard, histórico, monitor local, reboot, rollback e reativação confirmados. Fase encerrada no escopo DEV. |
@@ -78,3 +78,5 @@ O build 000036 prepara somente os dados inertes do desafio HTTP-01 e os argument
 O build 000037 prepara a verificação de um certificado público antes de implantação: CA confiável, finalidade de servidor, nome, 30 dias de validade e chave privada correspondente. Os testes sintéticos usam somente arquivos descartáveis. O [CI Debian 13](https://github.com/uilian-caetano/vps-control/actions/runs/51598418850) passou. Na VM, o SHA-256 foi confirmado, os três testes passaram em 2,308 s e o bloco terminou com `RESULTADO: cadeia, nome, prazo e chave de certificados sintéticos validados; serviços preservados.` Nenhum certificado real foi emitido ou substituído; a Fase 04 segue aberta para implantação e homologação QA.
 
 O build 000038 registra em código a sequência proposta para liberação e rollback de certificado público em QA: trava por site, conferência do inventário e backup, validação do certificado em staging antes da troca, teste de sintaxe, reload e verificação HTTPS. O modelo é inerte e rejeita site local. Dois testes locais passaram; execução em Debian 13 e instalador privilegiado continuam pendentes. Nenhuma operação ACME foi executada na VM DEV.
+
+O build 000039 implementa a biblioteca de transação QA com trava por site, geração privada, backup de configuração, validação prévia e após cópia do certificado, troca atômica, callbacks de sintaxe/reload/prova HTTPS e restauração em falha. Os testes descartáveis cobrem instalação, renovação, rollback explícito, recusa de configuração alterada, falha de sintaxe, falha HTTPS e backup adulterado. A suíte de transação requer Linux e ainda não foi executada no Debian 13; o Windows confirmou apenas sintaxe Python e testes portáveis. O adaptador privilegiado de QA, emissão Certbot, timer de renovação e homologação pública seguem pendentes. Nenhuma configuração da VM foi alterada por este build.

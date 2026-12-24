@@ -20,6 +20,8 @@ A validação pós-emissão deve conferir a cadeia até uma CA confiável, a fin
 
 O modelo inerte `site_acme_release.py` fixa a ordem da futura transação QA: trava por site, backup verificável, emissão em staging, validação do certificado, teste de sintaxe, troca atômica, reload e prova HTTPS. O rollback deverá restaurar a geração anterior sob a mesma trava. O executor privilegiado e a homologação em QA ainda não existem.
 
+A biblioteca `site_acme_transaction.py` implementa a troca e restauração com operações de arquivo limitadas aos caminhos fornecidos pelo adaptador. Ela não é um ponto de entrada privilegiado. O adaptador QA deverá verificar UID root, caminhos fixos derivados do inventário, titularidade, DNS/IPs aprovados e estado dos serviços sob a trava, além de fornecer testes de sintaxe, reload e prova HTTPS. Gerações antigas e backups são preservados para investigação e reversão. Erro na restauração é comunicado como falha crítica, sem declarar sucesso.
+
 ## Consequências
 
 Os modelos de configuração são dados inertes até serem aprovados por um instalador com verificação de destinos, sintaxe, permissões e restauração. Essa separação permite testar rejeição de entradas malformadas no Windows e no Debian sem tocar serviços existentes.
