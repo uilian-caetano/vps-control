@@ -12,10 +12,11 @@ The planned architecture uses Nginx, PHP 8.4 with PHP-FPM, SQLite, and a Python 
 
 ## Project status
 
-Version **0.1.0**, build **000004**, is in development. Phase 01 includes the Debian prerequisite check, the `ping` operation of the local agent, and agent installation with rollback. The [roadmap](ROADMAP.md) tracks the panel and automated installation. See the [current status](PROJECT_STATUS.md) and [preflight guide](docs/installation/INSTALLATION.md).
+Version **0.2.0-alpha.1**, build **000005**, is an experimental read-only dashboard and installer, restricted to SSH forwarding. Real VPS validation is pending; not production-ready. [Current status](PROJECT_STATUS.md) · [QA guide (Portuguese)](docs/installation/LITE_QA.md).
 
 ## Contributing
 
 Read the [development guide](docs/development/DEVELOPMENT.md), [contribution guide](CONTRIBUTING.md), [support information](SUPPORT.md), and [security policy](SECURITY.md). Keep credentials and live environment details out of public reports.
 
 Created and maintained by Uilian Caetano. [MIT License](LICENSE).
+

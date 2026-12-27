@@ -1,4 +1,10 @@
-# Histórico de alterações
+# Changelog
+
+## 0.2.0-alpha.1 · build 000005
+
+- Experimental clean Debian 13 installer, dedicated loopback Nginx/PHP-FPM, existing agent integration and read-only resource dashboard.
+- SSH tunnel and local bcrypt HTTP authentication; no public deployment.
+- Diagnostic command and static/CLI tests; real VPS validation and complete authentication remain pending.
 
 ## 0.1.0 em desenvolvimento · build 000004
 

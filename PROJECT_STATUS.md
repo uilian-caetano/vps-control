@@ -2,15 +2,16 @@
 
 | Campo | Situação |
 | --- | --- |
-| Versão | 0.1.0 |
-| Build | 000004 |
-| Fase 01 | Encerrada no escopo de arquitetura, agente e instalação inicial validados em desenvolvimento |
-| Fase 02 | Planejamento disponível. Implementação aguardando aprovação do mantenedor. |
-| Plataforma validada | VM Debian 13 amd64 com 1 GB de RAM alocada |
-| Publicação | Código e documentação no [repositório público](https://github.com/uilian-caetano/vps-control) |
-| Licença | MIT |
+| Versão | 0.2.0-alpha.1 |
+| Build | 000005 |
+| Prioridade | Preview Lite QA para VPS 1 GB / 40 GB |
+| Estado | Implementação experimental em branch, homologação pendente |
 
-## Validações consolidadas
+Instalador para Debian 13 limpo, agente existente, painel de monitoramento somente leitura por túnel SSH, Nginx/PHP-FPM dedicados e autenticação HTTP Basic local. Ver [instalação QA](docs/installation/LITE_QA.md). Sem alteração de DNS, SSH ou firewall. Testes de sintaxe e CLI adicionados; execução CI e instalação na VPS devem ser confirmadas. Login completo, TOTP, HTTPS público, SQLite persistente e administração de hospedagem ficam pendentes. Não é release estável.
+
+## Evidências anteriores (build 000004)
+
+
 
 - Preflight com inspeção e dry-run na VM, ambos com código 0. APT atualizou índices e baixou os pacotes base. A instalação de Nginx, PHP-FPM e PDO SQLite foi verificada, com Python já disponível e backup de configuração registrado.
 - Agente Python por socket Unix, com `ping` autorizado e rejeição de UID diferente. Instalação, rollback e reinstalação testados com as contas definitivas. O journal confirmou o socket em escuta no boot e a ativação posterior do agente.
@@ -24,6 +25,3 @@
 - Diagnóstico do emissor do certificado no acesso HTTPS direto ao GitHub a partir da VM. O acesso aos repositórios APT configurados foi validado separadamente.
 - Homologação em outras arquiteturas, em VPS real e sob carga prolongada com a pilha completa do perfil Lite.
 
-## Próxima atividade
-
-Revisão do [plano de autenticação e segurança da Fase 02](docs/security/PHASE_02_PLAN.md) pelo mantenedor. A implementação começa após aprovação.
