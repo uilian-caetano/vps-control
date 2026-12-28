@@ -1,5 +1,9 @@
 # Histórico de alterações
 
+## 0.4.0-alpha.1 · build 000057
+
+- Backup local CLI do SQLite do painel com Sodium, limite de 256 MiB, chave binária independente de 32 bytes e diretório 0700. Restaurar somente em novo .sqlite3, removendo sessões. Não inclui chave MFA ou arquivos de aplicações. Sintaxe PHP local passou. Teste funcional depende do CI Debian com Sodium. Retenção, agendamento e destino externo pendentes.
+
 ## 0.4.0-alpha.1 · build 000056
 
 - CI do build 000055 aprovado. Inventário somente de leitura com parâmetros vazios, peer verificado e respostas correlacionadas. PHP indica estado indeterminado se o agente estiver ausente ou antigo. Quatro testes de protocolo e testes PHP locais passaram. Integração por socket no CI Linux. Agentes antigos precisam de atualização separada.

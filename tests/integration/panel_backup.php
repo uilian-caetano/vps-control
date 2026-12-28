@@ -1,0 +1,46 @@
+<?php
+declare(strict_types=1);
+use VpsControl\PanelBackup;
+use VpsControl\PanelDatabase;
+require __DIR__.'/../../src/app/PanelBackup.php';
+umask(0077);
+$dir='/tmp/vps-backup-'.bin2hex(random_bytes(12));
+mkdir($dir,0700);
+try {
+    $path="$dir/panel.sqlite3";
+    $db=new PDO("sqlite:$path");
+    $db->exec('PRAGMA application_id='.PanelDatabase::APPLICATION_ID);
+    $db->exec('PRAGMA user_version=5');
+    $db->exec("CREATE TABLE administrator_sessions(id INTEGER); INSERT INTO administrator_sessions VALUES (1)");
+    $db->exec("CREATE TABLE content(payload BLOB); INSERT INTO content VALUES (randomblob(150000))");
+    $payload=$db->query("SELECT payload FROM content")->fetchColumn();
+    $key="$dir/key";
+    file_put_contents($key,random_bytes(32));
+    $archive="$dir/panel.enc";
+    $target="$dir/recovered.sqlite3";
+    PanelBackup::execute('backup',$path,$archive,$key);
+    PanelBackup::execute('restore',$archive,$target,$key);
+    $copy=PanelDatabase::open($target,true);
+    if ($copy->query('SELECT payload FROM content')->fetchColumn()!==$payload ||
+        $copy->query('SELECT COUNT(*) FROM administrator_sessions')->fetchColumn()!=0 ||
+        $db->query('SELECT COUNT(*) FROM administrator_sessions')->fetchColumn()!=1) {
+        throw new RuntimeException('Restauração divergente');
+    }
+    try {
+        PanelBackup::execute('restore',$archive,$path,$key);
+        throw new LogicException('Destino ocupado foi aceito');
+    } catch (RuntimeException $error) {}
+    $original=file_get_contents($archive);
+    foreach ([$original.'x',substr($original,0,-1),$original ^ str_repeat("\x01",strlen($original))] as $bad) {
+        file_put_contents($archive,$bad);
+        try {
+            PanelBackup::execute('restore',$archive,"$dir/rejected.sqlite3",$key);
+            throw new LogicException('Arquivo adulterado foi aceito');
+        } catch (RuntimeException|SodiumException $error) {}
+        if (file_exists("$dir/rejected.sqlite3")) throw new LogicException('Destino inválido publicado');
+    }
+    echo "OK backup, sessões, integridade e recusa de adulteração\n";
+} finally {
+    foreach (glob($dir.'/*') as $file) unlink($file);
+    rmdir($dir);
+}

@@ -1,6 +1,6 @@
 # Estado do projeto
 
-## Etapa 1 em andamento · 0.4.0-alpha.1 · build 000056
+## Etapa 1 em andamento · 0.4.0-alpha.1 · build 000057
 
 Branch feature/lite-qa. Desenvolvimento integral autorizado em duas etapas conforme AGENTS.md. Um código para todos os perfis. Análise independente e sem alterações. Recomendação nunca autoriza execução. Cinco modos com análise atualizada, dependências e confirmação para mudanças. Etapa 2 e qualquer alteração real aguardam autorização.
 
@@ -21,6 +21,8 @@ Build 000054 · Em 8a9d341 os testes POSIX passaram e o teste de montagem do pac
 Build 000055 · CI de 4ec0bbe aprovado nas quatro suítes. Modos 2 a 5 verificam pacote e plano antes do APT. Seleção opcional de Python, Certbot, Redis e MariaDB com unidades mascaradas. Ativação, recuperação de instalação parcial, MySQL e e-mail pendentes. Testes locais de seleção e política passaram. Instalação real ainda não homologada.
 
 Build 000056 · CI do build 000055 aprovado. Inventário somente de leitura com parâmetros vazios, peer verificado e respostas correlacionadas. PHP indica estado indeterminado se o agente estiver ausente ou antigo. Quatro testes de protocolo e testes PHP locais passaram. Integração por socket no CI Linux. Agentes antigos precisam de atualização separada.
+
+Build 000057 · Backup local CLI do SQLite do painel com Sodium, limite de 256 MiB, chave binária independente de 32 bytes e diretório 0700. Restaurar somente em novo .sqlite3, removendo sessões. Não inclui chave MFA ou arquivos de aplicações. Sintaxe PHP local passou. Teste funcional depende do CI Debian com Sodium. Retenção, agendamento e destino externo pendentes.
 
 ## Histórico anterior
 
