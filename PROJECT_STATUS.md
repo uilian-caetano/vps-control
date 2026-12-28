@@ -1,5 +1,14 @@
 # Estado do projeto
 
+## Etapa 1 em andamento · 0.4.0-alpha.1 · build 000044
+
+Branch feature/lite-qa. Desenvolvimento integral autorizado em duas etapas conforme AGENTS.md. Um código para todos os perfis. Análise independente e sem alterações. Recomendação nunca autoriza execução. Cinco modos com análise atualizada, dependências e confirmação para mudanças. Etapa 2 e qualquer alteração real aguardam autorização.
+
+Entregue análise PHP compartilhada entre CLI e dashboard. Seis cenários sintéticos e sintaxe do template passaram localmente. Estimativas ainda sem calibração. Modos 2 a 5 simulam. Próxima atividade da Etapa 1 é integrar executor com confirmação vinculada ao plano, revisão de capacidade, auditoria, rollback e operações da Central. Restam módulos completos, testes Debian e pacote. A prévia que copiava apenas index.php não instala o painel atual. Não executar na VPS.
+
+## Histórico anterior
+
+
 | Campo | Situação |
 | --- | --- |
 | Versão | 0.4.0 em desenvolvimento |

@@ -1,0 +1,97 @@
+<?php
+declare(strict_types=1);
+namespace VpsControl;
+
+final class Capacity
+{
+    // MiB adicionais estimados de RAM e disco, portas e dependências.
+    const ITEMS = [
+        'painel'=>[100,180,18443,['nginx','php-fpm','sqlite','agente']],
+        'nginx'=>[20,30,0,[]], 'php-fpm'=>[80,100,0,[]],
+        'sqlite'=>[10,20,0,[]], 'agente'=>[32,30,0,[]],
+        'python'=>[150,300,0,['nginx']], 'mariadb'=>[350,700,3306,[]],
+        'mysql'=>[600,900,3306,[]], 'redis'=>[128,50,6379,[]],
+        'email'=>[512,1024,25,[]], 'certbot'=>[128,180,80,['nginx']]
+    ];
+
+    public static function inventory(): array
+    {
+        $read=static fn($p)=>@file_get_contents($p) ?: '';
+        $os=parse_ini_string($read('/etc/os-release'),false,INI_SCANNER_RAW) ?: [];
+        preg_match_all('/^(\w+):\s+(\d+) kB/m',$read('/proc/meminfo'),$m);
+        $mem=array_combine($m[1],$m[2]);
+        $mb=static fn($k)=>intdiv((int)($mem[$k]??0),1024);
+        $total=$mb('MemTotal');
+        $free=$mb('MemAvailable');
+        $limit=trim($read('/sys/fs/cgroup/memory.max'));
+        $used=trim($read('/sys/fs/cgroup/memory.current'));
+        if (ctype_digit($limit)) {
+            $total=min($total,intdiv((int)$limit,1048576));
+            $free=ctype_digit($used)?min($free,max(0,intdiv((int)$limit-(int)$used,1048576))):0;
+        }
+        preg_match('/^some avg10=([\d.]+)/m',$read('/proc/pressure/memory'),$psi);
+        $ports=[];
+        foreach (['tcp','tcp6'] as $name) {
+            preg_match_all('/^\s*\d+: \w+:(\w+) \S+ 0A/m',$read('/proc/net/'.$name),$matches);
+            foreach ($matches[1] as $hex) $ports[]=hexdec($hex);
+        }
+        $cpu=preg_match_all('/^processor\s*:/m',$read('/proc/cpuinfo'));
+        $disk=(int)(@disk_free_space('/')/1048576);
+        $inodes=null;
+        if (function_exists('exec')) {
+            exec('/usr/bin/df -Pi / 2>/dev/null',$lines,$rc);
+            if (!$rc) $inodes=(int)(preg_split('/\s+/',trim(end($lines)))[3]??0);
+        }
+        return ['sistema'=>$os['ID']??'', 'versao'=>$os['VERSION_ID']??'', 'arquitetura'=>php_uname('m'),
+            'cpu'=>$cpu,'carga'=>sys_getloadavg()[0]??null,'ram'=>$total,'livre'=>$free,
+            'swap'=>$mb('SwapTotal'),'swapLivre'=>$mb('SwapFree'),'pressao'=>(float)($psi[1]??0),
+            'discoLivre'=>$disk,'inodes'=>$inodes,'portas'=>array_values(array_unique($ports)),
+            'painel'=>is_dir('/opt/vps-control-panel')];
+    }
+
+    public static function plan(array $i,int $mode=1,array $choices=[]): array
+    {
+        if ($mode<1 || $mode>5 || array_diff($choices,array_keys(self::ITEMS))) throw new \InvalidArgumentException('Seleção inválida');
+        $reserve=max(192,(int)ceil($i['ram']*.2));
+        $budget=$i['livre']-$reserve;
+        $disk=$i['discoLivre']-1024;
+        $stress=$i['pressao']>=10 || $i['carga']>max(1,$i['cpu'])*1.5;
+        $profile=match(true){
+            $stress=>'Lite',
+            $i['ram']>=7500 && $budget>=4096 && $i['cpu']>=4=>'Advanced',
+            $i['ram']>=3750 && $budget>=2048 && $i['cpu']>=2=>'Complete',
+            $i['ram']>=1800 && $budget>=900=>'Standard',default=>'Lite'};
+        $blocked=[];
+        if ($i['sistema']!=='debian'||(string)$i['versao']!=='13') $blocked[]='Requer Debian 13';
+        if ($i['inodes']<4096 || $i['pressao']>=30 || !$i['cpu']) $blocked[]='Capacidade crítica ou desconhecida';
+        $selected=[]; $catalog=[]; $ram=0; $space=0;
+        $add=function($name) use (&$add,&$selected,&$ram,&$space) {
+            if (isset($selected[$name])) return;
+            [$r,$d,,$deps]=self::ITEMS[$name];
+            foreach ($deps as $dep) $add($dep);
+            $selected[$name]=true; $ram+=$r; $space+=$d;
+        };
+        if ($mode!==1) $add('painel');
+        foreach (self::ITEMS as $name=>[$r,$d,$port,$deps]) {
+            $essential=$name==='painel'||in_array($name,self::ITEMS['painel'][3],true);
+            $busy=$port && in_array($port,$i['portas'],true);
+            $status=match(true){
+                $busy=>'Porta ocupada',
+                $r>$budget || $d>$disk=>'Incompatível',
+                $essential=>'Essencial',
+                $stress || $r*2>$budget=>'Não recomendado',
+                $name==='mysql'||$name==='email'=>'Compatível com ressalvas',
+                $name==='certbot'||($profile!=='Lite' && $name==='mariadb')=>'Recomendado',
+                default=>'Compatível'};
+            $catalog[$name]=['classe'=>$status,'ram'=>$r,'disco'=>$d,'porta'=>$port,'dependencias'=>$deps];
+            if (($mode===3 && $status==='Recomendado') || ($mode===4 && in_array($name,$choices,true))
+                || ($mode===5 && !$busy && $status!=='Incompatível' && !($name==='mysql' && isset($selected['mariadb'])))) $add($name);
+            if ($busy && isset($selected[$name])) $blocked[]=$name.' requer revisão da porta '.$port;
+        }
+        if (isset($selected['mysql'],$selected['mariadb'])) $blocked[]='Escolha apenas um banco na porta 3306';
+        if ($ram>$budget || $space>$disk) $blocked[]='Margem insuficiente após reserva de segurança';
+        return ['inventario'=>$i,'perfil'=>$profile,'reservaMiB'=>$reserve,'componentes'=>$catalog,
+            'selecao'=>array_keys($selected),'ramEstimada'=>$ram,'discoEstimado'=>$space,
+            'margemRam'=>$budget-$ram,'margemDisco'=>$disk-$space,'bloqueios'=>$blocked];
+    }
+}

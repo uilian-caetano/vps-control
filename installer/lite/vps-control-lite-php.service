@@ -1,0 +1,16 @@
+[Unit]
+Description=VPS Control Lite QA dedicated PHP pool
+Requires=vps-control-agent.socket
+After=vps-control-agent.socket
+[Service]
+Type=simple
+RuntimeDirectory=vps-control-lite-php
+RuntimeDirectoryMode=0755
+ExecStartPre=/usr/sbin/php-fpm8.4 -t -y /etc/vps-control-lite/php-fpm.conf
+ExecStart=/usr/sbin/php-fpm8.4 -F -y /etc/vps-control-lite/php-fpm.conf
+Restart=on-failure
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes
+[Install]
+WantedBy=multi-user.target

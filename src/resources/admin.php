@@ -31,6 +31,22 @@ circle:hover{r:5}summary{font-weight:650}details form{margin-top:14px}.account{o
 </nav></div>
 <div id="error" role="status"></div>
 <div id="metrics"><?php dashboardContent($range); ?></div>
+<details><summary>Servidor · Recomendações</summary>
+<?php
+require_once __DIR__.'/../app/Capacity.php';
+$capacity = \VpsControl\Capacity::plan(\VpsControl\Capacity::inventory());
+?>
+<p>Perfil sugerido <b><?= $capacity['perfil'] ?></b> · RAM disponível <?= $capacity['inventario']['livre'] ?> MiB · Reserva <?= $capacity['reservaMiB'] ?> MiB</p>
+<p>Estimativas para novas instalações. A análise considera memória disponível, carga e pressão de memória. Reabra a página após alterar recursos.</p>
+<?php foreach ($capacity['bloqueios'] as $reason): ?><p class="warn"><?= htmlspecialchars($reason) ?></p><?php endforeach ?>
+<h2>Central de Componentes</h2>
+<?php foreach ($capacity['componentes'] as $component=>$item): ?>
+<p><b><?= htmlspecialchars($component) ?></b> · <?= $item['classe'] ?><br>
+<?= $item['ram'] ?> MiB de RAM · <?= $item['disco'] ?> MiB de disco
+<?= $item['porta'] ? ' · Porta '.$item['porta'] : '' ?>
+<?= $item['dependencias'] ? ' · Requer '.implode(', ',$item['dependencias']) : '' ?></p>
+<?php endforeach ?>
+</details>
 <details><summary>Segurança da conta</summary>
 <form method="post" action="/sessions/revoke-others"><input type="hidden" name="csrf" value="<?= $token ?>"><button>Encerrar outras sessões</button></form>
 <form method="post" action="/recovery/codes"><input type="hidden" name="csrf" value="<?= $token ?>">

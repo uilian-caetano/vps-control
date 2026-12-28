@@ -1,0 +1,14 @@
+<?php
+require __DIR__.'/../../src/app/Capacity.php';
+use VpsControl\Capacity;
+$i=['ram'=>8192,'livre'=>7000,'cpu'=>4,'carga'=>0,'pressao'=>0,'discoLivre'=>20000,
+    'inodes'=>9000,'sistema'=>'debian','versao'=>'13','portas'=>[]];
+function checkCapacity($ok){ if (!$ok) throw new RuntimeException('Falha na política de capacidade'); }
+checkCapacity(!Capacity::plan($i)['selecao']);
+checkCapacity(!in_array('mariadb',Capacity::plan($i,2)['selecao']));
+checkCapacity(in_array('mariadb',Capacity::plan($i,3)['selecao']));
+checkCapacity(Capacity::plan($i,4,['mysql','mariadb'])['bloqueios']);
+checkCapacity(!in_array('mysql',Capacity::plan($i,5)['selecao']));
+$i['livre']=100;
+checkCapacity(Capacity::plan($i,2)['bloqueios']);
+echo "OK capacidade\n";

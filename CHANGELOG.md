@@ -1,5 +1,15 @@
 # Histórico de alterações
 
+## 0.4.0-alpha.1 · build 000044
+
+- Integrados os históricos Lite e do painel autenticado. Análise de capacidade e simulação dos modos separadas da execução.
+
+## 0.2.0-alpha.1 · build 000005
+
+- Experimental clean Debian 13 installer, dedicated loopback Nginx/PHP-FPM, existing agent integration and read-only resource dashboard.
+- SSH tunnel and local bcrypt HTTP authentication; no public deployment.
+- Diagnostic command and static/CLI tests; real VPS validation and complete authentication remain pending.
+
 ## 0.4.0 em desenvolvimento · build 000043
 
 - Corrigida a leitura DNS de `getent ahostsv6` para não contar endereços IPv4 mapeados (`::ffff:`) como registros AAAA publicados. A recusa anterior ocorreu antes de instalar o desafio HTTP-01.

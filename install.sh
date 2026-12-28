@@ -1,0 +1,76 @@
+#!/bin/bash
+# Preview QA: clean Debian 13 only. No public listeners.
+set -Eeuo pipefail
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+umask 022
+cd -- "$(dirname -- "$0")"
+ROOT="$PWD"
+CONF=/etc/vps-control-lite
+APP=/opt/vps-control-lite
+WEB=vps-control-lite-web.service
+PHP=vps-control-lite-php.service
+POLICY=/usr/sbin/policy-rc.d
+die() { echo "ERRO: $*" >&2; exit 1; }
+root_only() { [ "$(id -u)" = 0 ] || die "Execute com sudo."; }
+check() {
+    sh installer/debian/preflight.sh --inspect
+    [ "$(cat /proc/1/comm)" = systemd ] || die "systemd deve ser PID 1."
+    for p in "$CONF" "$APP" "$POLICY" "/etc/nginx" "/etc/php/8.4/fpm" \
+        /etc/systemd/system/"$WEB" /etc/systemd/system/"$PHP" \
+        /etc/systemd/system/nginx.service /etc/systemd/system/php8.4-fpm.service; do
+        [ ! -e "$p" ] && [ ! -L "$p" ] || die "Caminho existente: $p; não será alterado."
+    done
+    for pkg in nginx nginx-common php8.4-fpm; do
+        if dpkg-query -W -f='${db:Status-Status}' "$pkg" 2>/dev/null | grep -qx installed; then
+            die "Pacote existente: $pkg; esta build exige Debian limpo."
+        fi
+    done
+    for unit in nginx.service php8.4-fpm.service "$WEB" "$PHP"; do
+        [ "$(systemctl show -p LoadState --value "$unit")" = not-found ] || die "Unidade existente: $unit"
+    done
+    if ss -H -lnt | awk '$4 ~ /:8080$/ {found=1} END {exit !found}'; then
+        die "Porta 8080 ocupada."
+    fi
+    echo "OK inspeção Lite QA. Nenhuma mudança aplicada."
+}
+doctor() {
+    root_only
+    local bad=0
+    for unit in "$WEB" "$PHP" vps-control-agent.socket; do
+        systemctl is-active "$unit" || bad=1
+    done
+    /usr/sbin/nginx -t -c "$CONF/nginx.conf" || bad=1
+    /usr/sbin/php-fpm8.4 -t -y "$CONF/php-fpm.conf" || bad=1
+    /usr/bin/python3 -I -B "$ROOT/installer/debian/manage_agent.py" verify || bad=1
+    local status
+    status=$(curl --noproxy '*' --max-time 5 -sS -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/) || bad=1
+    [ "$status" = 401 ] || { echo "ERRO: esperado HTTP 401 sem autenticação; recebido $status"; bad=1; }
+    ss -H -lnt | awk '$4 ~ /:8080$/ {print; seen=1; if ($4 != "127.0.0.1:8080") bad=1} END {exit (!seen || bad)}' || bad=1
+    [ -S /run/vps-control-lite-php/php.sock ] || bad=1
+    local rendered
+    rendered=$(runuser -u vps-control-panel -- /usr/bin/php "$APP/web/index.php") || bad=1
+    if ! grep -q 'Ping OK' <<< "$rendered"; then echo "ERRO: painel sem ping do agente."; bad=1; fi
+    if ! /usr/bin/php -r 'exit(extension_loaded("pdo_sqlite") ? 0 : 1);'; then bad=1; fi
+    free -h
+    df -h /
+    return "$bad"
+}
+case ${1:-} in
+  --help) echo 'bash install.sh [--check | --doctor | --install | --plan 2..5 [componentes]]'; exit 0;;
+  --check) set -- 1;;
+  --doctor) if [ -d "$CONF" ]; then doctor; exit; fi; exec sh installer/debian/preflight.sh --inspect;;
+  --plan) shift;;
+  --install|'')
+    printf '%s\n' '1 Analisar servidor' '2 Essencial' '3 Recomendada' '4 Personalizada' '5 Completa compatÃ­vel' '6 DiagnÃ³stico' '7 ReparaÃ§Ã£o (pendente)' '8 AtualizaÃ§Ã£o (pendente)' '9 DesinstalaÃ§Ã£o (pendente)' '0 Sair'
+    read -r mode
+    case "$mode" in
+      0) exit 0;;
+      6) exec sh installer/debian/preflight.sh --inspect;;
+      4) echo 'Escolha por espaÃ§o: python mariadb mysql redis email certbot'; read -ra items; set -- 4 "${items[@]}";;
+      [1235]) set -- "$mode";;
+      *) exit 2;;
+    esac;;
+  *) exit 2;;
+esac
+command -v php8.4 >/dev/null || { echo 'AnÃ¡lise requer PHP 8.4 CLI. Nenhum pacote instalado.'; exit 1; }
+exec php8.4 src/bin/capacity.php "$@"
