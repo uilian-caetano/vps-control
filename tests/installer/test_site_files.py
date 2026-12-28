@@ -1,0 +1,54 @@
+import os
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "installer/debian"))
+import site_files
+
+
+class Names(unittest.TestCase):
+    def test_rejected(self):
+        for name in ("../a", "/a", "a//b", "a/.env", "a/./b", "a\\b", "a\x00b", "x/"*12+"y"):
+            with self.assertRaises(ValueError):
+                site_files.parts(name)
+
+
+@unittest.skipUnless(sys.platform.startswith("linux"), "Linux dir_fd")
+class Files(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        (self.root/"assets").mkdir(mode=0o700)
+        self.path = self.root/"assets"/"main.css"
+        self.path.write_bytes(b"body{}")
+        self.path.chmod(0o640)
+
+    def test_list_search_download(self):
+        self.assertEqual(site_files.listing(self.root, "assets", "CSS")[0]["nome"], "main.css")
+        self.assertEqual(site_files.read(self.root, "assets/main.css"), b"body{}")
+
+    def test_links(self):
+        (self.root/"alias").symlink_to(self.root/"assets")
+        (self.root/"link").symlink_to(self.path)
+        os.link(self.path,self.root/"hard")
+        for name in ("alias/main.css", "link", "hard", "assets/main.css"):
+            with self.assertRaises(PermissionError):
+                site_files.read(self.root, name)
+
+    def test_limits(self):
+        self.path.write_bytes(b"a" * (site_files.LIMIT+1))
+        with self.assertRaises(ValueError):
+            site_files.read(self.root,"assets/main.css")
+        self.path.chmod(0o666)
+        with self.assertRaises(PermissionError):
+            site_files.read(self.root,"assets/main.css")
+
+    def test_foreign_owner(self):
+        from unittest.mock import patch
+        owner = os.geteuid()
+        with patch.object(site_files.os, "geteuid", side_effect=[owner,owner,owner,owner+1]):
+            with self.assertRaises(PermissionError):
+                site_files.read(self.root,"assets/main.css")

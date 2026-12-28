@@ -1,5 +1,9 @@
 # Histórico de alterações
 
+## 0.4.0-alpha.1 · build 000060
+
+- CI 000059 aprovado nas quatro suítes. CLI site_files.py confere manifesto e abandona privilégios antes de listar, pesquisar e ler a árvore pública. Leitura até 1 MiB. Teste de caminhos local aprovado, quatro casos Linux e execução com UID real no CI. Escrita, arquivos compactados e integração web pendentes.
+
 ## 0.4.0-alpha.1 · build 000059
 
 - CI de 3bf9b70 passou nas quatro suítes. --rollback valida a última cópia anterior e o manifesto atual antes de parar o painel. Instalações gerenciadas anteriores ao timer mantêm as unidades originais. Testes de corrupção, repetição e conflito no CI. Documentado o escopo da recuperação no README.

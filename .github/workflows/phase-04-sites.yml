@@ -90,6 +90,14 @@ jobs:
           VPS_CONTROL_CI_DISPOSABLE: "1"
         run: |
           python3 -I -B installer/debian/provision_site_account.py install fase4a fase4a.test
+          public=/srv/vps-control/sites/fase4a/public
+          printf 'site fixture' > "$public/demo.txt"
+          chown vps-site-fase4a:www-data "$public/demo.txt"
+          chmod 0640 "$public/demo.txt"
+          python3 -I -B installer/debian/site_files.py fase4a list --search demo | grep -F demo.txt
+          python3 -I -B installer/debian/site_files.py fase4a download demo.txt > /tmp/download
+          cmp /tmp/download "$public/demo.txt"
+          rm "$public/demo.txt"
           python3 -I -B tests/integration/site_runtime_smoke.py
           python3 -I -B installer/debian/provision_site_account.py rollback fase4a
       - name: Validar migração e inventário privados
