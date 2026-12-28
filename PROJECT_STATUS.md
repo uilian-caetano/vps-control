@@ -1,6 +1,6 @@
 # Estado do projeto
 
-## Etapa 1 em andamento · 0.4.0-alpha.1 · build 000067
+## Etapa 1 em andamento · 0.4.0-alpha.1 · build 000068
 
 Branch feature/lite-qa. Desenvolvimento integral autorizado em duas etapas conforme AGENTS.md. Um código para todos os perfis. Análise independente e sem alterações. Recomendação nunca autoriza execução. Cinco modos com análise atualizada, dependências e confirmação para mudanças. Etapa 2 e qualquer alteração real aguardam autorização.
 
@@ -43,6 +43,8 @@ Build 000065 · Painel consulta estados da fila pelo agente com sessão e CSRF. 
 Build 000066 · O pedido permanece na fila até o resultado ser gravado. Colisões no arquivo de resultado não interrompem o processamento dos demais pedidos. Compilação Python aprovada.
 
 Build 000067 · Central de Componentes: preparação do runtime Python por pedido com TOTP, fila, worker root com pacote fixo, reavaliação de capacidade e plano APT. Não ativa aplicações. Falhas exigem revisão e snapshot; sem rollback integral de pacotes. Novas instalações incluem timer; antigas exigem atualização de unidades e agente. Testes adicionados; CI e systemd real pendentes. Etapa 1 permanece aberta.
+
+Build 000068 · CLI de arquivos por UID: criação, escrita com SHA-256 para substituição, movimentação sem sobrescrita, remoção não recursiva, permissões restritas e extração ZIP em pasta nova. CLI SQLite por site: banco privado fora do public, criação, tabelas e paginação, backup consistente e restauração em nome novo. Testes adicionados; integração web, edição de tabelas, MariaDB/MySQL e validação real pendentes. Etapa 1 continua aberta.
 
 ## Histórico anterior
 

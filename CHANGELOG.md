@@ -1,5 +1,10 @@
 # Histórico de alterações
 
+## 0.4.0-alpha.1 · build 000068
+
+- Operações de arquivos isoladas com escrita, movimentação, remoção não recursiva, permissões restritas e extração ZIP limitada.
+- CLI SQLite privada por site com criação, navegação paginada, backup e restauração em novo banco. Integração web e demais bancos pendentes.
+
 ## 0.4.0-alpha.1 · build 000067
 
 - Central de Componentes: preparação assíncrona do runtime Python com TOTP, fila, orçamento de capacidade, pacote fixo e diagnóstico de recuperação.

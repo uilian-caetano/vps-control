@@ -1,0 +1,5 @@
+# Arquivos e SQLite de aplicações
+
+Build 000068. A CLI de arquivos usa o manifesto root existente e abandona privilégios antes de operar. Suporta list/download, mkdir, upload, replace (SHA-256 anterior obrigatório), move, remove (sem recursão), chmod e extract. Mutações exigem --confirm. Upload recebe stdin e limita 1 MiB; extração recebe ZIP por stdin, com limites e publicação em diretório novo. Arquivos ocultos, links e caminhos externos são recusados.
+
+SQLite por site: python3 -I -B installer/debian/site_sqlite.py IDENTIFICADOR create --name app --confirm; list; tables --name app; rows --name app --table TABELA; backup --name app --backup copia --confirm; restore --name novo --backup copia --confirm. Os dados ficam em data, fora de public, modo 0700, sob UID dedicado. Backup usa API SQLite, inclusive WAL, e restaura somente em nome novo. Não modifica dados do painel. O modelo de pool novo inclui data no open_basedir; pools já ativados precisam de atualização validada. A CLI permite leitura de tabelas, não edição SQL arbitrária. Integração web, MariaDB/MySQL, limites de quota total e backup externo pendentes. Não executar na VPS real antes da homologação.

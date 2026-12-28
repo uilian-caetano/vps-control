@@ -49,6 +49,10 @@ class SiteSpec:
         return "/srv/vps-control/sites/" + self.slug + "/public"
 
     @property
+    def data_root(self) -> str:
+        return "/srv/vps-control/sites/" + self.slug + "/data"
+
+    @property
     def socket(self) -> str:
         return "/run/php/vps-site-" + self.slug + ".sock"
 
@@ -61,7 +65,7 @@ class SiteSpec:
                 "security.limit_extensions = .php\n"
                 "php_admin_flag[display_errors] = off\n"
                 "php_admin_value[memory_limit] = 64M\n"
-                f"php_admin_value[open_basedir] = {self.root}:/tmp\n")
+                f"php_admin_value[open_basedir] = {self.root}:{self.data_root}:/tmp\n")
 
     def nginx_http(self) -> str:
         return ("server {\n    listen 127.0.0.1:8080;\n"
