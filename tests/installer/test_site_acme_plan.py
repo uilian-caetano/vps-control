@@ -48,8 +48,11 @@ class AcmePlanTests(unittest.TestCase):
     def test_generated_server_has_valid_nginx_syntax(self):
         with tempfile.TemporaryDirectory() as temporary:
             path = Path(temporary) / 'nginx.conf'
-            path.write_text('events {}\nhttp {\n' + plan(SITE, {'8.8.8.8'}, DNS, 'ops@example.org').server + '}\n')
-            result = subprocess.run(['nginx', '-t', '-c', str(path)], capture_output=True, text=True, timeout=8)
+            prefix = f'pid {temporary}/nginx.pid;\nerror_log stderr;\nevents {{}}\nhttp {{\naccess_log off;\n'
+            for module in ('client_body', 'proxy', 'fastcgi', 'uwsgi', 'scgi'):
+                prefix += f'{module}_temp_path {temporary}/{module};\n'
+            path.write_text(prefix + plan(SITE, {'8.8.8.8'}, DNS, 'ops@example.org').server + '}\n')
+            result = subprocess.run(['nginx', '-e', 'stderr', '-t', '-c', str(path)], capture_output=True, text=True, timeout=8)
             self.assertEqual(result.returncode, 0, result.stderr)
 
 

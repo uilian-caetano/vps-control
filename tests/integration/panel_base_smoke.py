@@ -42,7 +42,7 @@ FILES = (
     "src/app/LocalHealth.php",
     "src/resources/health.php",
     "src/resources/qrcode.js",
-    "src/app/Dashboard.php",
+    "src/app/Capacity.php", "src/app/Dashboard.php",
     "src/resources/admin.php",
     "src/resources/dashboard.php",
     "src/app/AdministratorBootstrap.php",

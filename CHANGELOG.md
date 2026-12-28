@@ -1,5 +1,9 @@
 # Histórico de alterações
 
+## 0.4.0-alpha.1 · build 000045
+
+- Corrigidos o pacote do dashboard e o isolamento dos testes Nginx e de ativação.
+
 ## 0.4.0-alpha.1 · build 000044
 
 - Integrados os históricos Lite e do painel autenticado. Análise de capacidade e simulação dos modos separadas da execução.

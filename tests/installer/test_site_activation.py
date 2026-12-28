@@ -1,4 +1,5 @@
 import importlib.util
+import os
 from pathlib import Path
 from types import SimpleNamespace
 import tempfile
@@ -13,6 +14,7 @@ activation = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(activation)
 
 
+@unittest.skipUnless(getattr(os, "geteuid", lambda: -1)() == 0, "fchown real no container Debian da Fase 04")
 class SiteActivationTests(unittest.TestCase):
     def setUp(self):
         self.temporary = tempfile.TemporaryDirectory()

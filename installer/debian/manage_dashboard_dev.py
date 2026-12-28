@@ -22,7 +22,7 @@ QR = "6c465ae07f9dbd8f2ce91d54f4fd0b3b0e57875eecb79e96d7498e2e0762a3df"
 TIMER = "vps-control-metrics.timer"
 SERVICE = "vps-control-metrics.service"
 FILES = ("agent/src/collect_metrics.py", "agent/src/metrics_history.py", "database/metrics_v1.sql",
-         "src/app/Dashboard.php", "src/resources/dashboard.php", "src/resources/admin.php")
+         "src/app/Capacity.php", "src/app/Dashboard.php", "src/resources/dashboard.php", "src/resources/admin.php")
 PHP = "/usr/bin/php8.4"
 SYSTEMCTL = "/usr/bin/systemctl"
 
