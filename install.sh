@@ -56,8 +56,18 @@ doctor() {
     return "$bad"
 }
 case ${1:-} in
-  --help) echo 'bash install.sh [--check | --doctor | --install | --dry-run | --repair | --update | --reinstall | --uninstall | --plan 2..5 [componentes]]'; exit 0;;
-  --check) set -- 1;;
+  --help) echo 'bash install.sh [--check | --prepare | --doctor | --install | --dry-run | --repair | --update | --reinstall | --uninstall | --plan 2..5 [componentes]]'; exit 0;;
+  --prepare)
+    root_only
+    exec 9>>/run/vps-control-install.lock
+    flock -n 9 || die "Outra instalação em andamento."
+    exec /usr/bin/python3 -I -B installer/debian/prepare_host.py;;
+  --check)
+    if ! command -v php8.4 >/dev/null; then
+        echo "Inspeção preliminar. A análise detalhada requer PHP 8.4 CLI."
+        exec sh installer/debian/preflight.sh --inspect
+    fi
+    set -- 1;;
   --dry-run) shift; if [ "$#" = 0 ]; then set -- 3; fi; exec /bin/bash ./install.sh --plan "$@";;
   --repair|--update|--uninstall|--reinstall)
     root_only
@@ -85,6 +95,10 @@ case ${1:-} in
         [ -f vendor/autoload.php ] || die "Prepare as dependências Composer."
         exec 9>>/run/vps-control-install.lock
         flock -n 9 || die "Outra instalação em andamento."
+        if [ -f /etc/vps-control-panel/release.json ]; then
+            echo "Painel registrado. Conferindo estado sem reinstalar."
+            exec /bin/bash ./install.sh --doctor
+        fi
         /usr/bin/python3 -I -B installer/debian/manage_agent.py verify
         /usr/bin/php8.4 src/bin/capacity.php 2 --confirm-essential
         logger -t vps-control "Início da instalação essencial"

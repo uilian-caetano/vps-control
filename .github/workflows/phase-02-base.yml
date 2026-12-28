@@ -8,6 +8,7 @@ on:
       - "install.sh"
       - "installer/debian/package.sh"
       - "installer/debian/panel_release.py"
+      - "installer/debian/prepare_host.py"
       - "update.sh"
       - "src/**"
       - "database/migrations/**"
@@ -22,6 +23,7 @@ on:
       - "install.sh"
       - "installer/debian/package.sh"
       - "installer/debian/panel_release.py"
+      - "installer/debian/prepare_host.py"
       - "update.sh"
       - "src/**"
       - "database/migrations/**"
@@ -54,6 +56,19 @@ jobs:
           tar -xzf /tmp/dist/vps-control-*.tar.gz -C /tmp/review
           test ! -e /tmp/review/.local
           python3 -I -B tests/integration/panel_release_test.py
+          python3 -I -B tests/installer/test_prepare_host.py
+          python3 -I -B - <<'PY'
+          import sys, tempfile
+          from pathlib import Path
+          sys.path.insert(0, "/tmp/review/installer/debian")
+          import panel_release
+          with tempfile.TemporaryDirectory() as temp:
+              root = Path(temp)
+              panel_release.stage(Path("/tmp/review"), root)
+              assert panel_release.build(root) == int(Path("BUILD").read_text())
+              assert (root/"vendor/autoload.php").stat().st_mode & 4
+              assert not (root/".local").exists()
+          PY
           bash -n /tmp/review/update.sh
           bash -n /tmp/review/install.sh
           bash /tmp/review/install.sh --help
