@@ -1,0 +1,7 @@
+[Unit]
+Description=Process VPS Control site data requests
+[Timer]
+OnBootSec=30s
+OnUnitInactiveSec=10s
+[Install]
+WantedBy=timers.target

@@ -110,9 +110,12 @@ function sitesPage(PDO $database, array $session, ?string $message = null, int $
         $rows .= '<tr><td>' . html($site['slug']) . '</td><td>' . html($site['primary_domain']) .
             '</td><td>' . html($site['state']) . '</td></tr>';
     }
+    require_once __DIR__.'/../app/SiteDataJobs.php';
+    require_once __DIR__.'/../resources/site_data.php';
+    $dataPanel=siteDataPanel($database,$session);
     echo <<<HTML
 <!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Sites · VPS Control</title><style nonce="$nonce">*{box-sizing:border-box}body{margin:0;background:#f1f5f9;color:#142841;font:15px/1.5 system-ui,sans-serif}header{background:#10243b;color:white}header>div,main{width:min(1110px,93%);margin:auto}header>div{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:14px 0}header b{font-size:19px}header b span{color:#63e2cd}.account{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.section-nav{display:flex;gap:6px}.section-nav a{color:white;text-decoration:none;padding:8px 13px;border-radius:7px;font-weight:600}.section-nav a:hover,.section-nav a[aria-current]{background:#28618b}main{padding:32px 0;max-width:780px}article{background:white;border:1px solid #dfe6ee;border-radius:15px;padding:22px}h1{margin:0 0 8px}input,button{font:inherit;padding:9px;border:1px solid #cbd6e2;border-radius:7px}button{cursor:pointer}header button{background:transparent;color:white;border-color:#526881}label{display:block;margin:14px 0}table{width:100%;border-collapse:collapse}td,th{padding:10px;border-bottom:1px solid #dfe6ee;text-align:left}p[role=status]{color:#a43}@media(max-width:600px){table{font-size:13px;overflow-wrap:anywhere}}</style>
+<title>Sites · VPS Control</title><style nonce="$nonce">*{box-sizing:border-box}body{margin:0;background:#f1f5f9;color:#142841;font:15px/1.5 system-ui,sans-serif}header{background:#10243b;color:white}header>div,main{width:min(1110px,93%);margin:auto}header>div{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:14px 0}header b{font-size:19px}header b span{color:#63e2cd}.account{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.section-nav{display:flex;gap:6px}.section-nav a{color:white;text-decoration:none;padding:8px 13px;border-radius:7px;font-weight:600}.section-nav a:hover,.section-nav a[aria-current]{background:#28618b}main{padding:32px 0;max-width:780px}article{background:white;border:1px solid #dfe6ee;border-radius:15px;padding:22px}h1{margin:0 0 8px}input,button,select,textarea{max-width:100%;font:inherit;padding:9px;border:1px solid #cbd6e2;border-radius:7px}button{cursor:pointer}header button{background:transparent;color:white;border-color:#526881}label{display:block;margin:14px 0}table{width:100%;border-collapse:collapse}td,th{padding:10px;border-bottom:1px solid #dfe6ee;text-align:left}p[role=status]{color:#a43}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f1f5f9;padding:10px}details{margin:14px 0}@media(max-width:600px){table{font-size:13px;overflow-wrap:anywhere}}</style>
 <header><div><b><span>▰</span> VPS Control</b>$navigation<div class="account">$name<form method="post" action="/logout"><input type="hidden" name="csrf" value="$token"><button>Sair</button></form></div></div></header>
 <main><article><h1>Sites cadastrados</h1>
 <p>O cadastro apenas reserva o nome no inventário. Não consulta DNS nem ativa o site. A instalação exige uma operação separada.</p>$notice
@@ -130,7 +133,7 @@ function sitesPage(PDO $database, array $session, ?string $message = null, int $
 <h2>Cadastrar site DEV</h2><form method="post" action="/sites"><input type="hidden" name="csrf" value="$token">
 <label>Identificador <input name="slug" required maxlength="20" pattern="[a-z][a-z0-9-]{1,18}[a-z0-9]"></label>
 <label>Domínio do rascunho <input name="domain" required maxlength="253" placeholder="exemplo.test"></label>
-<button>Cadastrar como rascunho</button></form></article></main></html>
+<button>Cadastrar como rascunho</button></form>$dataPanel</article></main></html>
 HTML;
 }
 
@@ -398,8 +401,39 @@ function authRequest(string $path, string $method): void
 
     if ($path === '/sites') {
         require_once __DIR__ . '/../app/SiteInventory.php';
+        require_once __DIR__.'/../app/SiteDataJobs.php';
         if ($method === 'GET') {
+            if (($_GET['data_download']??null)==='1') {
+                try {
+                    $result=\VpsControl\SiteDataJobs::status($_GET['data_job']??null,$_GET['proof']??null,$session);
+                    $raw=base64_decode($result['output']??'',true);
+                    if (($result['status']??null)!=='done'||($result['format']??null)!=='file'||!is_string($raw)||strlen($raw)>2048) throw new RuntimeException();
+                    header('Content-Type: application/octet-stream');
+                    header('Content-Disposition: attachment; filename="arquivo.bin"');
+                    echo $raw;
+                } catch (Throwable) { http_response_code(404); }
+                return;
+            }
             sitesPage($connection, $session);
+            return;
+        }
+        if (($_POST['operation']??null)==='data.submit') {
+            try {
+                $p=\VpsControl\SiteDataJobs::fromPost($connection,$_POST);
+                if (!\VpsControl\SiteDataJobs::readOnly($p)) {
+                    if (($_POST['confirm']??null)!=='yes') throw new DomainException();
+                    if (temporarilyLimited($limits->factor($session['username'],$origin,$now,(int)$session['administrator_id']))) return;
+                    $code=$_POST['code']??null;
+                    if (!is_string($code)||!preg_match('/\A[0-9]{6}\z/D',$code)||!$mfa->authorizeComponent($session,$code,$now)) {
+                        sitesPage($connection,$session,'TOTP inválido ou reutilizado.',401); return;
+                    }
+                }
+                $job=\VpsControl\SiteDataJobs::submit($p);
+                error_log('VPS Control: site data administrator='.(int)$session['administrator_id'].' job='.$job.' action='.$p['kind'].'.'.$p['action']);
+                redirectTo('/sites?data_job='.$job.'&proof='.\VpsControl\SiteDataJobs::proof($job,$session).'#dados');
+            } catch (Throwable) {
+                sitesPage($connection,$session,'Operação de dados recusada ou worker indisponível.',409);
+            }
             return;
         }
         if (($_POST['operation'] ?? '') === 'python.status') {

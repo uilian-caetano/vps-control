@@ -47,7 +47,9 @@ def stage(source, dest):
     files = ["BUILD", "VERSION", "installer/debian/install_panel_dev.py",
              "installer/debian/panel_release.py", "agent/src/collect_metrics.py",
              "agent/src/metrics_history.py", "agent/src/local_health.py", "agent/src/python_worker.py",
-             "agent/src/component_worker.py", "installer/debian/prepare_host.py"]
+             "agent/src/component_worker.py", "installer/debian/prepare_host.py",
+             "agent/src/site_data_worker.py", "agent/src/server.py", "installer/debian/site_files.py", "installer/debian/site_sqlite.py",
+             "installer/debian/site_specs.py", "installer/debian/site_accounts.py", "installer/debian/provision_site_account.py"]
     for name in files:
         path = source / name
         for parent in path.relative_to(source).parents:

@@ -1,6 +1,8 @@
 """Local VPS Control agent for a systemd-activated Linux Unix socket."""
 
 import json
+import base64
+import binascii
 from pathlib import Path
 import re
 import logging
@@ -164,6 +166,106 @@ def component_status(job):
     return {"status": "queued" if (COMPONENT_QUEUE / (job + ".component-request")).is_file() else "unknown"}
 
 
+DATA_RESULTS = Path("/var/lib/vps-control-site-data-worker")
+DATA_ACTIONS = {
+    ("files", "list"): {"path", "offset"}, ("files", "download"): {"path"},
+    ("files", "mkdir"): {"path"}, ("files", "upload"): {"path", "content"},
+    ("files", "replace"): {"path", "content", "sha256"}, ("files", "move"): {"path", "destination"},
+    ("files", "remove"): {"path"}, ("files", "chmod"): {"path", "mode"},
+    ("sqlite", "list"): {"offset"}, ("sqlite", "create"): {"name"},
+    ("sqlite", "tables"): {"name", "offset"}, ("sqlite", "rows"): {"name", "table", "offset"},
+    ("sqlite", "backup"): {"name", "backup"}, ("sqlite", "restore"): {"name", "backup"},
+}
+DATA_READS = {"list", "download", "tables", "rows"}
+DATA_NAME = re.compile(r"[a-zA-Z][a-zA-Z0-9_-]{0,47}")
+DATA_PART = re.compile(r"[a-zA-Z0-9_][-a-zA-Z0-9_. ]{0,126}")
+
+
+def validate_site_data(p):
+    if not isinstance(p, dict) or not all(isinstance(p.get(key), str) for key in ("kind","action","slug")):
+        return False
+    fields = DATA_ACTIONS.get((p["kind"], p["action"]))
+    if fields is None or set(p) != fields | {"kind","action","slug"}:
+        return False
+    if not re.fullmatch(r"[a-z][a-z0-9-]{1,18}[a-z0-9]", p["slug"]):
+        return False
+    for key in fields:
+        value = p[key]
+        if key == "offset":
+            if type(value) is not int or not 0 <= value <= 100000:
+                return False
+            continue
+        if not isinstance(value, str):
+            return False
+        if key in ("path","destination"):
+            if value == "" and key == "path" and p["action"] == "list":
+                continue
+            names = value.split("/")
+            if len(names)>12 or any(not DATA_PART.fullmatch(x) or x.endswith((".", " ")) for x in names):
+                return False
+        elif key in ("name","backup"):
+            if not DATA_NAME.fullmatch(value):
+                return False
+        elif key == "table":
+            if not 0 < len(value) <= 128 or "\0" in value:
+                return False
+        elif key == "sha256":
+            if not re.fullmatch(r"[0-9a-f]{64}", value):
+                return False
+        elif key == "mode":
+            if value not in ("600","640","644","700","750","755"):
+                return False
+        elif key == "content":
+            if len(value)>2732:
+                return False
+            try:
+                if len(base64.b64decode(value,validate=True))>2048:
+                    return False
+            except (ValueError,binascii.Error):
+                return False
+    return True
+
+
+def queue_site_data(request_id, params):
+    info=DATA_RESULTS.lstat()
+    if not stat.S_ISDIR(info.st_mode) or info.st_uid!=0 or info.st_gid!=os.getegid() or info.st_mode & 0o027:
+        raise OSError("site data worker unavailable")
+    with COMPONENT_LOCK:
+        target=COMPONENT_QUEUE/(request_id+".data-request")
+        if (len(list(COMPONENT_QUEUE.glob("*.data-request")))>=4 or
+                len(list(DATA_RESULTS.glob("*.json")))>=100 or
+                os.path.lexists(target) or (DATA_RESULTS/(request_id+".json")).exists()):
+            raise OSError("site data queue full")
+        fd,name=tempfile.mkstemp(prefix=".site-data-",dir=COMPONENT_QUEUE)
+        try:
+            with os.fdopen(fd,"w") as out:
+                json.dump(params,out,ensure_ascii=True)
+                out.flush()
+                os.fsync(out.fileno())
+            os.replace(name,target)
+        finally:
+            if os.path.lexists(name):
+                os.unlink(name)
+    return {"status":"queued","request_id":request_id}
+
+
+def site_data_status(job):
+    path=DATA_RESULTS/(job+".json")
+    try:
+        fd=os.open(path,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK)
+        with os.fdopen(fd) as source:
+            info=os.fstat(source.fileno())
+            if (not stat.S_ISREG(info.st_mode) or info.st_uid!=0 or info.st_gid!=os.getegid()
+                    or info.st_mode & 0o027 or info.st_size>7000):
+                return {"status":"unknown"}
+            value=json.load(source)
+        if isinstance(value,dict) and value.get("status") in ("running","done","failed","review","too_large"):
+            return value
+    except (OSError,ValueError):
+        pass
+    return {"status":"queued" if (COMPONENT_QUEUE/(job+".data-request")).is_file() else "unknown"}
+
+
 def parse_request(frame):
     """Return the validated correlation ID and the outcome to send."""
     try:
@@ -186,6 +288,12 @@ def parse_request(frame):
         return request_id, "unsupported_version"
     if not isinstance(request["operation"], str) or not isinstance(request["params"], dict):
         return request_id, "invalid_request"
+    if request["operation"] == "site.data.submit":
+        return request_id, "data_submit" if validate_site_data(request["params"]) else "invalid_request"
+    if request["operation"] == "site.data.status":
+        params=request["params"]
+        valid=set(params)=={"id"} and isinstance(params["id"],str) and JOB_ID.fullmatch(params["id"])
+        return request_id, "data_status" if valid else "invalid_request"
     if request["operation"] == "components.prepare":
         return request_id, "component_prepare" if request["params"] == {"component": "python"} else "invalid_request"
     if request["operation"] == "components.status":
@@ -251,6 +359,8 @@ def handle_connection(conn, allowed_uid, deadline):
             if request_id is None:
                 return
 
+            data_submit = outcome == "data_submit"
+            data_query = outcome == "data_status"
             component_prepare = outcome == "component_prepare"
             component_query = outcome == "component_status"
             status_query = outcome == "status"
@@ -258,7 +368,9 @@ def handle_connection(conn, allowed_uid, deadline):
             operation = "python.activate" if activation else ("components.inventory" if outcome == "inventory" else "ping")
             if component_prepare or component_query:
                 operation = "components.prepare" if component_prepare else "components.status"
-            if outcome in ("inventory", "activation", "status", "component_prepare", "component_status"):
+            if data_submit or data_query:
+                operation = "site.data.submit" if data_submit else "site.data.status"
+            if outcome in ("inventory", "activation", "status", "component_prepare", "component_status", "data_submit", "data_status"):
                 outcome = "ok"
             response = {"version": VERSION, "request_id": request_id, "ok": outcome == "ok"}
             if outcome == "ok":
@@ -271,6 +383,10 @@ def handle_connection(conn, allowed_uid, deadline):
                     response["result"] = queue_component(request_id)
                 if component_query:
                     response["result"] = component_status(json.loads(frame)["params"]["id"])
+                if data_submit:
+                    response["result"] = queue_site_data(request_id,json.loads(frame)["params"])
+                if data_query:
+                    response["result"] = site_data_status(json.loads(frame)["params"]["id"])
             else:
                 response["error"] = {"code": outcome}
             encoded = json.dumps(response, separators=(",", ":")).encode("utf-8") + b"\n"

@@ -26,7 +26,9 @@ class Maintenance(unittest.TestCase):
                      "vendor/autoload.php", "installer/debian/install_panel_dev.py",
                      "installer/debian/panel_release.py", "agent/src/collect_metrics.py",
                      "agent/src/metrics_history.py", "agent/src/local_health.py", "agent/src/python_worker.py",
-                     "agent/src/component_worker.py", "installer/debian/prepare_host.py", "BUILD", "VERSION"):
+                     "agent/src/component_worker.py", "installer/debian/prepare_host.py",
+                     "agent/src/site_data_worker.py", "agent/src/server.py", "installer/debian/site_files.py", "installer/debian/site_sqlite.py",
+             "installer/debian/site_specs.py", "installer/debian/site_accounts.py", "installer/debian/provision_site_account.py", "BUILD", "VERSION"):
             target = p.SOURCE / name
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_text("000051")
@@ -40,7 +42,7 @@ class Maintenance(unittest.TestCase):
         with unittest.mock.patch.multiple(panel, CONFIG=self.p.CONFIG, UNIT_DIR=self.p.UNIT_DIR,
                                           UNITS=panel.UNITS, MONITOR_SERVICES=panel.MONITOR_SERVICES,
                                           MONITOR_TIMERS=panel.MONITOR_TIMERS):
-            old = [unit for unit in panel.UNITS if "backups" not in unit and "python-worker" not in unit and "component-worker" not in unit]
+            old = [unit for unit in panel.UNITS if "backups" not in unit and "python-worker" not in unit and "component-worker" not in unit and "site-data-worker" not in unit]
             release.publish_manifest(self.manifest, {"units": dict.fromkeys(old)})
             conflict = panel.UNIT_DIR / "vps-control-backups.service"
             conflict.write_text("unmanaged")

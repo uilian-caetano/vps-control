@@ -55,6 +55,16 @@ class ProtocolTests(unittest.TestCase):
         self.assertEqual(server.parse_request(wire(PING|{"operation":"components.status","params":{"id":REQUEST_ID}})),(REQUEST_ID,"component_status"))
         self.assertEqual(server.parse_request(wire(PING|{"operation":"components.status","params":{"id":"../bad"}})),(REQUEST_ID,"invalid_request"))
 
+    def test_site_data_contract(self):
+        valid={"kind":"files","action":"upload","slug":"sample","path":"hello.txt","content":"aGk="}
+        request=PING|{"operation":"site.data.submit","params":valid}
+        self.assertEqual(server.parse_request(wire(request)),(REQUEST_ID,"data_submit"))
+        for bad in (valid|{"path":"../secret"},valid|{"content":"!"},valid|{"command":"id"},valid|{"slug":"../../etc"}):
+            self.assertEqual(server.parse_request(wire(request|{"params":bad})),(REQUEST_ID,"invalid_request"))
+        self.assertTrue(server.validate_site_data({"kind":"sqlite","action":"rows","slug":"sample","name":"app","table":"my table","offset":0}))
+        self.assertFalse(server.validate_site_data({"kind":"sqlite","action":"rows","slug":"sample","name":"../db","table":"my table","offset":0}))
+        self.assertEqual(server.parse_request(wire(PING|{"operation":"site.data.status","params":{"id":REQUEST_ID}})),(REQUEST_ID,"data_status"))
+
     def test_activation(self):
         request=PING | {"operation":"python.activate","params":{"slug":"sample"}}
         self.assertEqual(server.parse_request(wire(request)),(REQUEST_ID,"activation"))

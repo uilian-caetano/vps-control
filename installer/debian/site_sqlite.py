@@ -95,7 +95,7 @@ def listing(directory):
 
 def tables(db):
     return [row[0] for row in db.execute(
-        "SELECT name FROM sqlite_schema WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name LIMIT 101")]
+        "SELECT name FROM sqlite_schema WHERE type='table' AND name NOT LIKE 'sqlite_%' AND length(name)<=128 ORDER BY name LIMIT 101")]
 
 
 def rows(db,table,offset=0,limit=25):
@@ -103,6 +103,7 @@ def rows(db,table,offset=0,limit=25):
     require(table in tables(db),"tabela desconhecida")
     require(type(offset) is int and 0<=offset<=100000 and type(limit) is int and 1<=limit<=MAX_ROWS,"paginação inválida")
     identifier='"'+table.replace('"','""')+'"'
+    db.setlimit(sqlite3.SQLITE_LIMIT_LENGTH, 1024*1024)
     cursor=db.execute(f"SELECT * FROM {identifier} LIMIT ? OFFSET ?",(limit,offset))
     columns=[x[0] for x in cursor.description]
     require(len(columns)<=128,"muitas colunas")

@@ -1,5 +1,10 @@
 # Histórico de alterações
 
+## 0.4.0-alpha.1 · build 000069
+
+- Integração web de arquivos e SQLite com fila, worker isolado, resultados privados temporários e TOTP para alterações.
+- Limites de conteúdo e paginação; consulta e download vinculados à sessão. Homologação e atualização de instalações anteriores pendentes.
+
 ## 0.4.0-alpha.1 · build 000068
 
 - Operações de arquivos isoladas com escrita, movimentação, remoção não recursiva, permissões restritas e extração ZIP limitada.
