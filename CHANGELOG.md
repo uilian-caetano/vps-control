@@ -1,5 +1,9 @@
 # Histórico de alterações
 
+## 0.4.0-alpha.1 · build 000062
+
+- Executor CLI para aplicação preparada com venv e ambiente privado. Confere manifesto e identidade, cria unidades e testa HTTP pelo socket. Três testes locais passaram, um teste POSIX segue no CI. Implantação permanente e integração de operações no painel ainda pendentes de teste e conclusão.
+
 ## 0.4.0-alpha.1 · build 000061
 
 - Modelos Python com limites de CPU e memória, socket Unix e proxy local. Dois testes de validação locais passaram. Ensaio Debian com Gunicorn e Uvicorn verifica resposta sob UID dedicado. Implantação permanente e integração administrativa pendentes.
