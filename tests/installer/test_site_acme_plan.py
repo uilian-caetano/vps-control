@@ -1,6 +1,7 @@
 """The future public challenge plan stays scoped and inert."""
 
 from pathlib import Path
+import os
 import shutil
 import subprocess
 import sys
@@ -51,7 +52,11 @@ class AcmePlanTests(unittest.TestCase):
             prefix = f'pid {temporary}/nginx.pid;\nerror_log stderr;\nevents {{}}\nhttp {{\naccess_log off;\n'
             for module in ('client_body', 'proxy', 'fastcgi', 'uwsgi', 'scgi'):
                 prefix += f'{module}_temp_path {temporary}/{module};\n'
-            path.write_text(prefix + plan(SITE, {'8.8.8.8'}, DNS, 'ops@example.org').server + '}\n')
+            server = plan(SITE, {'8.8.8.8'}, DNS, 'ops@example.org').server
+            if os.geteuid() != 0:
+                server = server.replace('listen 80;', 'listen 127.0.0.1:18080;')
+                server = server.replace('listen [::]:80;', 'listen [::1]:18080;')
+            path.write_text(prefix + server + '}\n')
             result = subprocess.run(['nginx', '-e', 'stderr', '-t', '-c', str(path)], capture_output=True, text=True, timeout=8)
             self.assertEqual(result.returncode, 0, result.stderr)
 
