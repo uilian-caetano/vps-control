@@ -9,6 +9,7 @@ import tempfile
 import threading
 import time
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 from agent.src import server
@@ -25,6 +26,21 @@ def wire(request=PING):
 class ProtocolTests(unittest.TestCase):
     def test_ping(self):
         self.assertEqual(server.parse_request(wire()), (REQUEST_ID, "ok"))
+
+    def test_inventory(self):
+        request = PING | {"operation": "components.inventory"}
+        self.assertEqual(server.parse_request(wire(request)), (REQUEST_ID, "inventory"))
+        self.assertEqual(server.parse_request(wire(request | {"params": {"unit": "other"}})),
+                         (REQUEST_ID, "invalid_request"))
+        with patch.object(server.subprocess, "run") as run:
+            run.side_effect = [subprocess.CompletedProcess([], 1, "nginx installed\nredis-server installed\n"),
+                               subprocess.CompletedProcess([], 0,
+                                  "Id=vps-control-panel-web.service\nActiveState=active\nLoadState=loaded\n\n"
+                                  "Id=redis-server.service\nActiveState=inactive\nLoadState=masked\n")]
+            states = server.component_inventory()
+            self.assertEqual(states["redis"], "masked")
+            self.assertEqual(states["nginx"], "active")
+            self.assertEqual(states["certbot"], "absent")
 
     def test_structured_errors(self):
         cases = (
@@ -161,6 +177,16 @@ with server.activated_listener() as listener:
         except subprocess.TimeoutExpired:
             daemon.kill()
             daemon.wait()
+
+    @unittest.skipUnless(shutil.which("php"), "requires PHP CLI")
+    def test_php_inventory(self):
+        source = Path("src/app/Capacity.php").read_text(encoding="utf8")
+        target = Path(self.path).with_suffix(".php")
+        code = r"require $argv[1]; echo json_encode(\VpsControl\Capacity::componentStates());"
+        for path, expected in ((self.path, "Ativo"), (self.path+".missing", "Indeterminado")):
+            target.write_text(source.replace("/run/vps-control/agent.sock", path), encoding="utf8")
+            output = subprocess.check_output(["php", "-r", code, str(target)], timeout=5)
+            self.assertEqual(json.loads(output)["agente"], expected)
 
     def test_listening_unix_socket(self):
         with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as client:

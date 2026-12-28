@@ -5,6 +5,7 @@ import logging
 import os
 import socket
 import struct
+import subprocess
 import time
 from concurrent.futures import ThreadPoolExecutor
 from threading import BoundedSemaphore
@@ -44,6 +45,51 @@ def request_id_from(request):
         return None
 
 
+COMPONENTS = {
+    "nginx": ("nginx", "vps-control-panel-web.service"),
+    "php-fpm": ("php8.4-fpm", "vps-control-panel-fpm.service"),
+    "sqlite": ("php8.4-sqlite3", None),
+    "python": ("python3-venv", None),
+    "mariadb": ("mariadb-server", "mariadb.service"),
+    "mysql": ("mysql-server", "mysql.service"),
+    "redis": ("redis-server", "redis-server.service"),
+    "email": ("postfix", "postfix.service"),
+    "certbot": ("certbot", "certbot.timer"),
+}
+
+
+def component_inventory():
+    result = {name: "unknown" for name in COMPONENTS}
+    try:
+        query = subprocess.run(
+            ["/usr/bin/dpkg-query", "-W", "-f=$"+"{Package} "+"$"+"{db:Status-Status}\\n",
+             *(package for package, _ in COMPONENTS.values())],
+            text=True, capture_output=True, timeout=0.5, env={"LC_ALL": "C"})
+        if query.returncode not in (0, 1):
+            return result
+        installed = {line.split()[0] for line in query.stdout.splitlines() if line.endswith(" installed")}
+        if not installed:
+            return result
+        for name, (package, _) in COMPONENTS.items():
+            result[name] = "installed" if package in installed else "absent"
+        units = {unit: name for name, (_, unit) in COMPONENTS.items() if unit and result[name] == "installed"}
+        if units:
+            status = subprocess.run(["/usr/bin/systemctl", "show", "--no-pager",
+                                     "-p", "Id", "-p", "ActiveState", "-p", "LoadState", *units],
+                                    text=True, capture_output=True, timeout=0.6, env={"LC_ALL": "C"})
+            for block in status.stdout.split("\n\n"):
+                fields = dict(line.split("=", 1) for line in block.splitlines() if "=" in line)
+                name = units.get(fields.get("Id"))
+                state = fields.get("ActiveState")
+                if name and fields.get("LoadState") == "masked":
+                    result[name] = "masked"
+                elif name and fields.get("LoadState") == "loaded" and state in ("active", "inactive", "failed"):
+                    result[name] = state
+    except (OSError, subprocess.TimeoutExpired):
+        pass
+    return result
+
+
 def parse_request(frame):
     """Return the validated correlation ID and the outcome to send."""
     try:
@@ -66,11 +112,11 @@ def parse_request(frame):
         return request_id, "unsupported_version"
     if not isinstance(request["operation"], str) or not isinstance(request["params"], dict):
         return request_id, "invalid_request"
-    if request["operation"] != "ping":
+    if request["operation"] not in ("ping", "components.inventory"):
         return request_id, "unknown_operation"
     if request["params"]:
         return request_id, "invalid_request"
-    return request_id, "ok"
+    return request_id, "ok" if request["operation"] == "ping" else "inventory"
 
 
 def set_remaining_timeout(conn, deadline):
@@ -96,6 +142,7 @@ def read_frame(conn, deadline):
 
 def handle_connection(conn, allowed_uid, deadline):
     """Handle at most one request and always close the accepted socket."""
+    operation = "-"
     uid, request_id, outcome = None, None, "transport_error"
     with conn:
         try:
@@ -114,9 +161,12 @@ def handle_connection(conn, allowed_uid, deadline):
             if request_id is None:
                 return
 
+            operation = "components.inventory" if outcome == "inventory" else "ping"
+            if outcome == "inventory":
+                outcome = "ok"
             response = {"version": VERSION, "request_id": request_id, "ok": outcome == "ok"}
             if outcome == "ok":
-                response["result"] = {"status": "ok"}
+                response["result"] = component_inventory() if operation == "components.inventory" else {"status": "ok"}
             else:
                 response["error"] = {"code": outcome}
             encoded = json.dumps(response, separators=(",", ":")).encode("utf-8") + b"\n"
@@ -131,7 +181,7 @@ def handle_connection(conn, allowed_uid, deadline):
                 "uid=%s request_id=%s operation=%s outcome=%s",
                 uid if uid is not None else "-",
                 request_id or "-",
-                "ping" if outcome == "ok" else "-",
+                operation if outcome == "ok" else "-",
                 outcome,
             )
 
@@ -145,7 +195,7 @@ def serve(listener, allowed_uid):
         finally:
             slots.release()
 
-    with ThreadPoolExecutor(max_workers=MAX_CONNECTIONS, thread_name_prefix="ping") as workers:
+    with ThreadPoolExecutor(max_workers=MAX_CONNECTIONS, thread_name_prefix="agent") as workers:
         while True:
             # Keep connections beyond the active limit in the systemd listener backlog.
             slots.acquire()

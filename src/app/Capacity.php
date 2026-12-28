@@ -58,6 +58,33 @@ final class Capacity
         return $tips;
     }
 
+    public static function componentStates(): array
+    {
+        $labels=['active'=>'Ativo','inactive'=>'Inativo','masked'=>'Bloqueado pelo systemd',
+            'failed'=>'Falha','installed'=>'Pacote instalado','absent'=>'Pacote ausente','unknown'=>'Indeterminado'];
+        $result=array_fill_keys(array_keys(self::ITEMS),'Indeterminado');
+        $stream=@stream_socket_client('unix:///run/vps-control/agent.sock',$errno,$error,0.3);
+        if (!$stream) return $result;
+        try {
+            stream_set_timeout($stream,2);
+            $id=implode('-',array_map(static fn($n)=>bin2hex(random_bytes($n)),[4,2,2,2,6]));
+            $frame=json_encode(['version'=>1,'request_id'=>$id,'operation'=>'components.inventory',
+                'params'=>(object)[]],JSON_THROW_ON_ERROR)."\n";
+            if (@fwrite($stream,$frame)!==strlen($frame)) return $result;
+            $reply=json_decode((string)@fgets($stream,8193),true,8);
+            if (($reply['version']??null)!==1 || ($reply['request_id']??null)!==$id ||
+                ($reply['ok']??false)!==true || !is_array($reply['result']??null)) return $result;
+            foreach ($reply['result'] as $key=>$state) {
+                if (isset($result[$key]) && is_string($state) && isset($labels[$state])) $result[$key]=$labels[$state];
+            }
+            $result['agente']='Ativo';
+            $result['painel']='Ativo';
+            return $result;
+        } finally {
+            fclose($stream);
+        }
+    }
+
     public static function inventory(): array
     {
         $read=static fn($p)=>@file_get_contents($p) ?: '';

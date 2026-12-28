@@ -1,5 +1,9 @@
 # Histórico de alterações
 
+## 0.4.0-alpha.1 · build 000056
+
+- CI do build 000055 aprovado. Inventário somente de leitura com parâmetros vazios, peer verificado e respostas correlacionadas. PHP indica estado indeterminado se o agente estiver ausente ou antigo. Quatro testes de protocolo e testes PHP locais passaram. Integração por socket no CI Linux. Agentes antigos precisam de atualização separada.
+
 ## 0.4.0-alpha.1 · build 000055
 
 - CI de 4ec0bbe aprovado nas quatro suítes. Modos 2 a 5 verificam pacote e plano antes do APT. Seleção opcional de Python, Certbot, Redis e MariaDB com unidades mascaradas. Ativação, recuperação de instalação parcial, MySQL e e-mail pendentes. Testes locais de seleção e política passaram. Instalação real ainda não homologada.

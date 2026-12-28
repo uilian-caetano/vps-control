@@ -37,6 +37,7 @@ require_once __DIR__.'/../app/Capacity.php';
 $choices = $_GET['modulos'] ?? [];
 $invalid = !is_array($choices) || !array_is_list($choices) || count($choices)>6;
 $inventory = \VpsControl\Capacity::inventory();
+$states = \VpsControl\Capacity::componentStates();
 try {
     $capacity = \VpsControl\Capacity::additions($inventory,$invalid ? [] : $choices);
 } catch (InvalidArgumentException $error) {
@@ -57,7 +58,7 @@ try {
 <?php foreach ($capacity['componentes'] as $component=>$item): ?>
 <p><label><?php if ($item['classe']!=='Essencial'): ?>
 <input type="checkbox" name="modulos[]" value="<?= htmlspecialchars($component) ?>"<?= in_array($component,$capacity['selecao'],true)?' checked':'' ?>>
-<?php endif ?><b><?= htmlspecialchars($component) ?></b></label> · <?= $item['classe'] ?><br>
+<?php endif ?><b><?= htmlspecialchars($component) ?></b></label> · <?= $states[$component] ?> · <?= $item['classe'] ?><br>
 <?= $item['ram'] ?> MiB de RAM · <?= $item['disco'] ?> MiB de disco
 <?= $item['porta'] ? ' · Porta '.$item['porta'] : '' ?>
 <?= $item['dependencias'] ? ' · Requer '.implode(', ',$item['dependencias']) : '' ?></p>
