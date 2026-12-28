@@ -60,9 +60,17 @@ def main():
                 slug=source.read(100).strip()
             path.unlink()
             activate(slug)
+            outcome="active"
             print("activation success",path.stem,flush=True)
         except Exception:
+            outcome="failed"
             print("activation failed",path.stem,flush=True)
+        finally:
+            if re.fullmatch(r"[0-9a-f-]{36}",path.stem):
+                fd=os.open(QUEUE/(path.stem+".result"),os.O_WRONLY|os.O_CREAT|os.O_EXCL|os.O_NOFOLLOW,0o600)
+                with os.fdopen(fd,"w") as result:
+                    os.fchown(result.fileno(),uid,-1)
+                    result.write(outcome)
 
 
 if __name__=="__main__":

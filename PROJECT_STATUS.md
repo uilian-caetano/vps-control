@@ -1,6 +1,6 @@
 # Estado do projeto
 
-## Etapa 1 em andamento · 0.4.0-alpha.1 · build 000064
+## Etapa 1 em andamento · 0.4.0-alpha.1 · build 000065
 
 Branch feature/lite-qa. Desenvolvimento integral autorizado em duas etapas conforme AGENTS.md. Um código para todos os perfis. Análise independente e sem alterações. Recomendação nunca autoriza execução. Cinco modos com análise atualizada, dependências e confirmação para mudanças. Etapa 2 e qualquer alteração real aguardam autorização.
 
@@ -37,6 +37,8 @@ Build 000062 · Executor CLI para aplicação preparada com venv e ambiente priv
 Build 000063 · Formulário Sites autenticado envia identificador ao agente. Worker systemd inicia apenas unidades iguais ao manifesto root já implantado. Pedidos limitados e resultados no journal. Cinco testes locais de protocolo passaram. Estado final ainda sem retorno no painel. Instalações antigas exigem integração das unidades e atualização do agente. Etapa 1 segue aberta.
 
 Build 000064 · Teste Debian do executor confirma que arquivos alterados bloqueiam execução de systemctl. Teste local rejeita identificadores inválidos. Resultado completo da ativação continua no journal e requer homologação com systemd.
+
+Build 000065 · Painel consulta estados da fila pelo agente com sessão e CSRF. O resultado registra sucesso ou falha do serviço. Estados antigos ou indisponíveis aparecem como resultado indisponível. Testes locais de protocolo e sintaxe passaram. Homologação systemd pendente.
 
 ## Histórico anterior
 

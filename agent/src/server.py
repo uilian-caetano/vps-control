@@ -103,6 +103,19 @@ def queue_python(frame, request_id):
     return {"status":"queued","request_id":request_id}
 
 
+def python_status(frame):
+    request=json.loads(frame)
+    job=request["params"]["id"]
+    queue=Path("/var/lib/vps-control-agent-jobs")
+    try:
+        fd=os.open(queue/(job+".result"),os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK)
+        with os.fdopen(fd) as result:
+            value=result.read(20)
+        return {"status":value if value in ("active","failed") else "unknown"}
+    except FileNotFoundError:
+        return {"status":"queued" if (queue/(job+".request")).exists() else "unknown"}
+
+
 def parse_request(frame):
     """Return the validated correlation ID and the outcome to send."""
     try:
@@ -125,6 +138,11 @@ def parse_request(frame):
         return request_id, "unsupported_version"
     if not isinstance(request["operation"], str) or not isinstance(request["params"], dict):
         return request_id, "invalid_request"
+    if request["operation"] == "python.status":
+        params=request["params"]
+        if set(params)!={"id"} or not isinstance(params["id"],str) or not re.fullmatch(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}",params["id"]):
+            return request_id, "invalid_request"
+        return request_id, "status"
     if request["operation"] == "python.activate":
         params=request["params"]
         if set(params)!={"slug"} or not isinstance(params["slug"],str) or not re.fullmatch(r"[a-z][a-z0-9-]{1,18}[a-z0-9]",params["slug"]):
@@ -179,13 +197,16 @@ def handle_connection(conn, allowed_uid, deadline):
             if request_id is None:
                 return
 
+            status_query = outcome == "status"
             activation = outcome == "activation"
             operation = "python.activate" if activation else ("components.inventory" if outcome == "inventory" else "ping")
-            if outcome in ("inventory", "activation"):
+            if outcome in ("inventory", "activation", "status"):
                 outcome = "ok"
             response = {"version": VERSION, "request_id": request_id, "ok": outcome == "ok"}
             if outcome == "ok":
                 response["result"] = component_inventory() if operation == "components.inventory" else {"status": "ok"}
+                if status_query:
+                    response["result"] = python_status(frame)
                 if activation:
                     response["result"] = queue_python(frame,request_id)
             else:

@@ -123,6 +123,10 @@ function sitesPage(PDO $database, array $session, ?string $message = null, int $
 <input type="hidden" name="operation" value="python.activate">
 <label>Identificador <input name="slug" required pattern="[a-z][a-z0-9-]{1,18}[a-z0-9]"></label>
 <button>Solicitar ativação Python</button></form>
+<form method="post" action="/sites"><input type="hidden" name="csrf" value="$token">
+<input type="hidden" name="operation" value="python.status">
+<label>Protocolo <input name="job" required maxlength="36"></label>
+<button>Consultar ativação</button></form>
 <h2>Cadastrar site DEV</h2><form method="post" action="/sites"><input type="hidden" name="csrf" value="$token">
 <label>Identificador <input name="slug" required maxlength="20" pattern="[a-z][a-z0-9-]{1,18}[a-z0-9]"></label>
 <label>Domínio do rascunho <input name="domain" required maxlength="253" placeholder="exemplo.test"></label>
@@ -398,11 +402,22 @@ function authRequest(string $path, string $method): void
             sitesPage($connection, $session);
             return;
         }
+        if (($_POST['operation'] ?? '') === 'python.status') {
+            require_once __DIR__.'/../app/PythonActivation.php';
+            try {
+                $state = \VpsControl\PythonActivation::status($_POST['job'] ?? null);
+                $label = ['queued'=>'Na fila','active'=>'Ativo','failed'=>'Falha na ativação','unknown'=>'Resultado indisponível'][$state];
+                sitesPage($connection,$session,$label);
+            } catch (Throwable $error) {
+                sitesPage($connection,$session,'Consulta indisponível.',409);
+            }
+            return;
+        }
         if (($_POST['operation'] ?? '') === 'python.activate') {
             require_once __DIR__.'/../app/PythonActivation.php';
             try {
                 $job = \VpsControl\PythonActivation::submit($connection, $_POST['slug'] ?? null);
-                sitesPage($connection,$session,'Ativação solicitada. Protocolo '.$job.'. Consulte o resultado no registro do serviço.');
+                sitesPage($connection,$session,'Ativação solicitada. Protocolo '.$job.'. Consulte o protocolo abaixo.');
             } catch (Throwable $error) {
                 sitesPage($connection,$session,'Ativação indisponível ou site inválido.',409);
             }

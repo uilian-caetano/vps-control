@@ -42,6 +42,11 @@ class ProtocolTests(unittest.TestCase):
             self.assertEqual(states["nginx"], "active")
             self.assertEqual(states["certbot"], "absent")
 
+    def test_status(self):
+        request=PING | {"operation":"python.status","params":{"id":REQUEST_ID}}
+        self.assertEqual(server.parse_request(wire(request)),(REQUEST_ID,"status"))
+        self.assertEqual(server.parse_request(wire(request|{"params":{"id":"../bad"}})),(REQUEST_ID,"invalid_request"))
+
     def test_activation(self):
         request=PING | {"operation":"python.activate","params":{"slug":"sample"}}
         self.assertEqual(server.parse_request(wire(request)),(REQUEST_ID,"activation"))
