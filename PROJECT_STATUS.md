@@ -1,6 +1,6 @@
 # Estado do projeto
 
-## Etapa 1 em andamento · 0.4.0-alpha.1 · build 000060
+## Etapa 1 em andamento · 0.4.0-alpha.1 · build 000061
 
 Branch feature/lite-qa. Desenvolvimento integral autorizado em duas etapas conforme AGENTS.md. Um código para todos os perfis. Análise independente e sem alterações. Recomendação nunca autoriza execução. Cinco modos com análise atualizada, dependências e confirmação para mudanças. Etapa 2 e qualquer alteração real aguardam autorização.
 
@@ -29,6 +29,8 @@ Build 000058 · CI do build 000057 aprovado, incluindo restauração, remoção 
 Build 000059 · CI de 3bf9b70 passou nas quatro suítes. --rollback valida a última cópia anterior e o manifesto atual antes de parar o painel. Instalações gerenciadas anteriores ao timer mantêm as unidades originais. Testes de corrupção, repetição e conflito no CI. Documentado o escopo da recuperação no README.
 
 Build 000060 · CI 000059 aprovado nas quatro suítes. CLI site_files.py confere manifesto e abandona privilégios antes de listar, pesquisar e ler a árvore pública. Leitura até 1 MiB. Teste de caminhos local aprovado, quatro casos Linux e execução com UID real no CI. Escrita, arquivos compactados e integração web pendentes.
+
+Build 000061 · Modelos Python com limites de CPU e memória, socket Unix e proxy local. Dois testes de validação locais passaram. Ensaio Debian com Gunicorn e Uvicorn verifica resposta sob UID dedicado. Implantação permanente e integração administrativa pendentes.
 
 ## Histórico anterior
 

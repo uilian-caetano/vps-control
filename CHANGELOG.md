@@ -1,5 +1,9 @@
 # Histórico de alterações
 
+## 0.4.0-alpha.1 · build 000061
+
+- Modelos Python com limites de CPU e memória, socket Unix e proxy local. Dois testes de validação locais passaram. Ensaio Debian com Gunicorn e Uvicorn verifica resposta sob UID dedicado. Implantação permanente e integração administrativa pendentes.
+
 ## 0.4.0-alpha.1 · build 000060
 
 - CI 000059 aprovado nas quatro suítes. CLI site_files.py confere manifesto e abandona privilégios antes de listar, pesquisar e ler a árvore pública. Leitura até 1 MiB. Teste de caminhos local aprovado, quatro casos Linux e execução com UID real no CI. Escrita, arquivos compactados e integração web pendentes.
