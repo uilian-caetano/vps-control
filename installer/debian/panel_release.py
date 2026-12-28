@@ -79,6 +79,40 @@ def publish_manifest(path, state):
     os.replace(temp.name, path)
 
 
+def reinstall(panel, app, units, expected):
+    history = app.parent / ".vps-control-releases"
+    safe(history, True)
+    marker = history / "uninstalled.json"
+    safe(marker, False)
+    name = json.loads(marker.read_text())["backup"]
+    require(Path(name).name == name and name not in ("", ".", ".."), "referência inválida")
+    backup = history / name
+    safe(backup, True)
+    saved = backup / "app"
+    sources = [backup / unit.name for unit in units]
+    require(record(saved, sources) == expected, "backup divergente")
+    require(not any(os.path.lexists(p) for p in [app, *units]), "destinos ocupados")
+    require(not panel.listeners(), "porta ocupada")
+    restored = []
+    saved.rename(app)
+    try:
+        for unit in units:
+            (backup / unit.name).rename(unit)
+            restored.append(unit)
+        panel.systemctl("daemon-reload")
+        panel.activate()
+        marker.unlink()
+    except BaseException:
+        if len(restored) == len(units):
+            panel.stop_panel()
+        for unit in reversed(restored):
+            unit.rename(backup / unit.name)
+        app.rename(saved)
+        panel.systemctl("daemon-reload")
+        raise
+    return app
+
+
 def transition(action, panel):
     app = panel.APP
     manifest = panel.CONFIG / "release.json"
@@ -88,6 +122,8 @@ def transition(action, panel):
     units = [panel.UNIT_DIR / name for name in panel.UNITS]
     safe(app.parent, True)
     safe(panel.UNIT_DIR, True)
+    if action == "reinstall":
+        return reinstall(panel, app, units, previous)
     before = record(app, units)
     require(before["units"] == previous["units"], "unidades locais divergentes")
     require(action in ("repair", "update", "uninstall"), "operação inválida")
@@ -120,6 +156,7 @@ def transition(action, panel):
                 removed.append(unit)
             panel.systemctl("daemon-reload")
             require(not panel.listeners(), "listener remanescente")
+            publish_manifest(history / "uninstalled.json", {"backup": backup.name})
         else:
             candidate.rename(app)
             panel.activate()
@@ -147,7 +184,7 @@ def main():
     require(os.geteuid() == 0 and sys.stdin.isatty(), "requer root e terminal")
     os.umask(0o022)
     action, = sys.argv[1:]
-    require(action in ("update", "repair", "uninstall"), "operação inválida")
+    require(action in ("update", "repair", "uninstall", "reinstall"), "operação inválida")
     with open("/run/lock/vps-control-panel-dev.lock", "a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         print("Manutenção com interrupção do painel. Código anterior preservado em /opt/.vps-control-releases.")
@@ -161,7 +198,7 @@ def main():
             syslog.syslog(syslog.LOG_ERR, "falha " + action)
             raise
         syslog.syslog("concluído " + action)
-        print("OK", action, "backup", backup)
+        print("OK", action, "destino", backup)
 
 
 if __name__ == "__main__":

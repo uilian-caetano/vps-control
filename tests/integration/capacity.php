@@ -15,6 +15,14 @@ foreach ([3,5] as $mode) {
 }
 $custom=Capacity::plan(array_replace($i,['discoLivre'=>1600]),4,['python']);
 checkCapacity($custom['margemDisco']<0 && $custom['bloqueios']);
+$live=array_replace($i,['portas'=>[18443,3306]]);
+$extra=Capacity::additions($live,['python','python']);
+checkCapacity($extra['selecao']===['python'] && $extra['ramEstimada']===150 && !$extra['bloqueios']);
+checkCapacity(Capacity::additions($live,['mariadb'])['bloqueios']);
+checkCapacity(count($extra['recomendacoes'])===1);
+foreach ([['painel'],['php-fpm'],[['python']],['unknown']] as $bad) {
+    try { Capacity::additions($live,$bad); checkCapacity(false); } catch (InvalidArgumentException) {}
+}
 $essential=Capacity::plan($i,2);
 checkCapacity(Capacity::sameEssentialPlan($essential,Capacity::plan(array_replace($i,['livre'=>6999]),2)));
 checkCapacity(!Capacity::sameEssentialPlan($essential,Capacity::plan(array_replace($i,['portas'=>[18443]]),2)));

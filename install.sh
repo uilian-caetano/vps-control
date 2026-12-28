@@ -56,10 +56,10 @@ doctor() {
     return "$bad"
 }
 case ${1:-} in
-  --help) echo 'bash install.sh [--check | --doctor | --install | --dry-run | --repair | --update | --uninstall | --plan 2..5 [componentes]]'; exit 0;;
+  --help) echo 'bash install.sh [--check | --doctor | --install | --dry-run | --repair | --update | --reinstall | --uninstall | --plan 2..5 [componentes]]'; exit 0;;
   --check) set -- 1;;
   --dry-run) shift; if [ "$#" = 0 ]; then set -- 3; fi; exec /bin/bash ./install.sh --plan "$@";;
-  --repair|--update|--uninstall)
+  --repair|--update|--uninstall|--reinstall)
     root_only
     exec /usr/bin/python3 -I -B installer/debian/panel_release.py "${1#--}";;
   --doctor) if [ -d /etc/vps-control-panel ]; then

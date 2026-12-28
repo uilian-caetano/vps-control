@@ -31,21 +31,42 @@ circle:hover{r:5}summary{font-weight:650}details form{margin-top:14px}.account{o
 </nav></div>
 <div id="error" role="status"></div>
 <div id="metrics"><?php dashboardContent($range); ?></div>
-<details><summary>Servidor · Recomendações</summary>
+<details id="componentes"<?= isset($_GET['simular']) ? ' open' : '' ?>><summary>Servidor · Recomendações</summary>
 <?php
 require_once __DIR__.'/../app/Capacity.php';
-$capacity = \VpsControl\Capacity::plan(\VpsControl\Capacity::inventory());
+$choices = $_GET['modulos'] ?? [];
+$invalid = !is_array($choices) || !array_is_list($choices) || count($choices)>6;
+$inventory = \VpsControl\Capacity::inventory();
+try {
+    $capacity = \VpsControl\Capacity::additions($inventory,$invalid ? [] : $choices);
+} catch (InvalidArgumentException $error) {
+    $invalid=true;
+    $capacity = \VpsControl\Capacity::additions($inventory,[]);
+}
 ?>
 <p>Perfil sugerido <b><?= $capacity['perfil'] ?></b> · RAM disponível <?= $capacity['inventario']['livre'] ?> MiB · Reserva <?= $capacity['reservaMiB'] ?> MiB</p>
 <p>Estimativas para novas instalações. A análise considera memória disponível, carga e pressão de memória. Reabra a página após alterar recursos.</p>
 <?php foreach ($capacity['bloqueios'] as $reason): ?><p class="warn"><?= htmlspecialchars($reason) ?></p><?php endforeach ?>
+<?php foreach ($capacity['recomendacoes'] as $tip): ?><p><?= htmlspecialchars($tip) ?></p><?php endforeach ?>
 <h2>Central de Componentes</h2>
+<form method="get" action="/admin#componentes">
+<input type="hidden" name="range" value="<?= htmlspecialchars($range) ?>">
+<input type="hidden" name="simular" value="1">
+<p>Selecione módulos para estimar o consumo adicional. A simulação não altera serviços.</p>
+<?php if ($invalid): ?><p role="alert">Seleção inválida. Revise os módulos.</p><?php endif ?>
 <?php foreach ($capacity['componentes'] as $component=>$item): ?>
-<p><b><?= htmlspecialchars($component) ?></b> · <?= $item['classe'] ?><br>
+<p><label><?php if ($item['classe']!=='Essencial'): ?>
+<input type="checkbox" name="modulos[]" value="<?= htmlspecialchars($component) ?>"<?= in_array($component,$capacity['selecao'],true)?' checked':'' ?>>
+<?php endif ?><b><?= htmlspecialchars($component) ?></b></label> · <?= $item['classe'] ?><br>
 <?= $item['ram'] ?> MiB de RAM · <?= $item['disco'] ?> MiB de disco
 <?= $item['porta'] ? ' · Porta '.$item['porta'] : '' ?>
 <?= $item['dependencias'] ? ' · Requer '.implode(', ',$item['dependencias']) : '' ?></p>
 <?php endforeach ?>
+<button>Simular seleção</button>
+<?php if (!$invalid && isset($_GET['simular'])): ?>
+<p role="status">RAM adicional <?= $capacity['ramEstimada'] ?> MiB · Disco adicional <?= $capacity['discoEstimado'] ?> MiB · Margem de RAM <?= $capacity['margemRam'] ?> MiB</p>
+<?php endif ?>
+</form>
 </details>
 <details><summary>Segurança da conta</summary>
 <form method="post" action="/sessions/revoke-others"><input type="hidden" name="csrf" value="<?= $token ?>"><button>Encerrar outras sessões</button></form>

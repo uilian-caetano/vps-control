@@ -58,6 +58,35 @@ class Maintenance(unittest.TestCase):
         self.assertTrue(self.manifest.exists())
         self.assertFalse(self.p.APP.exists())
 
+    def test_reinstall(self):
+        release.transition("uninstall", self.p)
+        release.transition("reinstall", self.p)
+        self.assertEqual(release.build(self.p.APP), 51)
+        self.assertEqual(self.unit.read_text(), "unit")
+
+    def test_reinstall_tamper(self):
+        backup = release.transition("uninstall", self.p)
+        (backup/self.unit.name).write_text("changed")
+        with self.assertRaises(RuntimeError):
+            release.transition("reinstall", self.p)
+        self.p.activate.assert_not_called()
+
+    def test_reinstall_collision(self):
+        release.transition("uninstall", self.p)
+        self.p.listeners.return_value = ["busy"]
+        with self.assertRaises(RuntimeError):
+            release.transition("reinstall", self.p)
+        self.assertFalse(self.p.APP.exists())
+
+    def test_reinstall_retry(self):
+        release.transition("uninstall", self.p)
+        self.p.activate.side_effect = [RuntimeError("not ready"), None]
+        with self.assertRaises(RuntimeError):
+            release.transition("reinstall", self.p)
+        self.assertFalse(self.p.APP.exists())
+        release.transition("reinstall", self.p)
+        self.assertTrue(self.p.APP.exists())
+
     def test_drift(self):
         self.unit.write_text("modified")
         with self.assertRaises(RuntimeError):

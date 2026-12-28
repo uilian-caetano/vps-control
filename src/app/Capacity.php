@@ -26,6 +26,38 @@ final class Capacity
         return true;
     }
 
+    public static function additions(array $inventory, array $choices): array
+    {
+        $optional=array_diff(array_keys(self::ITEMS),['painel',...self::ITEMS['painel'][3]]);
+        foreach ($choices as $choice) {
+            if (!is_string($choice) || !in_array($choice,$optional,true)) {
+                throw new \InvalidArgumentException('Componente inválido');
+            }
+        }
+        return self::plan($inventory,4,array_values(array_unique($choices)),true);
+    }
+
+    public static function suggestions(array $inventory, int $budget): array
+    {
+        $tips=[];
+        if ($budget<256 || $inventory['pressao']>=10) {
+            $tips[]='Mantenha PHP-FPM sob demanda e revise o número de processos Python antes de ampliar serviços.';
+        }
+        if (($inventory['swap']??null)===0 && $inventory['ram']<2048) {
+            $tips[]='Avalie uma área de swap para absorver picos de memória.';
+        }
+        if ($inventory['discoLivre']<2048 || $inventory['inodes']<8192) {
+            $tips[]='Confira a retenção de logs e backups e avalie expandir o disco.';
+        }
+        if (in_array(3306,$inventory['portas'],true)) {
+            $tips[]='Verifique o serviço existente na porta 3306 antes de instalar outro banco.';
+        }
+        if ($inventory['carga']>max(1,$inventory['cpu'])*1.5) {
+            $tips[]='Revise tarefas simultâneas e repita a análise fora do horário de pico.';
+        }
+        return $tips;
+    }
+
     public static function inventory(): array
     {
         $read=static fn($p)=>@file_get_contents($p) ?: '';
@@ -61,7 +93,7 @@ final class Capacity
             'painel'=>is_dir('/opt/vps-control-panel')];
     }
 
-    public static function plan(array $i,int $mode=1,array $choices=[]): array
+    public static function plan(array $i,int $mode=1,array $choices=[],bool $additional=false): array
     {
         if ($mode<1 || $mode>5 || array_diff($choices,array_keys(self::ITEMS))) throw new \InvalidArgumentException('Seleção inválida');
         $reserve=max(192,(int)ceil($i['ram']*.2));
@@ -76,8 +108,10 @@ final class Capacity
         $blocked=[];
         if ($i['sistema']!=='debian'||(string)$i['versao']!=='13') $blocked[]='Requer Debian 13';
         if ($i['inodes']<4096 || $i['pressao']>=30 || !$i['cpu']) $blocked[]='Capacidade crítica ou desconhecida';
+        $present=$additional ? ['painel',...self::ITEMS['painel'][3]] : [];
         $selected=[]; $catalog=[]; $excluded=[]; $ram=0; $space=0;
-        $add=function($name) use (&$add,&$selected,&$ram,&$space) {
+        $add=function($name) use (&$add,&$selected,&$ram,&$space,$present) {
+            if (in_array($name,$present,true)) return;
             if (isset($selected[$name])) return;
             [$r,$d,,$deps]=self::ITEMS[$name];
             foreach ($deps as $dep) $add($dep);
@@ -88,18 +122,20 @@ final class Capacity
             $essential=$name==='painel'||in_array($name,self::ITEMS['painel'][3],true);
             $busy=$port && in_array($port,$i['portas'],true);
             $status=match(true){
-                $busy=>'Porta ocupada',
+                $additional && $essential=>'Essencial',
+                $busy=>'Incompatível',
                 $r>$budget || $d>$disk=>'Incompatível',
                 $essential=>'Essencial',
                 $stress || $r*2>$budget=>'Não recomendado',
                 $name==='mysql'||$name==='email'=>'Compatível com ressalvas',
                 $name==='certbot'||($profile!=='Lite' && $name==='mariadb')=>'Recomendado',
                 default=>'Compatível'};
-            $catalog[$name]=['classe'=>$status,'ram'=>$r,'disco'=>$d,'porta'=>$port,'dependencias'=>$deps];
+            $catalog[$name]=['classe'=>$status,'ocupada'=>(bool)$busy,'ram'=>$r,'disco'=>$d,'porta'=>$port,'dependencias'=>$deps];
             if ($mode===4 && in_array($name,$choices,true)) $add($name);
             if (!$essential && ($mode===5 || ($mode===3 && $status==='Recomendado'))) {
                 $reason=match(true) {
-                    $busy=>'Porta ocupada',
+                    $additional && $essential=>'Essencial',
+                $busy=>'Incompatível',
                     $name==='mysql' && isset($selected['mariadb'])=>'Alternativa ao MariaDB',
                     $ram+$r>$budget=>'RAM insuficiente para o conjunto',
                     $space+$d>$disk=>'Disco insuficiente para o conjunto',
@@ -112,7 +148,7 @@ final class Capacity
         }
         if (isset($selected['mysql'],$selected['mariadb'])) $blocked[]='Escolha apenas um banco na porta 3306';
         if ($ram>$budget || $space>$disk) $blocked[]='Margem insuficiente após reserva de segurança';
-        return ['inventario'=>$i,'perfil'=>$profile,'reservaMiB'=>$reserve,'componentes'=>$catalog,
+        return ['recomendacoes'=>self::suggestions($i,$budget-$ram),'inventario'=>$i,'perfil'=>$profile,'reservaMiB'=>$reserve,'componentes'=>$catalog,
             'selecao'=>array_keys($selected),'excluidos'=>$excluded,'ramEstimada'=>$ram,'discoEstimado'=>$space,
             'margemRam'=>$budget-$ram,'margemDisco'=>$disk-$space,'bloqueios'=>$blocked];
     }

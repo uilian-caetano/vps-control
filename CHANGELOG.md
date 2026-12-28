@@ -1,5 +1,9 @@
 # Histórico de alterações
 
+## 0.4.0-alpha.1 · build 000052
+
+- Quatro suítes aprovadas em 77c64da. Reinstalação do painel preservado via --reinstall com validação de integridade e porta. Central simula expansão sem cobrar novamente a base. PHP local aprovado para duplicidade, seleção inválida, conflito e margem de expansão. A Central ainda não executa mudanças. Reinstalação testada com serviços simulados no fluxo Debian, sujeita ao resultado do CI.
+
 ## 0.4.0-alpha.1 · build 000051
 
 - CI 000050 aprovado nas quatro suítes. Menu 7 a 9 e update.sh operam no painel com manifesto criado em instalação nova. Atualização limitada ao mesmo esquema, reparo com pacote original e desinstalação com preservação do agente, configurações e dados. Seis testes POSIX com systemd simulado. Resta reinstalação e recuperação de interrupção abrupta. Não aplicar a instalações anteriores.
