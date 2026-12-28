@@ -1,10 +1,10 @@
 # Estado do projeto
 
-## Etapa 1 em andamento · 0.4.0-alpha.1 · build 000048
+## Etapa 1 em andamento · 0.4.0-alpha.1 · build 000049
 
 Branch feature/lite-qa. Desenvolvimento integral autorizado em duas etapas conforme AGENTS.md. Um código para todos os perfis. Análise independente e sem alterações. Recomendação nunca autoriza execução. Cinco modos com análise atualizada, dependências e confirmação para mudanças. Etapa 2 e qualquer alteração real aguardam autorização.
 
-Entregue análise PHP compartilhada entre CLI e dashboard. Nove cenários sintéticos e sintaxe do template passaram localmente. Estimativas ainda sem calibração. O PR passou nas quatro suítes em 3f42b5b. O menu 2 agora chama o instalador em Debian preparado com agente verificado e vendor, trava, confirmação e reanálise. PHP local passou inclusive com porta ocupada e queda de memória simuladas. Ativação real ainda não verificada. Modos 3 a 5 simulam. Próxima atividade da Etapa 1 é preparar dependências e integrar operações da Central com auditoria e rollback. Restam módulos completos, testes Debian e pacote. A prévia que copiava apenas index.php não instala o painel atual. Não executar na VPS.
+Entregue análise PHP compartilhada entre CLI e dashboard. Nove cenários sintéticos e sintaxe do template passaram localmente. Estimativas ainda sem calibração. O PR passou nas quatro suítes em 3f42b5b. O menu 2 agora chama o instalador em Debian preparado com agente verificado e vendor, trava, confirmação e reanálise. PHP local passou inclusive com porta ocupada e queda de memória simuladas. Ativação real ainda não verificada. Modos 3 a 5 simulam. Próxima atividade da Etapa 1 é preparar dependências e integrar operações da Central com auditoria e rollback. Restam módulos completos, testes Debian com boot e homologação do pacote. O CI monta o pacote do commit com Composer e testa os modelos extraídos. SHA-256 verifica integridade, sem assinatura de origem. A prévia que copiava apenas index.php não instala o painel atual. Não executar na VPS.
 
 CI 000045 · Incluída Capacity.php nos pacotes do painel. Teste Nginx usa arquivos temporários. Testes de propriedade executados no container Debian privilegiado apenas quanto ao UID. No commit ff1b9d6 passaram agente, coletor e sites. Build 000046 aplica o orçamento agregado a cada seleção automática e apresenta motivos de exclusão. As quatro suítes do PR passaram em 9a3f578. O build 000047 integra Sites, métricas e saúde na instalação limpa do painel. Compilação Python aprovada. Partida pelo systemd real e homologação pendentes.
 

@@ -1,5 +1,9 @@
 # Histórico de alterações
 
+## 0.4.0-alpha.1 · build 000049
+
+- Pacote Debian com revisão, agente, dependências Composer e SHA-256. CI testa modelos extraídos em ambiente descartável.
+
 ## 0.4.0-alpha.1 · build 000048
 
 - Menu Essencial para Debian preparado, diagnóstico do painel atual e recusa de plano alterado ou bloqueado.
