@@ -1,5 +1,9 @@
 # Histórico de alterações
 
+## 0.4.0-alpha.1 · build 000066
+
+- O pedido permanece na fila até o resultado ser gravado. Colisões no arquivo de resultado não interrompem o processamento dos demais pedidos. Compilação Python aprovada.
+
 ## 0.4.0-alpha.1 · build 000065
 
 - Painel consulta estados da fila pelo agente com sessão e CSRF. O resultado registra sucesso ou falha do serviço. Estados antigos ou indisponíveis aparecem como resultado indisponível. Testes locais de protocolo e sintaxe passaram. Homologação systemd pendente.

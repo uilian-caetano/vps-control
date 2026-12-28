@@ -58,7 +58,6 @@ def main():
                 if not stat.S_ISREG(info.st_mode) or info.st_uid!=uid or info.st_size>100:
                     raise ValueError("pedido inválido")
                 slug=source.read(100).strip()
-            path.unlink()
             activate(slug)
             outcome="active"
             print("activation success",path.stem,flush=True)
@@ -67,10 +66,15 @@ def main():
             print("activation failed",path.stem,flush=True)
         finally:
             if re.fullmatch(r"[0-9a-f-]{36}",path.stem):
-                fd=os.open(QUEUE/(path.stem+".result"),os.O_WRONLY|os.O_CREAT|os.O_EXCL|os.O_NOFOLLOW,0o600)
+                try:
+                    fd=os.open(QUEUE/(path.stem+".result"),os.O_WRONLY|os.O_CREAT|os.O_EXCL|os.O_NOFOLLOW,0o600)
+                except FileExistsError:
+                    path.unlink(missing_ok=True)
+                    continue
                 with os.fdopen(fd,"w") as result:
                     os.fchown(result.fileno(),uid,-1)
                     result.write(outcome)
+            path.unlink(missing_ok=True)
 
 
 if __name__=="__main__":
