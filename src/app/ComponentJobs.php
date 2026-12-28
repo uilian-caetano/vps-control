@@ -6,13 +6,18 @@ require_once __DIR__.'/Capacity.php';
 
 final class ComponentJobs
 {
+    public static function allowed(mixed $component): bool
+    {
+        return in_array($component,['python','mariadb','redis','certbot'],true);
+    }
+
     public static function prepare(mixed $component): string
     {
-        if ($component !== 'python') throw new \DomainException('Componente não disponível');
-        if (Capacity::additions(Capacity::inventory(), ['python'])['bloqueios']) {
+        if (!self::allowed($component)) throw new \DomainException('Componente não disponível');
+        if (Capacity::additions(Capacity::inventory(), [$component])['bloqueios']) {
             throw new \DomainException('Capacidade insuficiente');
         }
-        return self::request('components.prepare', ['component'=>'python']);
+        return self::request('components.prepare', ['component'=>$component]);
     }
 
     public static function status(mixed $id): string

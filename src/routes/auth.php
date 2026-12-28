@@ -482,7 +482,7 @@ function authRequest(string $path, string $method): void
     if ($path==='/admin' && $method==='POST') {
         require_once __DIR__.'/../app/ComponentJobs.php';
         if (($_POST['operation']??null)!=='components.prepare' ||
-            ($_POST['component']??null)!=='python' || ($_POST['confirm']??null)!=='yes') {
+            !\VpsControl\ComponentJobs::allowed($_POST['component']??null) || ($_POST['confirm']??null)!=='yes') {
             http_response_code(400); return;
         }
         if (temporarilyLimited($limits->factor($session['username'],$origin,$now,(int)$session['administrator_id']))) return;
@@ -491,8 +491,8 @@ function authRequest(string $path, string $method): void
             http_response_code(401); echo '{"status":"invalid_factor"}'; return;
         }
         try {
-            $job=\VpsControl\ComponentJobs::prepare('python');
-            error_log('VPS Control: component python approval administrator='.(int)$session['administrator_id'].' job='.$job);
+            $job=\VpsControl\ComponentJobs::prepare($_POST['component']);
+            error_log('VPS Control: component '.$_POST['component'].' approval administrator='.(int)$session['administrator_id'].' job='.$job);
             redirectTo('/admin?component_job='.$job.'#componentes');
         } catch (Throwable $error) {
             http_response_code(409); echo '{"status":"component_unavailable"}';

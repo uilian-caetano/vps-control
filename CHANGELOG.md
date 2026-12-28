@@ -1,5 +1,11 @@
 # Histórico de alterações
 
+## 0.4.0-alpha.1 · build 000070
+
+- Preparação sob demanda dos pacotes Python, MariaDB, Redis e Certbot pelo painel, sem ativar serviços.
+- Diagnóstico de instalações anteriores, setup interativo de máquina limpa e pacote de QA disponibilizado pelo CI após testes.
+- Congelamento da entrega experimental para homologação na Etapa 2. Escopo integral ainda incompleto; consulte o guia QA.
+
 ## 0.4.0-alpha.1 · build 000069
 
 - Integração web de arquivos e SQLite com fila, worker isolado, resultados privados temporários e TOTP para alterações.

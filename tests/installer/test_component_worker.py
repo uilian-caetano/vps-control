@@ -16,8 +16,10 @@ class ComponentWorkerTests(unittest.TestCase):
             path=Path(tmp)/"request"
             path.write_text("python")
             path.chmod(0o600)
-            worker.read_request(path,os.geteuid())
-            for payload in ("redis","python\n","python;id"):
+            self.assertEqual(worker.read_request(path,os.geteuid()),"python")
+            path.write_text("mariadb")
+            self.assertEqual(worker.read_request(path,os.geteuid()),"mariadb")
+            for payload in ("mysql","python\n","python;id"):
                 path.write_text(payload)
                 with self.assertRaises(RuntimeError):
                     worker.read_request(path,os.geteuid())
@@ -36,6 +38,12 @@ class ComponentWorkerTests(unittest.TestCase):
         with patch.object(worker,"installed",return_value=True), patch.object(worker,"capacity") as capacity:
             worker.prepare(Path("/unused"))
             capacity.assert_not_called()
+
+    def test_catalog_and_existing_paths(self):
+        self.assertEqual(worker.CATALOG["mariadb"][0],("mariadb-server","php8.4-mysql"))
+        with patch.object(worker,"installed",return_value=False), patch.object(worker.os.path,"lexists",return_value=True):
+            with self.assertRaises(RuntimeError):
+                worker.check_fresh("mariadb")
 
     def test_atomic_status(self):
         with tempfile.TemporaryDirectory() as tmp:

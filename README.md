@@ -12,7 +12,7 @@ A arquitetura prevê Nginx, PHP 8.4 com PHP-FPM, SQLite e um agente Python acess
 
 ## Estado do projeto
 
-A [Etapa 1](PROJECT_STATUS.md) reúne desenvolvimento e testes descartáveis. Consulte [VERSION](VERSION), [BUILD](BUILD) e [CHANGELOG](CHANGELOG.md). Homologação real pendente.
+A entrega experimental da [Etapa 1](PROJECT_STATUS.md) está congelada para testes em ambiente QA isolado, conforme decisão do mantenedor. Não é uma release estável nem a implementação integral de todos os módulos. A homologação real e as funcionalidades ainda ausentes estão descritas no [guia de teste QA](docs/installation/QA_TRIAL.md). Consulte [VERSION](VERSION), [BUILD](BUILD) e [CHANGELOG](CHANGELOG.md).
 
 ## Pacote de desenvolvimento
 
@@ -26,6 +26,8 @@ sha256sum -c *.sha256
 
 A saída deve ser nova. SHA-256 detecta corrupção. Confira a origem do commit antes de confiar no código. Extraia em diretório privado do administrador, com arquivos de root sem escrita por grupo ou terceiros.
 
+- `bash install.sh --qa-status` identifica instalações anteriores, sem modificações.
+- `sudo bash install.sh --setup` encadeia preparação e menu interativo em Debian limpo, sem instalar opcionais sem confirmação.
 - `bash install.sh --check` inspeciona a máquina. Sem PHP a análise é preliminar.
 - `bash install.sh --dry-run 3` simula o modo recomendado. `--dry-run 4 python redis` simula uma seleção.
 - `--prepare` exige Debian limpo com índices APT disponíveis, snapshot e confirmação. Instala a base e o agente e mantém mascaradas novas unidades padrão de Nginx e PHP-FPM.

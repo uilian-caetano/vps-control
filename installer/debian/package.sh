@@ -11,7 +11,7 @@ trap 'rm -rf -- "$tmp"' EXIT
 umask 022
 commit=$(git -c safe.directory="$PWD" rev-parse --verify HEAD)
 git -c safe.directory="$PWD" archive "$commit" BUILD VERSION LICENSE update.sh composer.json composer.lock install.sh \
-    src database agent/src installer/debian installer/templates | tar -x -C "$tmp"
+    src database agent/src installer/debian installer/templates docs/installation/QA_TRIAL.md | tar -x -C "$tmp"
 cd "$tmp"
 composer install --no-dev --no-plugins --no-scripts --no-interaction --prefer-dist
 composer --no-plugins check-platform-reqs --no-dev

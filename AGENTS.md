@@ -2,6 +2,10 @@
 
 Trabalhe com o mantenedor em português do Brasil. Leia [PROJECT_STATUS.md](PROJECT_STATUS.md) e [ROADMAP.md](ROADMAP.md), confira o Git e preserve as alterações existentes. Consulte [PROJECT_CONTEXT.md](PROJECT_CONTEXT.md) e os documentos técnicos pertinentes. Trabalhe em somente duas etapas. Etapa 1 autorizada para desenvolvimento integral, integração, otimização, testes não destrutivos e publicação revisada em feature/lite-qa. Etapa 2 exige autorização para instalação e homologação real. Fases anteriores são histórico. Sem force push, merge em main ou alterações reais sem autorização. Atualize VERSION e BUILD a cada entrega.
 
+## Entrega experimental e homologação
+
+Em 28/12/2026 o mantenedor decidiu encerrar a preparação da entrega alpha e validar recursos implementados na VPS de teste, com correções incrementais. Consulte docs/installation/QA_TRIAL.md. Não apresente módulos ausentes como implementados. Não trate a QA como produção estável nem altere servidor/DNS sem autorização específica. Preserve os critérios de segurança e aceite de release estável.
+
 ## Arquitetura e organização
 
 O painel em PHP ficará em `src/`. O agente Python ficará em `agent/` e só aceitará operações estruturadas autorizadas por socket Unix. O PHP roda sem privilégios root. O instalador do Debian 13 fica em `installer/`, as migrações em `database/` e os testes compartilhados em `tests/`. Veja o [mapa do repositório](docs/development/DEVELOPMENT.md) e a [arquitetura](docs/architecture/ARCHITECTURE.md).

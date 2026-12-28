@@ -127,19 +127,25 @@ COMPONENT_LOCK = Lock()
 JOB_ID = re.compile(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}")
 
 
-def queue_component(request_id):
+COMPONENT_ALLOWED = ("python", "mariadb", "redis", "certbot")
+
+
+def queue_component(request_id, component):
+    if component not in COMPONENT_ALLOWED:
+        raise OSError("invalid component")
     info = COMPONENT_RESULTS.lstat()
     if not stat.S_ISDIR(info.st_mode) or info.st_uid != 0 or info.st_mode & 0o022:
         raise OSError("component worker unavailable")
     with COMPONENT_LOCK:
         target = COMPONENT_QUEUE / (request_id + ".component-request")
         if (len(list(COMPONENT_QUEUE.glob("*.component-request"))) >= 1 or
+                len(list(COMPONENT_RESULTS.glob("*.json"))) >= 100 or
                 os.path.lexists(target) or (COMPONENT_RESULTS / (request_id + ".json")).exists()):
             raise OSError("component job already pending")
         fd, name = tempfile.mkstemp(prefix=".component-", dir=COMPONENT_QUEUE)
         try:
             with os.fdopen(fd, "w") as out:
-                out.write("python")
+                out.write(component)
                 out.flush()
                 os.fsync(out.fileno())
             os.replace(name, target)
@@ -295,7 +301,9 @@ def parse_request(frame):
         valid=set(params)=={"id"} and isinstance(params["id"],str) and JOB_ID.fullmatch(params["id"])
         return request_id, "data_status" if valid else "invalid_request"
     if request["operation"] == "components.prepare":
-        return request_id, "component_prepare" if request["params"] == {"component": "python"} else "invalid_request"
+        params=request["params"]
+        valid=set(params)=={"component"} and isinstance(params["component"],str) and params["component"] in COMPONENT_ALLOWED
+        return request_id, "component_prepare" if valid else "invalid_request"
     if request["operation"] == "components.status":
         params = request["params"]
         valid = set(params) == {"id"} and isinstance(params["id"], str) and JOB_ID.fullmatch(params["id"])
@@ -380,7 +388,7 @@ def handle_connection(conn, allowed_uid, deadline):
                 if activation:
                     response["result"] = queue_python(frame,request_id)
                 if component_prepare:
-                    response["result"] = queue_component(request_id)
+                    response["result"] = queue_component(request_id,json.loads(frame)["params"]["component"])
                 if component_query:
                     response["result"] = component_status(json.loads(frame)["params"]["id"])
                 if data_submit:

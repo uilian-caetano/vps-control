@@ -1,5 +1,5 @@
 #!/bin/bash
-# Preview QA: clean Debian 13 only. No public listeners.
+# Experimental QA: fresh Debian 13 or managed maintenance. No public listeners.
 set -Eeuo pipefail
 export PATH=/usr/sbin:/usr/bin:/sbin:/bin
 umask 022
@@ -55,8 +55,48 @@ doctor() {
     df -h /
     return "$bad"
 }
+qa_status() {
+    local managed=0 legacy=0 partial=0
+    printf 'VPS Control %s · build %s\n' "$(cat VERSION)" "$(cat BUILD)"
+    if [ -r REVISION ]; then printf 'Commit do pacote: %s\n' "$(cat REVISION)"; fi
+    if [ -f /etc/vps-control-panel/release.json ]; then managed=1; fi
+    for p in /etc/vps-control-lite /opt/vps-control-lite; do
+        if [ -e "$p" ] || [ -L "$p" ]; then legacy=1; fi
+    done
+    for p in /etc/vps-control-panel /opt/vps-control-panel /var/lib/vps-control-panel /opt/vps-control /var/lib/vps-control; do
+        if [ -e "$p" ] || [ -L "$p" ]; then partial=1; fi
+    done
+    if [ "$managed" = 1 ]; then
+        echo 'Instalação gerenciada detectada. Execute --doctor; atualização de agente/unidades exige revisão separada.'
+    elif [ "$legacy" = 1 ]; then
+        echo 'Instalação Lite anterior detectada. Preserve dados e snapshot; não execute --setup.'
+    elif [ "$partial" = 1 ]; then
+        echo 'Instalação parcial ou agente existente. Preserve dados; não execute --setup.'
+    else
+        echo 'Sem caminhos conhecidos de instalação. Confira preflight, serviços e snapshot antes de --setup.'
+    fi
+    free -h
+    df -h /
+    if command -v ss >/dev/null; then ss -H -lnt; fi
+    echo 'Somente diagnóstico. Nenhuma mudança aplicada.'
+}
+setup() {
+    root_only
+    [ -t 0 ] && [ -t 1 ] || die 'Use o console administrativo interativo.'
+    [ -f vendor/autoload.php ] || die 'Use o pacote revisado com dependências Composer.'
+    for p in /etc/vps-control-panel /opt/vps-control-panel /var/lib/vps-control-panel \
+             /etc/vps-control-lite /opt/vps-control-lite /opt/vps-control /var/lib/vps-control; do
+        [ ! -e "$p" ] && [ ! -L "$p" ] || die 'Instalação anterior ou parcial; execute --qa-status.'
+    done
+    sh installer/debian/preflight.sh --inspect
+    echo 'Preparação da base é uma operação separada. A seleção de opcionais ocorre no menu seguinte.'
+    /bin/bash ./install.sh --prepare
+    /bin/bash ./install.sh --install
+}
 case ${1:-} in
-  --help) echo 'bash install.sh [--check | --prepare | --doctor | --install | --dry-run | --repair | --update | --rollback | --reinstall | --uninstall | --plan 2..5 [componentes]]'; exit 0;;
+  --qa-status) qa_status; exit 0;;
+  --setup) setup; exit $?;;
+  --help) echo 'bash install.sh [--qa-status | --setup | --check | --prepare | --doctor | --install | --dry-run | --repair | --update | --rollback | --reinstall | --uninstall | --plan 2..5 [componentes]]'; exit 0;;
   --prepare)
     root_only
     exec 9>>/run/vps-control-install.lock

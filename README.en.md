@@ -12,7 +12,7 @@ The planned architecture uses Nginx, PHP 8.4 with PHP-FPM, SQLite, and a Python 
 
 ## Project status
 
-Version **0.3.0**, build **000018**, is in development. Phase 01 delivered the Debian prerequisite check, local agent `ping`, and agent installation with rollback. Phase 02 delivered HTTPS login, TOTP, administrative recovery, authentication rate limits, and audit retention. Phase 03 includes metrics collection, SQLite history, a dashboard and local availability and TLS checks. See the [current status](PROJECT_STATUS.md) and [roadmap](ROADMAP.md).
+The experimental Stage 1 delivery is frozen for isolated QA testing. See [VERSION](VERSION), [BUILD](BUILD), [project status](PROJECT_STATUS.md) and the [QA guide](docs/installation/QA_TRIAL.md). This alpha is not feature-complete or production-ready. Real server validation and unimplemented modules remain tracked. Use the reviewed CI package and inspect existing installations before making any changes.
 
 ## Contributing
 

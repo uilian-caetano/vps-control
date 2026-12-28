@@ -1,4 +1,4 @@
-"""Root worker for a fixed Python runtime package. No arbitrary commands.
+"""Root worker for an allowlisted optional component. No arbitrary commands.
 APT failures require operator review; never automatically remove packages.
 """
 import contextlib
@@ -21,7 +21,14 @@ from prepare_host import APT, ENV, changes, require, run
 QUEUE = Path("/var/lib/vps-control-agent-jobs")
 STATE = Path("/var/lib/vps-control-component-worker")
 POLICY = Path("/usr/sbin/policy-rc.d")
-PACKAGE = "python3-venv"
+CATALOG = {
+    "python": (("python3-venv",), (), ()),
+    "certbot": (("certbot",), ("certbot.service", "certbot.timer"), ("/etc/letsencrypt",)),
+    "redis": (("redis-server",), ("redis-server.service",), ("/etc/redis", "/var/lib/redis")),
+    "mariadb": (("mariadb-server", "php8.4-mysql"), ("mariadb.service", "mariadb.socket"),
+                ("/var/lib/mysql", "/etc/mysql/mariadb.conf.d")),
+}
+UNITS = Path("/etc/systemd/system")
 JOB = re.compile(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}")
 TTL = 900
 
@@ -50,40 +57,62 @@ def read_request(path, uid):
     with os.fdopen(fd) as source:
         info = os.fstat(source.fileno())
         require(stat.S_ISREG(info.st_mode) and info.st_uid == uid and info.st_nlink == 1
-                and not info.st_mode & 0o077 and info.st_size == 6, "pedido inválido")
+                and not info.st_mode & 0o077 and 1 <= info.st_size <= 16, "pedido inválido")
         require(0 <= time.time() - info.st_mtime <= TTL, "pedido expirado")
-        require(source.read(7) == "python", "componente indisponível")
+        component = source.read(17)
+        require(component in CATALOG, "componente indisponível")
+        return component
 
 
-def capacity():
-    code = 'require $argv[1]; $p=\\VpsControl\\Capacity::additions(\\VpsControl\\Capacity::inventory(),["python"]); exit($p["bloqueios"]?1:0);'
-    subprocess.run(["/usr/bin/php8.4", "-r", code, str(ROOT / "src/app/Capacity.php")],
+def capacity(component="python"):
+    require(component in CATALOG, "componente indisponível")
+    code = 'require $argv[1]; $p=\\VpsControl\\Capacity::additions(\\VpsControl\\Capacity::inventory(),[$argv[2]]); exit($p["bloqueios"]?1:0);'
+    subprocess.run(["/usr/bin/php8.4", "-r", code, str(ROOT / "src/app/Capacity.php"), component],
                    check=True, timeout=15, env=ENV)
 
 
-def installed():
-    result = subprocess.run(["/usr/bin/dpkg-query", "-W", "-f=$"+"{db:Status-Status}", PACKAGE],
+def installed(package):
+    result = subprocess.run(["/usr/bin/dpkg-query", "-W", "-f=$"+"{db:Status-Status}", package],
                             text=True, capture_output=True, timeout=10, env=ENV)
     return result.returncode == 0 and result.stdout.strip() == "installed"
 
 
-def plan():
+def plan(component="python"):
+    packages, _, _ = CATALOG[component]
     require(not run("/usr/bin/dpkg", "--audit").strip(), "dpkg requer revisão")
-    planned = changes(run(*APT, "-s", "install", PACKAGE))
-    require(PACKAGE in {name.split(":")[0] for name, _ in planned}, "plano divergente")
+    planned = changes(run(*APT, "-s", "install", *packages))
+    require(set(packages) <= {name.split(":")[0] for name, _ in planned}, "plano divergente")
     return planned
 
 
-def prepare(logdir):
-    if installed():
+def check_fresh(component):
+    packages, units, paths = CATALOG[component]
+    require(not any(installed(p) for p in packages), "instalação parcial ou externa; revise")
+    require(not any(os.path.lexists(p) for p in paths), "configuração ou dados existentes")
+    for unit in units:
+        require(not os.path.lexists(UNITS / unit), "unidade existente")
+        require(run("/usr/bin/systemctl", "show", "-p", "LoadState", "--value", unit).strip()
+                == "not-found", "unidade carregada")
+
+
+def prepare(logdir, component="python"):
+    packages, units, _ = CATALOG[component]
+    if all(installed(p) for p in packages):
         return
-    capacity()
+    capacity(component)
+    check_fresh(component)
     require(not os.path.lexists(POLICY), "policy-rc.d existente")
-    planned = plan()
-    (logdir / "plan.json").write_text(json.dumps(planned))
+    planned = plan(component)
+    (logdir / "plan.json").write_text(json.dumps({"component": component, "packages": planned, "masked_units": units}))
     args = [name + "=" + version for name, version in planned]
     require(changes(run(*APT, "-s", "install", *args)) == planned, "plano APT alterado")
-    capacity()
+    capacity(component)
+    check_fresh(component)
+    # Leave masks on failure: do not allow a partially configured service to start.
+    for unit in units:
+        (UNITS / unit).symlink_to("/dev/null")
+    if units:
+        run("/usr/bin/systemctl", "daemon-reload")
     policy = b"#!/bin/sh\nexit 101\n"
     fd = os.open(POLICY, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o755)
     identity = os.fstat(fd)
@@ -95,7 +124,11 @@ def prepare(logdir):
         with (logdir / "apt.log").open("x") as log:
             subprocess.run([*APT, "-y", "install", *args], check=True, timeout=180,
                            env=ENV, stdout=log, stderr=subprocess.STDOUT)
-        require(installed(), "pacote ausente")
+        require(all(installed(p) for p in packages), "pacote ausente")
+        for unit in units:
+            require((UNITS / unit).is_symlink() and os.readlink(UNITS / unit)=="/dev/null"
+                    and run("/usr/bin/systemctl", "show", "-p", "LoadState", "--value", unit).strip()=="masked",
+                    "máscara divergente")
         require(not run("/usr/bin/dpkg", "--audit").strip(), "dpkg requer revisão")
     finally:
         info = POLICY.lstat()
@@ -114,11 +147,11 @@ def process(path, uid):
         status = "review" if previous == "running" else previous
     else:
         try:
-            read_request(path, uid)
+            component = read_request(path, uid)
             if blocked.exists():
                 status = "review"
                 raise RuntimeError("instalação anterior requer revisão")
-            capacity()
+            capacity(component)
             # Bound retained jobs. Never overwrite or delete diagnostic evidence.
             require(len(list(STATE.glob("*.json"))) < 100, "retenção requer revisão")
             logdir = STATE / (job + ".private")
@@ -130,7 +163,7 @@ def process(path, uid):
             sync_dir(STATE)
             publish(result, "running")
             status = "review"
-            prepare(logdir)
+            prepare(logdir, component)
             publish(result, "prepared")
             blocked.unlink()
             sync_dir(STATE)

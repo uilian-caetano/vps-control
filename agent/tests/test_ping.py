@@ -50,7 +50,9 @@ class ProtocolTests(unittest.TestCase):
     def test_component_prepare_protocol(self):
         request=PING | {"operation":"components.prepare","params":{"component":"python"}}
         self.assertEqual(server.parse_request(wire(request)),(REQUEST_ID,"component_prepare"))
-        for params in ({"component":"mariadb"},{"component":"python","package":"anything"},{"component":[]},{}):
+        for component in ("mariadb","redis","certbot"):
+            self.assertEqual(server.parse_request(wire(request|{"params":{"component":component}})),(REQUEST_ID,"component_prepare"))
+        for params in ({"component":"mysql"},{"component":"python","package":"anything"},{"component":[]},{}):
             self.assertEqual(server.parse_request(wire(request|{"params":params})),(REQUEST_ID,"invalid_request"))
         self.assertEqual(server.parse_request(wire(PING|{"operation":"components.status","params":{"id":REQUEST_ID}})),(REQUEST_ID,"component_status"))
         self.assertEqual(server.parse_request(wire(PING|{"operation":"components.status","params":{"id":"../bad"}})),(REQUEST_ID,"invalid_request"))

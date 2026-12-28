@@ -103,3 +103,10 @@ jobs:
           python3 tests/integration/panel_base_smoke.py --auth
           python3 -I -B tests/integration/panel_base_smoke.py --measure-lite
           python3 -I -B tests/integration/panel_base_smoke.py --dashboard-lite
+      - name: Disponibilizar pacote experimental aprovado pelo CI
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: vps-control-qa-${{ github.sha }}
+          path: /tmp/dist/
+          if-no-files-found: error
+          retention-days: 14

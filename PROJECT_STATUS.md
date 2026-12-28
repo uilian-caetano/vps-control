@@ -1,6 +1,12 @@
 # Estado do projeto
 
-## Etapa 1 em andamento · 0.4.0-alpha.1 · build 000069
+## Entrega experimental da Etapa 1 encerrada para QA · 0.4.0-alpha.1 · build 000070
+
+Decisão do mantenedor em 28/12/2026: encerrar a preparação desta entrega experimental e realizar a homologação dos recursos implementados na VPS de testes. O escopo integral do prompt mestre não está concluído. Não confundir funcionalidades ausentes com testes pendentes. A Etapa 2 será instalação controlada e validação em QA, sem autorizar neste registro alteração do servidor, DNS ou produção compartilhada. Ver [guia de teste QA](docs/installation/QA_TRIAL.md).
+
+Build 000070: central prepara pacotes opcionais Python, MariaDB, Redis e Certbot com catálogo fixo, análise de capacidade, confirmação TOTP, fila, bloqueio de unidades novas e registro de falhas. Ativação/configuração não incluídas. Adicionados --qa-status, --setup e publicação do pacote via artefato de CI. As quatro suítes do build 000069 passaram; CI do 000070 pendente neste registro. Limites e pendências listados no guia QA.
+
+## Histórico de desenvolvimento (até build 000069)
 
 Branch feature/lite-qa. Desenvolvimento integral autorizado em duas etapas conforme AGENTS.md. Um código para todos os perfis. Análise independente e sem alterações. Recomendação nunca autoriza execução. Cinco modos com análise atualizada, dependências e confirmação para mudanças. Etapa 2 e qualquer alteração real aguardam autorização.
 
