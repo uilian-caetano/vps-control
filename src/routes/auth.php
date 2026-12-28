@@ -117,6 +117,12 @@ function sitesPage(PDO $database, array $session, ?string $message = null, int $
 <main><article><h1>Sites cadastrados</h1>
 <p>O cadastro apenas reserva o nome no inventário. Não consulta DNS nem ativa o site. A instalação exige uma operação separada.</p>$notice
 <table><thead><tr><th>Identificador</th><th>Domínio principal</th><th>Estado</th></tr></thead><tbody>$rows</tbody></table>
+<h2>Ativar aplicação Python preparada</h2>
+<p>Inicia apenas unidades previamente instaladas. A solicitação entra na fila do agente.</p>
+<form method="post" action="/sites"><input type="hidden" name="csrf" value="$token">
+<input type="hidden" name="operation" value="python.activate">
+<label>Identificador <input name="slug" required pattern="[a-z][a-z0-9-]{1,18}[a-z0-9]"></label>
+<button>Solicitar ativação Python</button></form>
 <h2>Cadastrar site DEV</h2><form method="post" action="/sites"><input type="hidden" name="csrf" value="$token">
 <label>Identificador <input name="slug" required maxlength="20" pattern="[a-z][a-z0-9-]{1,18}[a-z0-9]"></label>
 <label>Domínio do rascunho <input name="domain" required maxlength="253" placeholder="exemplo.test"></label>
@@ -390,6 +396,16 @@ function authRequest(string $path, string $method): void
         require_once __DIR__ . '/../app/SiteInventory.php';
         if ($method === 'GET') {
             sitesPage($connection, $session);
+            return;
+        }
+        if (($_POST['operation'] ?? '') === 'python.activate') {
+            require_once __DIR__.'/../app/PythonActivation.php';
+            try {
+                $job = \VpsControl\PythonActivation::submit($connection, $_POST['slug'] ?? null);
+                sitesPage($connection,$session,'Ativação solicitada. Protocolo '.$job.'. Consulte o resultado no registro do serviço.');
+            } catch (Throwable $error) {
+                sitesPage($connection,$session,'Ativação indisponível ou site inválido.',409);
+            }
             return;
         }
         $slug = $_POST['slug'] ?? null;

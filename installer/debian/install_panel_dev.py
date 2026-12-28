@@ -35,7 +35,7 @@ FPM_UNIT = "vps-control-panel-fpm.service"
 WEB_UNIT = "vps-control-panel-web.service"
 PRUNE_UNIT = "vps-control-audit-prune.service"
 TIMER_UNIT = "vps-control-audit-prune.timer"
-MONITORS = ("vps-control-metrics", "vps-control-health", "vps-control-backups")
+MONITORS = ("vps-control-metrics", "vps-control-health", "vps-control-backups", "vps-control-python-worker")
 MONITOR_SERVICES = tuple(name + ".service" for name in MONITORS)
 MONITOR_TIMERS = tuple(name + ".timer" for name in MONITORS)
 UNITS = (FPM_UNIT, WEB_UNIT, PRUNE_UNIT, TIMER_UNIT, *MONITOR_SERVICES, *MONITOR_TIMERS)
@@ -56,10 +56,10 @@ def select_installed_units():
         require(kind(info.st_mode) and info.st_uid == 0 and not info.st_mode & 0o022,
                 "metadados da instalação inseguros")
     registered = set(json.loads(manifest.read_text())["units"])
-    optional = {"vps-control-backups.service", "vps-control-backups.timer"}
-    require(registered in (set(UNITS), set(UNITS) - optional), "conjunto de unidades incompatível")
+    optional = {"vps-control-backups.service", "vps-control-backups.timer", "vps-control-python-worker.service", "vps-control-python-worker.timer"}
+    require(set(UNITS)-optional <= registered <= set(UNITS), "conjunto de unidades incompatível")
     if registered != set(UNITS):
-        require(not any(os.path.lexists(UNIT_DIR / name) for name in optional),
+        require(not any(os.path.lexists(UNIT_DIR / name) for name in optional - registered),
                 "unidade de backup sem registro")
         UNITS = tuple(name for name in UNITS if name in registered)
         MONITOR_SERVICES = tuple(name for name in MONITOR_SERVICES if name in registered)

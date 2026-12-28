@@ -1,5 +1,9 @@
 # Histórico de alterações
 
+## 0.4.0-alpha.1 · build 000063
+
+- Formulário Sites autenticado envia identificador ao agente. Worker systemd inicia apenas unidades iguais ao manifesto root já implantado. Pedidos limitados e resultados no journal. Cinco testes locais de protocolo passaram. Estado final ainda sem retorno no painel. Instalações antigas exigem integração das unidades e atualização do agente. Etapa 1 segue aberta.
+
 ## 0.4.0-alpha.1 · build 000062
 
 - Executor CLI para aplicação preparada com venv e ambiente privado. Confere manifesto e identidade, cria unidades e testa HTTP pelo socket. Três testes locais passaram, um teste POSIX segue no CI. Implantação permanente e integração de operações no painel ainda pendentes de teste e conclusão.

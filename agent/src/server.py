@@ -1,6 +1,8 @@
 """Local VPS Control agent for a systemd-activated Linux Unix socket."""
 
 import json
+from pathlib import Path
+import re
 import logging
 import os
 import socket
@@ -90,6 +92,17 @@ def component_inventory():
     return result
 
 
+def queue_python(frame, request_id):
+    request=json.loads(frame)
+    slug=request["params"]["slug"]
+    queue=Path("/var/lib/vps-control-agent-jobs")
+    if len(list(queue.glob("*.request")))>=10:
+        raise OSError("fila cheia")
+    with (queue/(request_id+".request")).open("x") as output:
+        output.write(slug)
+    return {"status":"queued","request_id":request_id}
+
+
 def parse_request(frame):
     """Return the validated correlation ID and the outcome to send."""
     try:
@@ -112,6 +125,11 @@ def parse_request(frame):
         return request_id, "unsupported_version"
     if not isinstance(request["operation"], str) or not isinstance(request["params"], dict):
         return request_id, "invalid_request"
+    if request["operation"] == "python.activate":
+        params=request["params"]
+        if set(params)!={"slug"} or not isinstance(params["slug"],str) or not re.fullmatch(r"[a-z][a-z0-9-]{1,18}[a-z0-9]",params["slug"]):
+            return request_id, "invalid_request"
+        return request_id, "activation"
     if request["operation"] not in ("ping", "components.inventory"):
         return request_id, "unknown_operation"
     if request["params"]:
@@ -161,12 +179,15 @@ def handle_connection(conn, allowed_uid, deadline):
             if request_id is None:
                 return
 
-            operation = "components.inventory" if outcome == "inventory" else "ping"
-            if outcome == "inventory":
+            activation = outcome == "activation"
+            operation = "python.activate" if activation else ("components.inventory" if outcome == "inventory" else "ping")
+            if outcome in ("inventory", "activation"):
                 outcome = "ok"
             response = {"version": VERSION, "request_id": request_id, "ok": outcome == "ok"}
             if outcome == "ok":
                 response["result"] = component_inventory() if operation == "components.inventory" else {"status": "ok"}
+                if activation:
+                    response["result"] = queue_python(frame,request_id)
             else:
                 response["error"] = {"code": outcome}
             encoded = json.dumps(response, separators=(",", ":")).encode("utf-8") + b"\n"

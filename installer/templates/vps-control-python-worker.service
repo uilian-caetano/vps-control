@@ -1,0 +1,13 @@
+[Unit]
+Description=Activate registered VPS Control Python services
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -I -B /opt/vps-control-panel/agent/src/python_worker.py
+TimeoutStartSec=300
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/vps-control-agent-jobs
+RestrictAddressFamilies=AF_UNIX
