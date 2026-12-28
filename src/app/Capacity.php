@@ -14,6 +14,18 @@ final class Capacity
         'email'=>[512,1024,25,[]], 'certbot'=>[128,180,80,['nginx']]
     ];
 
+    public static function sameEssentialPlan(array $before, array $after): bool
+    {
+        foreach ([$before,$after] as $plan) {
+            if (($plan['bloqueios']??null)!==[] ||
+                $plan!==self::plan($plan['inventario'],2)) return false;
+        }
+        foreach (['perfil','selecao','ramEstimada','discoEstimado','reservaMiB'] as $key) {
+            if ($before[$key]!==$after[$key]) return false;
+        }
+        return true;
+    }
+
     public static function inventory(): array
     {
         $read=static fn($p)=>@file_get_contents($p) ?: '';

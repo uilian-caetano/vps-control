@@ -18,7 +18,7 @@ check() {
     for p in "$CONF" "$APP" "$POLICY" "/etc/nginx" "/etc/php/8.4/fpm" \
         /etc/systemd/system/"$WEB" /etc/systemd/system/"$PHP" \
         /etc/systemd/system/nginx.service /etc/systemd/system/php8.4-fpm.service; do
-        [ ! -e "$p" ] && [ ! -L "$p" ] || die "Caminho existente: $p; n�o ser� alterado."
+        [ ! -e "$p" ] && [ ! -L "$p" ] || die "Caminho existente: $p; não será alterado."
     done
     for pkg in nginx nginx-common php8.4-fpm; do
         if dpkg-query -W -f='${db:Status-Status}' "$pkg" 2>/dev/null | grep -qx installed; then
@@ -31,7 +31,7 @@ check() {
     if ss -H -lnt | awk '$4 ~ /:8080$/ {found=1} END {exit !found}'; then
         die "Porta 8080 ocupada."
     fi
-    echo "OK inspe��o Lite QA. Nenhuma mudan�a aplicada."
+    echo "OK inspeção Lite QA. Nenhuma mudança aplicada."
 }
 doctor() {
     root_only
@@ -44,7 +44,7 @@ doctor() {
     /usr/bin/python3 -I -B "$ROOT/installer/debian/manage_agent.py" verify || bad=1
     local status
     status=$(curl --noproxy '*' --max-time 5 -sS -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/) || bad=1
-    [ "$status" = 401 ] || { echo "ERRO: esperado HTTP 401 sem autentica��o; recebido $status"; bad=1; }
+    [ "$status" = 401 ] || { echo "ERRO: esperado HTTP 401 sem autenticação; recebido $status"; bad=1; }
     ss -H -lnt | awk '$4 ~ /:8080$/ {print; seen=1; if ($4 != "127.0.0.1:8080") bad=1} END {exit (!seen || bad)}' || bad=1
     [ -S /run/vps-control-lite-php/php.sock ] || bad=1
     local rendered
@@ -58,16 +58,36 @@ doctor() {
 case ${1:-} in
   --help) echo 'bash install.sh [--check | --doctor | --install | --plan 2..5 [componentes]]'; exit 0;;
   --check) set -- 1;;
-  --doctor) if [ -d "$CONF" ]; then doctor; exit; fi; exec sh installer/debian/preflight.sh --inspect;;
-  --plan) shift;;
+  --doctor) if [ -d /etc/vps-control-panel ]; then
+      root_only
+      /usr/bin/python3 -I -B installer/debian/manage_agent.py verify
+      exec /usr/bin/python3 -I -B installer/debian/install_panel_dev.py verify
+    fi
+    if [ -d "$CONF" ]; then doctor; exit; fi; exec sh installer/debian/preflight.sh --inspect;;
+  --plan) shift; case " $* " in *' --confirm-essential '*) exit 2;; esac;;
   --install|'')
     printf '%s\n' '1 Analisar servidor' '2 Essencial' '3 Recomendada' '4 Personalizada' '5 Completa compatível' '6 Diagnóstico' '7 Reparação (pendente)' '8 Atualização (pendente)' '9 Desinstalação (pendente)' '0 Sair'
     read -r mode
     case "$mode" in
       0) exit 0;;
-      6) exec sh installer/debian/preflight.sh --inspect;;
+      6) exec /bin/bash ./install.sh --doctor;;
       4) echo 'Escolha por espaço: python mariadb mysql redis email certbot'; read -ra items; set -- 4 "${items[@]}";;
-      [1235]) set -- "$mode";;
+      2)
+        root_only
+        [ -t 0 ] && [ -t 1 ] || die "Use um terminal interativo."
+        [ -f vendor/autoload.php ] || die "Prepare as dependências Composer."
+        exec 9>>/run/vps-control-install.lock
+        flock -n 9 || die "Outra instalação em andamento."
+        /usr/bin/python3 -I -B installer/debian/manage_agent.py verify
+        /usr/bin/php8.4 src/bin/capacity.php 2 --confirm-essential
+        logger -t vps-control "Início da instalação essencial"
+        if /usr/bin/python3 -I -B installer/debian/install_panel_dev.py install --admin admin-vps; then
+            logger -t vps-control "Painel essencial instalado"
+            exit 0
+        fi
+        logger -t vps-control "Falha na instalação essencial"
+        exit 1;;
+      [135]) set -- "$mode";;
       *) exit 2;;
     esac;;
   *) exit 2;;

@@ -15,6 +15,11 @@ foreach ([3,5] as $mode) {
 }
 $custom=Capacity::plan(array_replace($i,['discoLivre'=>1600]),4,['python']);
 checkCapacity($custom['margemDisco']<0 && $custom['bloqueios']);
+$essential=Capacity::plan($i,2);
+checkCapacity(Capacity::sameEssentialPlan($essential,Capacity::plan(array_replace($i,['livre'=>6999]),2)));
+checkCapacity(!Capacity::sameEssentialPlan($essential,Capacity::plan(array_replace($i,['portas'=>[18443]]),2)));
+checkCapacity(!Capacity::sameEssentialPlan($essential,Capacity::plan($i,3)));
 $i['livre']=100;
+checkCapacity(!Capacity::sameEssentialPlan($essential,Capacity::plan($i,2)));
 checkCapacity(Capacity::plan($i,2)['bloqueios']);
 echo "OK capacidade\n";

@@ -1,5 +1,9 @@
 # Histórico de alterações
 
+## 0.4.0-alpha.1 · build 000048
+
+- Menu Essencial para Debian preparado, diagnóstico do painel atual e recusa de plano alterado ou bloqueado.
+
 ## 0.4.0-alpha.1 · build 000047
 
 - Instalação limpa inclui migração 005, coletores e timers de métricas e saúde. O CI Debian também testa a capacidade.
