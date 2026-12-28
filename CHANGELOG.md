@@ -1,5 +1,9 @@
 # Histórico de alterações
 
+## 0.4.0-alpha.1 · build 000050
+
+- Código e dependências legíveis pelo PHP-FPM dentro do pacote. Diretório de saída e arquivo compactado permanecem privados.
+
 ## 0.4.0-alpha.1 · build 000049
 
 - Pacote Debian com revisão, agente, dependências Composer e SHA-256. CI testa modelos extraídos em ambiente descartável.

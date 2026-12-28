@@ -8,6 +8,7 @@ out=$(realpath "$out")
 cd -- "$(dirname "$0")/../.."
 tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
+umask 022
 commit=$(git -c safe.directory="$PWD" rev-parse --verify HEAD)
 git -c safe.directory="$PWD" archive "$commit" BUILD VERSION LICENSE composer.json composer.lock install.sh \
     src database agent/src installer/debian installer/templates | tar -x -C "$tmp"
@@ -22,6 +23,7 @@ printf '%s\n' "$commit" > REVISION
 build=$(cat BUILD)
 [[ $build =~ ^[0-9]{6}$ ]]
 archive="vps-control-$build.tar.gz"
+umask 077
 tar -czf "$out/$archive" .
 cd "$out"
 sha256sum "$archive" > "$archive.sha256"
