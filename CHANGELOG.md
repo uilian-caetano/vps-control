@@ -1,5 +1,9 @@
 # Histórico de alterações
 
+## 0.4.0-alpha.1 · build 000055
+
+- CI de 4ec0bbe aprovado nas quatro suítes. Modos 2 a 5 verificam pacote e plano antes do APT. Seleção opcional de Python, Certbot, Redis e MariaDB com unidades mascaradas. Ativação, recuperação de instalação parcial, MySQL e e-mail pendentes. Testes locais de seleção e política passaram. Instalação real ainda não homologada.
+
 ## 0.4.0-alpha.1 · build 000054
 
 - Em 8a9d341 os testes POSIX passaram e o teste de montagem do pacote bloqueou BUILD com escrita de grupo. Empacotamento agora restringe a árvore completa e o CI confere permissões após extração.

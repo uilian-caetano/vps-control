@@ -15,6 +15,8 @@ foreach ([3,5] as $mode) {
 }
 $custom=Capacity::plan(array_replace($i,['discoLivre'=>1600]),4,['python']);
 checkCapacity($custom['margemDisco']<0 && $custom['bloqueios']);
+checkCapacity(isset(Capacity::plan($i,5)['excluidos']['email']));
+checkCapacity(Capacity::plan($i,4,['mysql'])['bloqueios']);
 $live=array_replace($i,['portas'=>[18443,3306]]);
 $extra=Capacity::additions($live,['python','python']);
 checkCapacity($extra['selecao']===['python'] && $extra['ramEstimada']===150 && !$extra['bloqueios']);

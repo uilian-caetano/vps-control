@@ -134,15 +134,17 @@ final class Capacity
             if ($mode===4 && in_array($name,$choices,true)) $add($name);
             if (!$essential && ($mode===5 || ($mode===3 && $status==='Recomendado'))) {
                 $reason=match(true) {
-                    $additional && $essential=>'Essencial',
-                $busy=>'Incompatível',
-                    $name==='mysql' && isset($selected['mariadb'])=>'Alternativa ao MariaDB',
+                    $busy=>'Porta ocupada',
+                    in_array($name,['mysql','email'],true)=>'Instalador pendente',
                     $ram+$r>$budget=>'RAM insuficiente para o conjunto',
                     $space+$d>$disk=>'Disco insuficiente para o conjunto',
                     default=>null
                 };
                 if ($reason===null) $add($name);
                 else $excluded[$name]=$reason;
+            }
+            if ($mode===4 && isset($selected[$name]) && in_array($name,['mysql','email'],true)) {
+                $blocked[]=$name.' ainda não possui instalador disponível';
             }
             if ($busy && isset($selected[$name])) $blocked[]=$name.' requer revisão da porta '.$port;
         }

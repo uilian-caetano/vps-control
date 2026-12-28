@@ -78,7 +78,7 @@ case ${1:-} in
       exec /usr/bin/python3 -I -B installer/debian/install_panel_dev.py verify
     fi
     if [ -d "$CONF" ]; then doctor; exit; fi; exec sh installer/debian/preflight.sh --inspect;;
-  --plan) shift; case " $* " in *' --confirm-essential '*) exit 2;; esac;;
+  --plan) shift;;
   --install|'')
     printf '%s\n' '1 Analisar servidor' '2 Essencial' '3 Recomendada' '4 Personalizada' '5 Completa compatível' '6 Diagnóstico' '7 Reparar painel' '8 Atualizar painel' '9 Desinstalar painel' '0 Sair'
     read -r mode
@@ -88,8 +88,12 @@ case ${1:-} in
       8) exec /bin/bash ./install.sh --update;;
       9) exec /bin/bash ./install.sh --uninstall;;
       6) exec /bin/bash ./install.sh --doctor;;
-      4) echo 'Escolha por espaço: python mariadb mysql redis email certbot'; read -ra items; set -- 4 "${items[@]}";;
-      2)
+      [2345])
+        items=()
+        if [ "$mode" = 4 ]; then
+            echo 'Escolha por espaço: python mariadb redis certbot. MySQL e e-mail pendentes.'
+            read -ra items
+        fi
         root_only
         [ -t 0 ] && [ -t 1 ] || die "Use um terminal interativo."
         [ -f vendor/autoload.php ] || die "Prepare as dependências Composer."
@@ -100,15 +104,15 @@ case ${1:-} in
             exec /bin/bash ./install.sh --doctor
         fi
         /usr/bin/python3 -I -B installer/debian/manage_agent.py verify
-        /usr/bin/php8.4 src/bin/capacity.php 2 --confirm-essential
-        logger -t vps-control "Início da instalação essencial"
+        /usr/bin/python3 -I -B installer/debian/install_components.py "$mode" "${items[@]}"
+        logger -t vps-control "Início da instalação do painel"
         if /usr/bin/python3 -I -B installer/debian/install_panel_dev.py install --admin admin-vps; then
-            logger -t vps-control "Painel essencial instalado"
+            logger -t vps-control "Painel instalado"
             exit 0
         fi
-        logger -t vps-control "Falha na instalação essencial"
+        logger -t vps-control "Falha na instalação do painel"
         exit 1;;
-      [135]) set -- "$mode";;
+      1) set -- "$mode";;
       *) exit 2;;
     esac;;
   *) exit 2;;
