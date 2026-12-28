@@ -250,13 +250,9 @@ def install(username):
         (CONFIG / "mfa").mkdir(mode=0o700)
         for root in (DATA, CONFIG / "mfa"):
             os.chown(root, panel.pw_uid, panel.pw_gid)
-        for name in ("src", "database", "vendor"):
-            shutil.copytree(SOURCE / name, APP / name)
-        (APP / "agent/src").mkdir(parents=True)
-        for script in ("collect_metrics.py", "metrics_history.py", "local_health.py"):
-            shutil.copyfile(SOURCE / "agent/src" / script, APP / "agent/src" / script)
-        (APP / "installer/debian").mkdir(parents=True)
-        shutil.copyfile(Path(__file__).resolve(), APP / "installer/debian/install_panel_dev.py")
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        import panel_release
+        panel_release.stage(SOURCE, APP)
         init_tls(CONFIG, web)
         with tempfile.TemporaryDirectory(prefix="vps-panel-units-", dir="/run") as directory:
             candidates = Path(directory)
@@ -267,6 +263,8 @@ def install(username):
                 destination = UNIT_DIR / unit
                 write_new(destination, (candidates / unit).read_text(encoding="utf-8"))
                 cleanup.callback(destination.unlink)
+        panel_release.publish_manifest(CONFIG / "release.json",
+                                       panel_release.record(APP, [UNIT_DIR / unit for unit in UNITS]))
         cleanup.pop_all()
     systemctl("daemon-reload")
     try:

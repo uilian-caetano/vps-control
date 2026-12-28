@@ -10,7 +10,7 @@ tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
 umask 022
 commit=$(git -c safe.directory="$PWD" rev-parse --verify HEAD)
-git -c safe.directory="$PWD" archive "$commit" BUILD VERSION LICENSE composer.json composer.lock install.sh \
+git -c safe.directory="$PWD" archive "$commit" BUILD VERSION LICENSE update.sh composer.json composer.lock install.sh \
     src database agent/src installer/debian installer/templates | tar -x -C "$tmp"
 cd "$tmp"
 composer install --no-dev --no-plugins --no-scripts --no-interaction --prefer-dist
@@ -19,6 +19,7 @@ for file in agent/src/server.py src/app/Capacity.php vendor/autoload.php install
     test -s "$file"
 done
 test -z "$(find . -type l -print -quit)"
+chmod -R go-w src database agent installer vendor
 printf '%s\n' "$commit" > REVISION
 build=$(cat BUILD)
 [[ $build =~ ^[0-9]{6}$ ]]

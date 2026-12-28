@@ -1,6 +1,6 @@
 # Estado do projeto
 
-## Etapa 1 em andamento · 0.4.0-alpha.1 · build 000050
+## Etapa 1 em andamento · 0.4.0-alpha.1 · build 000051
 
 Branch feature/lite-qa. Desenvolvimento integral autorizado em duas etapas conforme AGENTS.md. Um código para todos os perfis. Análise independente e sem alterações. Recomendação nunca autoriza execução. Cinco modos com análise atualizada, dependências e confirmação para mudanças. Etapa 2 e qualquer alteração real aguardam autorização.
 
@@ -9,6 +9,8 @@ Entregue análise PHP compartilhada entre CLI e dashboard. Nove cenários sinté
 CI 000045 · Incluída Capacity.php nos pacotes do painel. Teste Nginx usa arquivos temporários. Testes de propriedade executados no container Debian privilegiado apenas quanto ao UID. No commit ff1b9d6 passaram agente, coletor e sites. Build 000046 aplica o orçamento agregado a cada seleção automática e apresenta motivos de exclusão. As quatro suítes do PR passaram em 9a3f578. O build 000047 integra Sites, métricas e saúde na instalação limpa do painel. Compilação Python aprovada. Partida pelo systemd real e homologação pendentes.
 
 Em 5138a4e o CI identificou que o PHP-FPM sem privilégios não lia vendor/autoload.php. Build 000050 separa permissões de distribuição e de código. A suíte de autenticação usa o vendor extraído.
+
+Build 000051 · CI 000050 aprovado nas quatro suítes. Menu 7 a 9 e update.sh operam no painel com manifesto criado em instalação nova. Atualização limitada ao mesmo esquema, reparo com pacote original e desinstalação com preservação do agente, configurações e dados. Seis testes POSIX com systemd simulado. Resta reinstalação e recuperação de interrupção abrupta. Não aplicar a instalações anteriores.
 
 ## Histórico anterior
 

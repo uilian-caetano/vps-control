@@ -1,0 +1,75 @@
+import os
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+from unittest.mock import Mock
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "installer/debian"))
+import panel_release as release
+
+
+@unittest.skipUnless(os.name == "posix", "permissões Debian")
+class Maintenance(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        root = Path(tmp.name)
+        self.p = p = Mock(APP=root/"panel", CONFIG=root/"etc", UNIT_DIR=root/"units",
+                          UNITS=("panel.service",), SOURCE=root/"src")
+        p.listeners.return_value = []
+        for path in (p.APP, p.CONFIG, p.UNIT_DIR, p.SOURCE):
+            path.mkdir()
+        self.unit = p.UNIT_DIR / p.UNITS[0]
+        self.unit.write_text("unit")
+        for name in ("src/public/index.php", "src/app/Capacity.php", "database/schema.sql",
+                     "vendor/autoload.php", "installer/debian/install_panel_dev.py",
+                     "installer/debian/panel_release.py", "agent/src/collect_metrics.py",
+                     "agent/src/metrics_history.py", "agent/src/local_health.py", "BUILD", "VERSION"):
+            target = p.SOURCE / name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text("000051")
+        release.stage(p.SOURCE, p.APP)
+        self.manifest = p.CONFIG / "release.json"
+        release.publish_manifest(self.manifest, release.record(p.APP, [self.unit]))
+
+    def test_update(self):
+        (self.p.SOURCE/"BUILD").write_text("000052")
+        backup = release.transition("update", self.p)
+        self.assertEqual(release.build(backup/"app"), 51)
+        self.assertEqual(release.build(self.p.APP), 52)
+
+    def test_restore_on_failure(self):
+        (self.p.SOURCE/"BUILD").write_text("000052")
+        self.p.activate.side_effect = [RuntimeError("HTTPS"), None]
+        with self.assertRaisesRegex(RuntimeError, "HTTPS"):
+            release.transition("update", self.p)
+        self.assertEqual(release.build(self.p.APP), 51)
+        self.assertEqual(self.p.activate.call_count, 2)
+
+    def test_repair(self):
+        (self.p.APP/"src/public/index.php").unlink()
+        release.transition("repair", self.p)
+        self.assertTrue((self.p.APP/"src/public/index.php").is_file())
+
+    def test_uninstall(self):
+        backup = release.transition("uninstall", self.p)
+        self.assertTrue((backup/self.unit.name).is_file())
+        self.assertTrue(self.manifest.exists())
+        self.assertFalse(self.p.APP.exists())
+
+    def test_drift(self):
+        self.unit.write_text("modified")
+        with self.assertRaises(RuntimeError):
+            release.transition("uninstall", self.p)
+        self.p.stop_panel.assert_not_called()
+
+    def test_link(self):
+        (self.p.SOURCE/"src/bad").symlink_to(self.manifest)
+        with self.assertRaises(RuntimeError):
+            release.transition("repair", self.p)
+        self.p.stop_panel.assert_not_called()
+
+
+if __name__ == "__main__":
+    unittest.main()

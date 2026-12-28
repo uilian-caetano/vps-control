@@ -1,6 +1,6 @@
 # Roadmap
 
-Cada fase depende da avaliação da entrega anterior e da aprovação do mantenedor. As versões são previsões.
+A Etapa 1 reúne desenvolvimento, integração e testes descartáveis. A Etapa 2 exige autorização para instalação e homologação reais. A tabela histórica organiza os módulos e conserva as previsões originais.
 
 A [Fase 01](docs/reports/PHASE_01.md) foi encerrada na versão 0.1.0, build 000004, no escopo de desenvolvimento. A [Fase 02](docs/reports/PHASE_02.md#encerramento) foi encerrada no mesmo escopo na versão 0.2.0, build 000009, com painel permanente em HTTPS, disparo do timer de retenção e rollback validados na VM Debian 13 DEV.
 

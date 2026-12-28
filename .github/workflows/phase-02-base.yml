@@ -7,6 +7,8 @@ on:
       - "composer.*"
       - "install.sh"
       - "installer/debian/package.sh"
+      - "installer/debian/panel_release.py"
+      - "update.sh"
       - "src/**"
       - "database/migrations/**"
       - "installer/templates/vps-control-panel*"
@@ -19,6 +21,8 @@ on:
       - "composer.*"
       - "install.sh"
       - "installer/debian/package.sh"
+      - "installer/debian/panel_release.py"
+      - "update.sh"
       - "src/**"
       - "database/migrations/**"
       - "installer/templates/vps-control-panel*"
@@ -49,6 +53,8 @@ jobs:
           mkdir /tmp/review
           tar -xzf /tmp/dist/vps-control-*.tar.gz -C /tmp/review
           test ! -e /tmp/review/.local
+          python3 -I -B tests/integration/panel_release_test.py
+          bash -n /tmp/review/update.sh
           bash -n /tmp/review/install.sh
           bash /tmp/review/install.sh --help
           cp -a /tmp/review/vendor ./vendor

@@ -1,0 +1,168 @@
+"""Reversible code-only maintenance of a managed panel on Debian 13."""
+import hashlib
+import json
+import os
+from pathlib import Path
+import shutil
+import stat
+import sys
+import tempfile
+import time
+
+
+def require(ok, message):
+    if not ok:
+        raise RuntimeError(message)
+
+
+def safe(path, directory):
+    info = path.lstat()
+    kind = stat.S_ISDIR if directory else stat.S_ISREG
+    require(kind(info.st_mode) and info.st_uid == os.geteuid() and not info.st_mode & 0o022
+            and (directory or info.st_nlink == 1), f"origem ou permissões inseguras em {path}")
+
+
+def digest(path):
+    safe(path, False)
+    with path.open("rb") as source:
+        return hashlib.file_digest(source, "sha256").hexdigest()
+
+
+def tree(root):
+    safe(root, True)
+    result = {}
+    for item in sorted(root.iterdir()):
+        if item.is_dir():
+            result[item.name] = tree(item)
+        else:
+            result[item.name] = digest(item)
+    return result
+
+
+def stage(source, dest):
+    safe(source, True)
+    for name in ("src", "database", "vendor"):
+        tree(source / name)
+        shutil.copytree(source / name, dest / name)
+    files = ["BUILD", "VERSION", "installer/debian/install_panel_dev.py",
+             "installer/debian/panel_release.py", "agent/src/collect_metrics.py",
+             "agent/src/metrics_history.py", "agent/src/local_health.py"]
+    for name in files:
+        path = source / name
+        for parent in path.relative_to(source).parents:
+            safe(source / parent, True)
+        safe(path, False)
+        target = dest / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(path, target)
+    for name in ("vendor/autoload.php", "src/public/index.php", "src/app/Capacity.php"):
+        safe(dest / name, False)
+    build(dest)
+
+
+def build(path):
+    safe(path / "BUILD", False)
+    text = (path / "BUILD").read_text().strip()
+    require(len(text) == 6 and text.isascii() and text.isdecimal(), "build inválido")
+    return int(text)
+
+
+def record(app, units):
+    return {"app": tree(app), "units": {p.name: digest(p) for p in units}}
+
+
+def publish_manifest(path, state):
+    with tempfile.NamedTemporaryFile(mode="w", dir=path.parent, delete=False) as temp:
+        json.dump(state, temp, sort_keys=True)
+        temp.flush()
+        os.fsync(temp.fileno())
+    os.replace(temp.name, path)
+
+
+def transition(action, panel):
+    app = panel.APP
+    manifest = panel.CONFIG / "release.json"
+    safe(panel.CONFIG, True)
+    safe(manifest, False)
+    previous = json.loads(manifest.read_text())
+    units = [panel.UNIT_DIR / name for name in panel.UNITS]
+    safe(app.parent, True)
+    safe(panel.UNIT_DIR, True)
+    before = record(app, units)
+    require(before["units"] == previous["units"], "unidades locais divergentes")
+    require(action in ("repair", "update", "uninstall"), "operação inválida")
+    if action != "repair":
+        require(before == previous, "código local divergente")
+    history = app.parent / ".vps-control-releases"
+    history.mkdir(mode=0o700, exist_ok=True)
+    safe(history, True)
+    require(history.stat().st_mode & 0o077 == 0, "histórico não privado")
+    backup = Path(tempfile.mkdtemp(prefix=str(time.time_ns())+"-", dir=history))
+    candidate = backup / "candidate"
+    if action != "uninstall":
+        candidate.mkdir(mode=0o755)
+        stage(panel.SOURCE, candidate)
+        if action == "repair":
+            require(tree(candidate) == previous["app"], "reparo exige o pacote original")
+        else:
+            require(build(candidate) > build(app), "atualização exige build superior")
+            require(tree(candidate / "database") == tree(app / "database"), "migração exige revisão separada")
+    publish_manifest(backup / "previous.json", before)
+    saved = backup / "app"
+    removed = []
+    try:
+        panel.stop_panel()
+        require(record(app, units) == before, "arquivos mudaram durante a operação")
+        app.rename(saved)
+        if action == "uninstall":
+            for unit in units:
+                unit.rename(backup / unit.name)
+                removed.append(unit)
+            panel.systemctl("daemon-reload")
+            require(not panel.listeners(), "listener remanescente")
+        else:
+            candidate.rename(app)
+            panel.activate()
+            publish_manifest(manifest, record(app, units))
+    except BaseException:
+        if saved.exists():
+            if app.exists():
+                panel.stop_panel()
+                app.rename(backup / "failed")
+            saved.rename(app)
+            for unit in removed:
+                (backup / unit.name).rename(unit)
+            panel.systemctl("daemon-reload")
+        if before == previous and record(app, units) == previous:
+            panel.activate()
+        raise
+    return backup
+
+
+def main():
+    import fcntl
+    import syslog
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import install_panel_dev as panel
+    require(os.geteuid() == 0 and sys.stdin.isatty(), "requer root e terminal")
+    os.umask(0o022)
+    action, = sys.argv[1:]
+    require(action in ("update", "repair", "uninstall"), "operação inválida")
+    with open("/run/lock/vps-control-panel-dev.lock", "a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        print("Manutenção com interrupção do painel. Código anterior preservado em /opt/.vps-control-releases.")
+        print("Dados, configurações, agente e pacotes permanecem. A desinstalação retira o painel e suas unidades.")
+        require(input(f"Digite {action} para confirmar: ") == action, "cancelado")
+        syslog.openlog("vps-control")
+        syslog.syslog("início " + action)
+        try:
+            backup = transition(action, panel)
+        except BaseException:
+            syslog.syslog(syslog.LOG_ERR, "falha " + action)
+            raise
+        syslog.syslog("concluído " + action)
+        print("OK", action, "backup", backup)
+
+
+if __name__ == "__main__":
+    main()

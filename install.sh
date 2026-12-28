@@ -56,8 +56,12 @@ doctor() {
     return "$bad"
 }
 case ${1:-} in
-  --help) echo 'bash install.sh [--check | --doctor | --install | --plan 2..5 [componentes]]'; exit 0;;
+  --help) echo 'bash install.sh [--check | --doctor | --install | --dry-run | --repair | --update | --uninstall | --plan 2..5 [componentes]]'; exit 0;;
   --check) set -- 1;;
+  --dry-run) shift; if [ "$#" = 0 ]; then set -- 3; fi; exec /bin/bash ./install.sh --plan "$@";;
+  --repair|--update|--uninstall)
+    root_only
+    exec /usr/bin/python3 -I -B installer/debian/panel_release.py "${1#--}";;
   --doctor) if [ -d /etc/vps-control-panel ]; then
       root_only
       /usr/bin/python3 -I -B installer/debian/manage_agent.py verify
@@ -66,10 +70,13 @@ case ${1:-} in
     if [ -d "$CONF" ]; then doctor; exit; fi; exec sh installer/debian/preflight.sh --inspect;;
   --plan) shift; case " $* " in *' --confirm-essential '*) exit 2;; esac;;
   --install|'')
-    printf '%s\n' '1 Analisar servidor' '2 Essencial' '3 Recomendada' '4 Personalizada' '5 Completa compatível' '6 Diagnóstico' '7 Reparação (pendente)' '8 Atualização (pendente)' '9 Desinstalação (pendente)' '0 Sair'
+    printf '%s\n' '1 Analisar servidor' '2 Essencial' '3 Recomendada' '4 Personalizada' '5 Completa compatível' '6 Diagnóstico' '7 Reparar painel' '8 Atualizar painel' '9 Desinstalar painel' '0 Sair'
     read -r mode
     case "$mode" in
       0) exit 0;;
+      7) exec /bin/bash ./install.sh --repair;;
+      8) exec /bin/bash ./install.sh --update;;
+      9) exec /bin/bash ./install.sh --uninstall;;
       6) exec /bin/bash ./install.sh --doctor;;
       4) echo 'Escolha por espaço: python mariadb mysql redis email certbot'; read -ra items; set -- 4 "${items[@]}";;
       2)

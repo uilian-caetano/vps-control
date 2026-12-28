@@ -1,5 +1,9 @@
 # Histórico de alterações
 
+## 0.4.0-alpha.1 · build 000051
+
+- CI 000050 aprovado nas quatro suítes. Menu 7 a 9 e update.sh operam no painel com manifesto criado em instalação nova. Atualização limitada ao mesmo esquema, reparo com pacote original e desinstalação com preservação do agente, configurações e dados. Seis testes POSIX com systemd simulado. Resta reinstalação e recuperação de interrupção abrupta. Não aplicar a instalações anteriores.
+
 ## 0.4.0-alpha.1 · build 000050
 
 - Código e dependências legíveis pelo PHP-FPM dentro do pacote. Diretório de saída e arquivo compactado permanecem privados.
