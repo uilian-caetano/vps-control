@@ -1,5 +1,9 @@
 # Histórico de alterações
 
+## 0.4.0-alpha.1 · build 000054
+
+- Em 8a9d341 os testes POSIX passaram e o teste de montagem do pacote bloqueou BUILD com escrita de grupo. Empacotamento agora restringe a árvore completa e o CI confere permissões após extração.
+
 ## 0.4.0-alpha.1 · build 000053
 
 - CI de 8426bb7 aprovado. --prepare simula APT e exige confirmação com snapshot antes de instalar pacotes base e agente. Máscaras persistentes apenas para novas unidades padrão do Nginx e PHP-FPM. Dois testes locais passaram, um específico do Linux fica no CI. Preparação real com systemd pendente. Pacote revisado com vendor continua obrigatório para o painel.

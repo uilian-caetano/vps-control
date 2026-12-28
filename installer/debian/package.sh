@@ -19,7 +19,7 @@ for file in agent/src/server.py src/app/Capacity.php vendor/autoload.php install
     test -s "$file"
 done
 test -z "$(find . -type l -print -quit)"
-chmod -R go-w src database agent installer vendor
+chmod -R go-w .
 printf '%s\n' "$commit" > REVISION
 build=$(cat BUILD)
 [[ $build =~ ^[0-9]{6}$ ]]

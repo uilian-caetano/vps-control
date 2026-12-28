@@ -1,6 +1,6 @@
 # Estado do projeto
 
-## Etapa 1 em andamento · 0.4.0-alpha.1 · build 000053
+## Etapa 1 em andamento · 0.4.0-alpha.1 · build 000054
 
 Branch feature/lite-qa. Desenvolvimento integral autorizado em duas etapas conforme AGENTS.md. Um código para todos os perfis. Análise independente e sem alterações. Recomendação nunca autoriza execução. Cinco modos com análise atualizada, dependências e confirmação para mudanças. Etapa 2 e qualquer alteração real aguardam autorização.
 
@@ -15,6 +15,8 @@ Build 000051 · CI 000050 aprovado nas quatro suítes. Menu 7 a 9 e update.sh op
 Build 000052 · Quatro suítes aprovadas em 77c64da. Reinstalação do painel preservado via --reinstall com validação de integridade e porta. Central simula expansão sem cobrar novamente a base. PHP local aprovado para duplicidade, seleção inválida, conflito e margem de expansão. A Central ainda não executa mudanças. Reinstalação testada com serviços simulados no fluxo Debian, sujeita ao resultado do CI.
 
 Build 000053 · CI de 8426bb7 aprovado. --prepare simula APT e exige confirmação com snapshot antes de instalar pacotes base e agente. Máscaras persistentes apenas para novas unidades padrão do Nginx e PHP-FPM. Dois testes locais passaram, um específico do Linux fica no CI. Preparação real com systemd pendente. Pacote revisado com vendor continua obrigatório para o painel.
+
+Build 000054 · Em 8a9d341 os testes POSIX passaram e o teste de montagem do pacote bloqueou BUILD com escrita de grupo. Empacotamento agora restringe a árvore completa e o CI confere permissões após extração.
 
 ## Histórico anterior
 
