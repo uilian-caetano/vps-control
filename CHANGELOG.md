@@ -1,5 +1,9 @@
 # Histórico de alterações
 
+## 0.4.0-alpha.1 · build 000046
+
+- Simulações automática e completa respeitam o orçamento agregado e explicam exclusões. A personalizada mantém as escolhas e bloqueia excesso.
+
 ## 0.4.0-alpha.1 · build 000045
 
 - Corrigidos o pacote do dashboard e o isolamento dos testes Nginx e de ativação.

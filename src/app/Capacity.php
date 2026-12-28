@@ -64,7 +64,7 @@ final class Capacity
         $blocked=[];
         if ($i['sistema']!=='debian'||(string)$i['versao']!=='13') $blocked[]='Requer Debian 13';
         if ($i['inodes']<4096 || $i['pressao']>=30 || !$i['cpu']) $blocked[]='Capacidade crítica ou desconhecida';
-        $selected=[]; $catalog=[]; $ram=0; $space=0;
+        $selected=[]; $catalog=[]; $excluded=[]; $ram=0; $space=0;
         $add=function($name) use (&$add,&$selected,&$ram,&$space) {
             if (isset($selected[$name])) return;
             [$r,$d,,$deps]=self::ITEMS[$name];
@@ -84,14 +84,24 @@ final class Capacity
                 $name==='certbot'||($profile!=='Lite' && $name==='mariadb')=>'Recomendado',
                 default=>'Compatível'};
             $catalog[$name]=['classe'=>$status,'ram'=>$r,'disco'=>$d,'porta'=>$port,'dependencias'=>$deps];
-            if (($mode===3 && $status==='Recomendado') || ($mode===4 && in_array($name,$choices,true))
-                || ($mode===5 && !$busy && $status!=='Incompatível' && !($name==='mysql' && isset($selected['mariadb'])))) $add($name);
+            if ($mode===4 && in_array($name,$choices,true)) $add($name);
+            if (!$essential && ($mode===5 || ($mode===3 && $status==='Recomendado'))) {
+                $reason=match(true) {
+                    $busy=>'Porta ocupada',
+                    $name==='mysql' && isset($selected['mariadb'])=>'Alternativa ao MariaDB',
+                    $ram+$r>$budget=>'RAM insuficiente para o conjunto',
+                    $space+$d>$disk=>'Disco insuficiente para o conjunto',
+                    default=>null
+                };
+                if ($reason===null) $add($name);
+                else $excluded[$name]=$reason;
+            }
             if ($busy && isset($selected[$name])) $blocked[]=$name.' requer revisão da porta '.$port;
         }
         if (isset($selected['mysql'],$selected['mariadb'])) $blocked[]='Escolha apenas um banco na porta 3306';
         if ($ram>$budget || $space>$disk) $blocked[]='Margem insuficiente após reserva de segurança';
         return ['inventario'=>$i,'perfil'=>$profile,'reservaMiB'=>$reserve,'componentes'=>$catalog,
-            'selecao'=>array_keys($selected),'ramEstimada'=>$ram,'discoEstimado'=>$space,
+            'selecao'=>array_keys($selected),'excluidos'=>$excluded,'ramEstimada'=>$ram,'discoEstimado'=>$space,
             'margemRam'=>$budget-$ram,'margemDisco'=>$disk-$space,'bloqueios'=>$blocked];
     }
 }

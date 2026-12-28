@@ -9,6 +9,12 @@ checkCapacity(!in_array('mariadb',Capacity::plan($i,2)['selecao']));
 checkCapacity(in_array('mariadb',Capacity::plan($i,3)['selecao']));
 checkCapacity(Capacity::plan($i,4,['mysql','mariadb'])['bloqueios']);
 checkCapacity(!in_array('mysql',Capacity::plan($i,5)['selecao']));
+foreach ([3,5] as $mode) {
+    $low=Capacity::plan(array_replace($i,['ram'=>2048,'livre'=>750]),$mode);
+    checkCapacity($low['margemRam']>=0 && isset($low['excluidos']['certbot']));
+}
+$custom=Capacity::plan(array_replace($i,['discoLivre'=>1600]),4,['python']);
+checkCapacity($custom['margemDisco']<0 && $custom['bloqueios']);
 $i['livre']=100;
 checkCapacity(Capacity::plan($i,2)['bloqueios']);
 echo "OK capacidade\n";

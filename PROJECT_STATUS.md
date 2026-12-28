@@ -1,12 +1,12 @@
 # Estado do projeto
 
-## Etapa 1 em andamento · 0.4.0-alpha.1 · build 000045
+## Etapa 1 em andamento · 0.4.0-alpha.1 · build 000046
 
 Branch feature/lite-qa. Desenvolvimento integral autorizado em duas etapas conforme AGENTS.md. Um código para todos os perfis. Análise independente e sem alterações. Recomendação nunca autoriza execução. Cinco modos com análise atualizada, dependências e confirmação para mudanças. Etapa 2 e qualquer alteração real aguardam autorização.
 
-Entregue análise PHP compartilhada entre CLI e dashboard. Seis cenários sintéticos e sintaxe do template passaram localmente. Estimativas ainda sem calibração. Modos 2 a 5 simulam. Próxima atividade da Etapa 1 é integrar executor com confirmação vinculada ao plano, revisão de capacidade, auditoria, rollback e operações da Central. Restam módulos completos, testes Debian e pacote. A prévia que copiava apenas index.php não instala o painel atual. Não executar na VPS.
+Entregue análise PHP compartilhada entre CLI e dashboard. Nove cenários sintéticos e sintaxe do template passaram localmente. Estimativas ainda sem calibração. Modos 2 a 5 simulam. Próxima atividade da Etapa 1 é integrar executor com confirmação vinculada ao plano, revisão de capacidade, auditoria, rollback e operações da Central. Restam módulos completos, testes Debian e pacote. A prévia que copiava apenas index.php não instala o painel atual. Não executar na VPS.
 
-CI 000045 · Incluída Capacity.php nos pacotes do painel. Teste Nginx usa arquivos temporários. Testes de propriedade executados no container Debian privilegiado apenas quanto ao UID. Resultado remoto pendente.
+CI 000045 · Incluída Capacity.php nos pacotes do painel. Teste Nginx usa arquivos temporários. Testes de propriedade executados no container Debian privilegiado apenas quanto ao UID. No commit ff1b9d6 passaram agente, coletor e sites. Build 000046 aplica o orçamento agregado a cada seleção automática e apresenta motivos de exclusão. CI final pendente.
 
 ## Histórico anterior
 
