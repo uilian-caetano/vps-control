@@ -1,6 +1,6 @@
 # Estado do projeto
 
-## Etapa 1 em andamento · 0.4.0-alpha.1 · build 000063
+## Etapa 1 em andamento · 0.4.0-alpha.1 · build 000064
 
 Branch feature/lite-qa. Desenvolvimento integral autorizado em duas etapas conforme AGENTS.md. Um código para todos os perfis. Análise independente e sem alterações. Recomendação nunca autoriza execução. Cinco modos com análise atualizada, dependências e confirmação para mudanças. Etapa 2 e qualquer alteração real aguardam autorização.
 
@@ -35,6 +35,8 @@ Build 000061 · Modelos Python com limites de CPU e memória, socket Unix e prox
 Build 000062 · Executor CLI para aplicação preparada com venv e ambiente privado. Confere manifesto e identidade, cria unidades e testa HTTP pelo socket. Três testes locais passaram, um teste POSIX segue no CI. Implantação permanente e integração de operações no painel ainda pendentes de teste e conclusão.
 
 Build 000063 · Formulário Sites autenticado envia identificador ao agente. Worker systemd inicia apenas unidades iguais ao manifesto root já implantado. Pedidos limitados e resultados no journal. Cinco testes locais de protocolo passaram. Estado final ainda sem retorno no painel. Instalações antigas exigem integração das unidades e atualização do agente. Etapa 1 segue aberta.
+
+Build 000064 · Teste Debian do executor confirma que arquivos alterados bloqueiam execução de systemctl. Teste local rejeita identificadores inválidos. Resultado completo da ativação continua no journal e requer homologação com systemd.
 
 ## Histórico anterior
 

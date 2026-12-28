@@ -3,7 +3,6 @@ import hashlib
 import json
 import os
 from pathlib import Path
-import pwd
 import re
 import stat
 import subprocess
@@ -44,6 +43,7 @@ def activate(slug):
 
 
 def main():
+    import pwd
     uid=pwd.getpwnam("vps-control-agent").pw_uid
     if not QUEUE.exists():
         return

@@ -63,6 +63,7 @@ jobs:
           test ! -e /tmp/review/.local
           test -z "$(find /tmp/review -mindepth 1 -perm /022 -print -quit)"
           python3 -I -B tests/integration/panel_release_test.py
+          python3 -I -B tests/integration/python_activation_test.py
           python3 -I -B tests/installer/test_prepare_host.py
           python3 -I -B - <<'PY'
           import sys, tempfile
