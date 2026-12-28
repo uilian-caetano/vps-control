@@ -1,5 +1,9 @@
 # Histórico de alterações
 
+## 0.4.0-alpha.1 · build 000047
+
+- Instalação limpa inclui migração 005, coletores e timers de métricas e saúde. O CI Debian também testa a capacidade.
+
 ## 0.4.0-alpha.1 · build 000046
 
 - Simulações automática e completa respeitam o orçamento agregado e explicam exclusões. A personalizada mantém as escolhas e bloqueia excesso.

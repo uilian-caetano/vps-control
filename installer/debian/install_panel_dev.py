@@ -34,7 +34,10 @@ FPM_UNIT = "vps-control-panel-fpm.service"
 WEB_UNIT = "vps-control-panel-web.service"
 PRUNE_UNIT = "vps-control-audit-prune.service"
 TIMER_UNIT = "vps-control-audit-prune.timer"
-UNITS = (FPM_UNIT, WEB_UNIT, PRUNE_UNIT, TIMER_UNIT)
+MONITORS = ("vps-control-metrics", "vps-control-health")
+MONITOR_SERVICES = tuple(name + ".service" for name in MONITORS)
+MONITOR_TIMERS = tuple(name + ".timer" for name in MONITORS)
+UNITS = (FPM_UNIT, WEB_UNIT, PRUNE_UNIT, TIMER_UNIT, *MONITOR_SERVICES, *MONITOR_TIMERS)
 INDEPENDENT_UNITS = ("nginx.service", "php8.4-fpm.service", "ssh.service", "vps-control-agent.socket")
 PORT = 18443
 FPM_RUNTIME = Path("/run/vps-control-panel-fpm")
@@ -118,6 +121,8 @@ def create_files(app, config, data, units, fpm_runtime, web_runtime, web):
               f"[Service]\nType=exec\nUser={web.pw_name}\nGroup=www-data\nRuntimeDirectory={web_runtime.name}\n"
               f"ExecStart={NGINX} -e stderr -p {web_runtime}/ -c {config}/nginx.conf\nRestart=on-failure\n{base}"
               "RestrictAddressFamilies=AF_UNIX AF_INET\nCapabilityBoundingSet=\n[Install]\nWantedBy=multi-user.target\n")
+    for unit in (*MONITOR_SERVICES, *MONITOR_TIMERS):
+        write_new(units / unit, render(unit, {}))
     for unit in (PRUNE_UNIT, TIMER_UNIT):
         write_new(units / unit, render(unit, {"PANEL_APP": app, "PANEL_DATABASE": database, "PANEL_DATABASE_DIRECTORY": data}))
 
@@ -147,7 +152,7 @@ def preflight():
     for binary in (NGINX, FPM, PHP, OPENSSL, RUNUSER):
         require(Path(binary).is_file(), f"dependência indisponível {binary}")
     run(PHP, "-r", 'exit(extension_loaded("sodium") && extension_loaded("pdo_sqlite") ? 0 : 1);')
-    for path in (APP, CONFIG, DATA, *(UNIT_DIR / unit for unit in UNITS),
+    for path in (APP, CONFIG, DATA, *(Path("/var/lib") / name for name in MONITORS), *(UNIT_DIR / unit for unit in UNITS),
                  FPM_RUNTIME, WEB_RUNTIME):
         require(not os.path.lexists(path), f"destino ocupado {path}. Preserve o conteúdo e avalie antes de repetir")
     for unit in UNITS:
@@ -180,6 +185,7 @@ def bootstrap(username):
     run(*prefix, APP / "src/bin/migrate-sessions.php", database)
     run(*prefix, APP / "src/bin/prepare-mfa.php", database, CONFIG / "mfa/mfa.key")
     run(*prefix, APP / "src/bin/auth-security.php", "migrate", database)
+    run(*prefix, APP / "src/bin/sites-inventory.php", "migrate", database)
 
 
 def listeners():
@@ -187,9 +193,9 @@ def listeners():
 
 
 def verify():
-    for unit in (FPM_UNIT, WEB_UNIT, TIMER_UNIT):
+    for unit in (FPM_UNIT, WEB_UNIT, TIMER_UNIT, *MONITOR_TIMERS):
         systemctl("is-active", "--quiet", unit)
-    for unit in (WEB_UNIT, TIMER_UNIT):
+    for unit in (WEB_UNIT, TIMER_UNIT, *MONITOR_TIMERS):
         systemctl("is-enabled", "--quiet", unit)
     sockets = listeners()
     require(len(sockets) == 1 and sockets[0].split()[3] == f"127.0.0.1:{PORT}", "listener divergente do loopback")
@@ -200,13 +206,13 @@ def verify():
             client.request("GET", path)
             require(client.getresponse().status == status, f"resposta HTTPS inesperada em {path}")
     run(OPENSSL, "x509", "-in", CONFIG / "tls/ca.crt", "-noout", "-fingerprint", "-sha256")
-    systemctl("list-timers", "--all", "--no-pager", TIMER_UNIT)
+    systemctl("list-timers", "--all", "--no-pager", TIMER_UNIT, *MONITOR_TIMERS)
     print("RESULTADO: painel HTTPS em loopback e timer ativos.", flush=True)
 
 
 def stop_panel():
-    systemctl("disable", "--now", TIMER_UNIT, WEB_UNIT)
-    systemctl("stop", PRUNE_UNIT, FPM_UNIT)
+    systemctl("disable", "--now", *MONITOR_TIMERS, TIMER_UNIT, WEB_UNIT)
+    systemctl("stop", *MONITOR_SERVICES, PRUNE_UNIT, FPM_UNIT)
 
 
 def activate():
@@ -224,8 +230,8 @@ def activate():
         if log.is_file():
             print(log.read_text(encoding="utf-8", errors="replace")[-3000:], file=sys.stderr, flush=True)
         raise RuntimeError("socket PHP-FPM ou listener HTTPS não ficou pronto")
-    systemctl("start", PRUNE_UNIT)
-    systemctl("enable", "--now", TIMER_UNIT)
+    systemctl("start", PRUNE_UNIT, *MONITOR_SERVICES)
+    systemctl("enable", "--now", TIMER_UNIT, *MONITOR_TIMERS)
     verify()
 
 
@@ -246,6 +252,9 @@ def install(username):
             os.chown(root, panel.pw_uid, panel.pw_gid)
         for name in ("src", "database", "vendor"):
             shutil.copytree(SOURCE / name, APP / name)
+        (APP / "agent/src").mkdir(parents=True)
+        for script in ("collect_metrics.py", "metrics_history.py", "local_health.py"):
+            shutil.copyfile(SOURCE / "agent/src" / script, APP / "agent/src" / script)
         (APP / "installer/debian").mkdir(parents=True)
         shutil.copyfile(Path(__file__).resolve(), APP / "installer/debian/install_panel_dev.py")
         init_tls(CONFIG, web)

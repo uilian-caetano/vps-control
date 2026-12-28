@@ -44,6 +44,7 @@ jobs:
           COMPOSER_ALLOW_SUPERUSER=1 composer install --no-dev --no-plugins --no-scripts --no-interaction --prefer-dist
           php8.4 -l src/bin/create-first-admin.php
           php8.4 -l src/public/index.php
+          php8.4 tests/integration/capacity.php
           php8.4 tests/integration/test_admin_bootstrap.php
           php8.4 tests/integration/test_auth_sessions.php
           php8.4 tests/integration/test_mfa.php
