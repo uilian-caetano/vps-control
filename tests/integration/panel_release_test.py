@@ -33,11 +33,45 @@ class Maintenance(unittest.TestCase):
         self.manifest = p.CONFIG / "release.json"
         release.publish_manifest(self.manifest, release.record(p.APP, [self.unit]))
 
+    @unittest.skipUnless(getattr(os, "geteuid", lambda: 1)() == 0, "container Debian")
+    def test_legacy_manifest(self):
+        import install_panel_dev as panel
+        with unittest.mock.patch.multiple(panel, CONFIG=self.p.CONFIG, UNIT_DIR=self.p.UNIT_DIR,
+                                          UNITS=panel.UNITS, MONITOR_SERVICES=panel.MONITOR_SERVICES,
+                                          MONITOR_TIMERS=panel.MONITOR_TIMERS):
+            old = [unit for unit in panel.UNITS if "backups" not in unit]
+            release.publish_manifest(self.manifest, {"units": dict.fromkeys(old)})
+            conflict = panel.UNIT_DIR / "vps-control-backups.service"
+            conflict.write_text("unmanaged")
+            with self.assertRaises(RuntimeError):
+                panel.select_installed_units()
+            conflict.unlink()
+            panel.select_installed_units()
+            self.assertEqual(list(panel.UNITS), old)
+            self.assertNotIn("vps-control-backups.timer", panel.MONITOR_TIMERS)
+
     def test_update(self):
         (self.p.SOURCE/"BUILD").write_text("000052")
         backup = release.transition("update", self.p)
         self.assertEqual(release.build(backup/"app"), 51)
         self.assertEqual(release.build(self.p.APP), 52)
+
+    def test_explicit_rollback(self):
+        (self.p.SOURCE/"BUILD").write_text("000052")
+        release.transition("update", self.p)
+        release.transition("rollback", self.p)
+        self.assertEqual(release.build(self.p.APP), 51)
+        with self.assertRaises(RuntimeError):
+            release.transition("rollback", self.p)
+
+    def test_corrupt_rollback(self):
+        (self.p.SOURCE/"BUILD").write_text("000052")
+        backup = release.transition("update", self.p)
+        (backup/"app/BUILD").write_text("000001")
+        self.p.stop_panel.reset_mock()
+        with self.assertRaises(RuntimeError):
+            release.transition("rollback", self.p)
+        self.p.stop_panel.assert_not_called()
 
     def test_restore_on_failure(self):
         (self.p.SOURCE/"BUILD").write_text("000052")

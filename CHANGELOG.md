@@ -1,5 +1,9 @@
 # Histórico de alterações
 
+## 0.4.0-alpha.1 · build 000059
+
+- CI de 3bf9b70 passou nas quatro suítes. --rollback valida a última cópia anterior e o manifesto atual antes de parar o painel. Instalações gerenciadas anteriores ao timer mantêm as unidades originais. Testes de corrupção, repetição e conflito no CI. Documentado o escopo da recuperação no README.
+
 ## 0.4.0-alpha.1 · build 000058
 
 - CI do build 000057 aprovado, incluindo restauração, remoção de sessões e recusa de adulteração no Debian. Instalações novas geram chave separada de backup, unidade e timer diário. O serviço testa a restauração antes de reter sete arquivos. Serviço real com LoadCredential e boot pendente. Guardar chaves e cópias fora da máquina permanece necessário.

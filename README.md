@@ -12,7 +12,34 @@ A arquitetura prevê Nginx, PHP 8.4 com PHP-FPM, SQLite e um agente Python acess
 
 ## Estado do projeto
 
-A versão **0.4.0**, build **000024**, está em desenvolvimento. A Fase 01 entregou o preflight Debian, o `ping` local e a instalação e o rollback do agente. A Fase 02 entregou login HTTPS, TOTP, recuperação administrativa, limites de autenticação e retenção de auditoria. A Fase 03 inclui coleta de métricas, histórico SQLite, dashboard e testes locais de disponibilidade e TLS. Veja o [estado atual](PROJECT_STATUS.md) e o [roadmap](ROADMAP.md).
+A [Etapa 1](PROJECT_STATUS.md) reúne desenvolvimento e testes descartáveis. Consulte [VERSION](VERSION), [BUILD](BUILD) e [CHANGELOG](CHANGELOG.md). Homologação real pendente.
+
+## Pacote de desenvolvimento
+
+Em Debian 13 descartável, use um checkout revisado com Git, Composer, PHP 8.4 CLI, Sodium e PDO SQLite. O pacote lê HEAD e ignora alterações locais.
+
+```bash
+bash installer/debian/package.sh ./dist
+cd dist
+sha256sum -c *.sha256
+```
+
+A saída deve ser nova. SHA-256 detecta corrupção. Confira a origem do commit antes de confiar no código. Extraia em diretório privado do administrador, com arquivos de root sem escrita por grupo ou terceiros.
+
+- `bash install.sh --check` inspeciona a máquina. Sem PHP a análise é preliminar.
+- `bash install.sh --dry-run 3` simula o modo recomendado. `--dry-run 4 python redis` simula uma seleção.
+- `--prepare` exige Debian limpo com índices APT disponíveis, snapshot e confirmação. Instala a base e o agente e mantém mascaradas novas unidades padrão de Nginx e PHP-FPM.
+- `--install` abre o menu. O painel usa HTTPS local na porta 18443. Opcionais exigem configuração antes da ativação.
+- `--doctor` verifica painel e agente. `--repair` exige o pacote original. `--update` exige build superior e migrações idênticas. `--rollback` recupera o código anterior à última atualização compatível.
+- `--uninstall` retira o painel e suas unidades. Preserva agente, pacotes, configurações e dados. `--reinstall` valida e reativa a cópia preservada.
+
+A manutenção exige manifesto e pode interromper o painel. Atualizar o código não atualiza o agente nem adiciona unidades ausentes. Não use em produção.
+
+## Recuperação do inventário
+
+Em instalações novas, `vps-control-backups.timer` agenda cópia diária do SQLite com teste de restauração e retenção de sete arquivos em `/var/lib/vps-control-backups`. Guarde cópias externas e preserve separadamente `/etc/vps-control-panel/backup.key` e a chave MFA.
+
+Use `php8.4 src/bin/panel-backup.php restore origem.enc destino.sqlite3 chave` com caminhos absolutos, arquivos privados do usuário executor e destino novo em diretório 0700. A restauração remove sessões. Não substitui o banco ativo nem recupera configurações, e-mails ou aplicações.
 
 ## Contribuições
 

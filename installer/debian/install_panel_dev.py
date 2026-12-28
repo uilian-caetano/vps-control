@@ -4,6 +4,7 @@ import argparse
 import contextlib
 import fcntl
 import hashlib
+import json
 import http.client
 import os
 from pathlib import Path
@@ -42,6 +43,28 @@ INDEPENDENT_UNITS = ("nginx.service", "php8.4-fpm.service", "ssh.service", "vps-
 PORT = 18443
 FPM_RUNTIME = Path("/run/vps-control-panel-fpm")
 WEB_RUNTIME = Path("/run/vps-control-panel-web")
+
+
+def select_installed_units():
+    """Older managed releases have no backup service, timer or key."""
+    global UNITS, MONITOR_SERVICES, MONITOR_TIMERS
+    manifest = CONFIG / "release.json"
+    if not os.path.lexists(manifest):
+        return
+    for path, kind in ((CONFIG, stat.S_ISDIR), (manifest, stat.S_ISREG)):
+        info = path.lstat()
+        require(kind(info.st_mode) and info.st_uid == 0 and not info.st_mode & 0o022,
+                "metadados da instalação inseguros")
+    registered = set(json.loads(manifest.read_text())["units"])
+    optional = {"vps-control-backups.service", "vps-control-backups.timer"}
+    require(registered in (set(UNITS), set(UNITS) - optional), "conjunto de unidades incompatível")
+    if registered != set(UNITS):
+        require(not any(os.path.lexists(UNIT_DIR / name) for name in optional),
+                "unidade de backup sem registro")
+        UNITS = tuple(name for name in UNITS if name in registered)
+        MONITOR_SERVICES = tuple(name for name in MONITOR_SERVICES if name in registered)
+        MONITOR_TIMERS = tuple(name for name in MONITOR_TIMERS if name in registered)
+        print("Instalação anterior sem backup agendado. Mantendo o conjunto de unidades registrado.")
 
 
 def run(*arguments, **options):
@@ -371,6 +394,8 @@ def main():
     os.umask(0o022)
     with open("/run/lock/vps-control-panel-dev.lock", "a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        if args.action not in ("check-templates", "install"):
+            select_installed_units()
         if args.action == "check-templates":
             check_templates()
         elif args.action == "install":

@@ -126,7 +126,7 @@ def transition(action, panel):
         return reinstall(panel, app, units, previous)
     before = record(app, units)
     require(before["units"] == previous["units"], "unidades locais divergentes")
-    require(action in ("repair", "update", "uninstall"), "operação inválida")
+    require(action in ("repair", "update", "uninstall", "rollback"), "operação inválida")
     if action != "repair":
         require(before == previous, "código local divergente")
     history = app.parent / ".vps-control-releases"
@@ -135,7 +135,22 @@ def transition(action, panel):
     require(history.stat().st_mode & 0o077 == 0, "histórico não privado")
     backup = Path(tempfile.mkdtemp(prefix=str(time.time_ns())+"-", dir=history))
     candidate = backup / "candidate"
-    if action != "uninstall":
+    if action == "rollback":
+        marker = history / "rollback.json"
+        safe(marker, False)
+        target = json.loads(marker.read_text())
+        name = target["backup"]
+        require(name and Path(name).name == name and name not in (".", ".."), "referência inválida")
+        prior = history / name
+        safe(prior, True)
+        safe(prior / "previous.json", False)
+        expected = json.loads((prior / "previous.json").read_text())
+        require(target["current"] == before, "a versão ativa mudou")
+        require(record(prior / "app", units) == expected, "backup divergente")
+        require(build(prior / "app") < build(app), "versão anterior indisponível")
+        shutil.copytree(prior / "app", candidate)
+        require(record(candidate, units) == expected, "cópia divergente")
+    elif action != "uninstall":
         candidate.mkdir(mode=0o755)
         stage(panel.SOURCE, candidate)
         if action == "repair":
@@ -160,7 +175,10 @@ def transition(action, panel):
         else:
             candidate.rename(app)
             panel.activate()
-            publish_manifest(manifest, record(app, units))
+            current = record(app, units)
+            if action == "update":
+                publish_manifest(history / "rollback.json", {"current": current, "backup": backup.name})
+            publish_manifest(manifest, current)
     except BaseException:
         if saved.exists():
             if app.exists():
@@ -184,7 +202,7 @@ def main():
     require(os.geteuid() == 0 and sys.stdin.isatty(), "requer root e terminal")
     os.umask(0o022)
     action, = sys.argv[1:]
-    require(action in ("update", "repair", "uninstall", "reinstall"), "operação inválida")
+    require(action in ("update", "repair", "uninstall", "reinstall", "rollback"), "operação inválida")
     with open("/run/lock/vps-control-panel-dev.lock", "a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         print("Manutenção com interrupção do painel. Código anterior preservado em /opt/.vps-control-releases.")
@@ -193,6 +211,7 @@ def main():
         syslog.openlog("vps-control")
         syslog.syslog("início " + action)
         try:
+            panel.select_installed_units()
             backup = transition(action, panel)
         except BaseException:
             syslog.syslog(syslog.LOG_ERR, "falha " + action)

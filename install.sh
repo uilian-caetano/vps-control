@@ -56,7 +56,7 @@ doctor() {
     return "$bad"
 }
 case ${1:-} in
-  --help) echo 'bash install.sh [--check | --prepare | --doctor | --install | --dry-run | --repair | --update | --reinstall | --uninstall | --plan 2..5 [componentes]]'; exit 0;;
+  --help) echo 'bash install.sh [--check | --prepare | --doctor | --install | --dry-run | --repair | --update | --rollback | --reinstall | --uninstall | --plan 2..5 [componentes]]'; exit 0;;
   --prepare)
     root_only
     exec 9>>/run/vps-control-install.lock
@@ -69,7 +69,7 @@ case ${1:-} in
     fi
     set -- 1;;
   --dry-run) shift; if [ "$#" = 0 ]; then set -- 3; fi; exec /bin/bash ./install.sh --plan "$@";;
-  --repair|--update|--uninstall|--reinstall)
+  --repair|--update|--uninstall|--reinstall|--rollback)
     root_only
     exec /usr/bin/python3 -I -B installer/debian/panel_release.py "${1#--}";;
   --doctor) if [ -d /etc/vps-control-panel ]; then
