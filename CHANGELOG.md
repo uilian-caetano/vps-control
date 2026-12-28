@@ -1,5 +1,10 @@
 # Histórico de alterações
 
+## 0.4.0-alpha.1 · build 000071
+
+- Entrada de instalação via Git com diagnóstico inicial, ferramentas APT, empacotamento Composer e setup interativo em servidor limpo.
+- Guia passo a passo, identificação de instalações anteriores e proteção contra sobrescrita.
+
 ## 0.4.0-alpha.1 · build 000070
 
 - Preparação sob demanda dos pacotes Python, MariaDB, Redis e Certbot pelo painel, sem ativar serviços.

@@ -63,7 +63,7 @@ qa_status() {
     for p in /etc/vps-control-lite /opt/vps-control-lite; do
         if [ -e "$p" ] || [ -L "$p" ]; then legacy=1; fi
     done
-    for p in /etc/vps-control-panel /opt/vps-control-panel /var/lib/vps-control-panel /opt/vps-control /var/lib/vps-control; do
+    for p in /etc/vps-control-panel /opt/vps-control-panel /var/lib/vps-control-panel /etc/vps-control /opt/vps-control /var/lib/vps-control /var/lib/vps-control-agent-installer /run/vps-control; do
         if [ -e "$p" ] || [ -L "$p" ]; then partial=1; fi
     done
     if [ "$managed" = 1 ]; then
@@ -75,7 +75,7 @@ qa_status() {
     else
         echo 'Sem caminhos conhecidos de instalação. Confira preflight, serviços e snapshot antes de --setup.'
     fi
-    free -h
+    if command -v free >/dev/null; then free -h; else grep -E '^(MemTotal|MemAvailable|SwapTotal|SwapFree):' /proc/meminfo; fi
     df -h /
     if command -v ss >/dev/null; then ss -H -lnt; fi
     echo 'Somente diagnóstico. Nenhuma mudança aplicada.'

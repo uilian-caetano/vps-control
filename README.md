@@ -14,6 +14,20 @@ A arquitetura prevê Nginx, PHP 8.4 com PHP-FPM, SQLite e um agente Python acess
 
 A entrega experimental da [Etapa 1](PROJECT_STATUS.md) está congelada para testes em ambiente QA isolado, conforme decisão do mantenedor. Não é uma release estável nem a implementação integral de todos os módulos. A homologação real e as funcionalidades ainda ausentes estão descritas no [guia de teste QA](docs/installation/QA_TRIAL.md). Consulte [VERSION](VERSION), [BUILD](BUILD) e [CHANGELOG](CHANGELOG.md).
 
+## Instalação via Git — teste QA
+
+Para começar em qualquer terminal Debian 13, siga o [guia passo a passo](docs/installation/INSTALL_GIT.md).
+
+Se não estiver conectado como root, entre com `sudo -i` antes de clonar.
+
+    apt-get update
+    apt-get install -y --no-install-recommends git ca-certificates
+    git clone --branch feature/lite-qa --single-branch https://github.com/uilian-caetano/vps-control.git
+    cd vps-control
+    bash install-from-git.sh --check
+
+O diagnóstico não instala nada. Para Debian limpo, após revisão do commit e snapshot, execute `sudo bash install-from-git.sh --install`. O fluxo prepara as ferramentas, empacota o código com dependências Composer e abre o instalador inteligente. Não execute em instalação anterior ou parcial.
+
 ## Pacote de desenvolvimento
 
 Em Debian 13 descartável, use um checkout revisado com Git, Composer, PHP 8.4 CLI, Sodium e PDO SQLite. O pacote lê HEAD e ignora alterações locais.

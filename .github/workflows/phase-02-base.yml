@@ -6,6 +6,7 @@ on:
     paths:
       - "composer.*"
       - "install.sh"
+      - "install-from-git.sh"
       - "installer/debian/package.sh"
       - "installer/debian/panel_release.py"
       - "installer/debian/prepare_host.py"
@@ -24,6 +25,7 @@ on:
     paths:
       - "composer.*"
       - "install.sh"
+      - "install-from-git.sh"
       - "installer/debian/package.sh"
       - "installer/debian/panel_release.py"
       - "installer/debian/prepare_host.py"
@@ -79,6 +81,9 @@ jobs:
           PY
           bash -n /tmp/review/update.sh
           bash -n /tmp/review/install.sh
+          bash -n install-from-git.sh
+          bash install-from-git.sh --help
+          bash install-from-git.sh --check
           bash /tmp/review/install.sh --help
           cp -a /tmp/review/vendor ./vendor
           php8.4 -l src/bin/create-first-admin.php

@@ -1,6 +1,8 @@
 # Estado do projeto
 
-## Entrega experimental da Etapa 1 encerrada para QA · 0.4.0-alpha.1 · build 000070
+## Entrega experimental da Etapa 1 encerrada para QA · 0.4.0-alpha.1 · build 000071
+
+Build 000071: entrada install-from-git.sh para diagnóstico sem mudanças e instalação interativa em Debian 13 limpo. Usa o pacote criado de HEAD com Composer, scripts/plugins desativados, checksum e REVISION. Recusa instalações anteriores, exige snapshot e confirmação antes do APT. Guia INSTALL_GIT.md. As quatro suítes do build 000070 passaram; novos testes e validação com systemd real pendentes. Não altera escopo dos módulos.
 
 Decisão do mantenedor em 28/12/2026: encerrar a preparação desta entrega experimental e realizar a homologação dos recursos implementados na VPS de testes. O escopo integral do prompt mestre não está concluído. Não confundir funcionalidades ausentes com testes pendentes. A Etapa 2 será instalação controlada e validação em QA, sem autorizar neste registro alteração do servidor, DNS ou produção compartilhada. Ver [guia de teste QA](docs/installation/QA_TRIAL.md).
 
