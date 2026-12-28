@@ -30,6 +30,14 @@ try {
         PanelBackup::execute('restore',$archive,$path,$key);
         throw new LogicException('Destino ocupado foi aceito');
     } catch (RuntimeException $error) {}
+    chmod($key,0400);
+    for ($i=0;$i<8;++$i) {
+        file_put_contents(sprintf('%s/panel-20200101-00000%d-abcdef012345.enc',$dir,$i),'old');
+    }
+    PanelBackup::daily($path,$dir,$key);
+    if (count(glob($dir.'/panel-*.enc'))!==7 || !is_file($archive) || glob($dir.'/verify-*')) {
+        throw new RuntimeException('Falha na retenção');
+    }
     $original=file_get_contents($archive);
     foreach ([$original.'x',substr($original,0,-1),$original ^ str_repeat("\x01",strlen($original))] as $bad) {
         file_put_contents($archive,$bad);

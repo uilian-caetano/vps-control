@@ -34,7 +34,7 @@ FPM_UNIT = "vps-control-panel-fpm.service"
 WEB_UNIT = "vps-control-panel-web.service"
 PRUNE_UNIT = "vps-control-audit-prune.service"
 TIMER_UNIT = "vps-control-audit-prune.timer"
-MONITORS = ("vps-control-metrics", "vps-control-health")
+MONITORS = ("vps-control-metrics", "vps-control-health", "vps-control-backups")
 MONITOR_SERVICES = tuple(name + ".service" for name in MONITORS)
 MONITOR_TIMERS = tuple(name + ".timer" for name in MONITORS)
 UNITS = (FPM_UNIT, WEB_UNIT, PRUNE_UNIT, TIMER_UNIT, *MONITOR_SERVICES, *MONITOR_TIMERS)
@@ -116,7 +116,7 @@ def create_files(app, config, data, units, fpm_runtime, web_runtime, web):
     write_new(units / FPM_UNIT, f"[Unit]\nDescription=VPS Control DEV PHP-FPM\n[Service]\nType=exec\n"
               f"RuntimeDirectory={fpm_runtime.name}\nRuntimeDirectoryMode=0755\n"
               f"ExecStart={FPM} -F -y {config}/fpm.conf\nRestart=on-failure\n{base}"
-              f"ReadWritePaths={data}\nRestrictAddressFamilies=AF_UNIX\n")
+              f"ReadWritePaths={data}\nInaccessiblePaths=-/var/lib/vps-control-backups\nRestrictAddressFamilies=AF_UNIX\n")
     write_new(units / WEB_UNIT, f"[Unit]\nDescription=VPS Control DEV HTTPS\nRequires={FPM_UNIT}\nAfter={FPM_UNIT}\n"
               f"[Service]\nType=exec\nUser={web.pw_name}\nGroup=www-data\nRuntimeDirectory={web_runtime.name}\n"
               f"ExecStart={NGINX} -e stderr -p {web_runtime}/ -c {config}/nginx.conf\nRestart=on-failure\n{base}"
@@ -253,6 +253,9 @@ def install(username):
         sys.path.insert(0, str(Path(__file__).resolve().parent))
         import panel_release
         panel_release.stage(SOURCE, APP)
+        backup_key = CONFIG / "backup.key"
+        with os.fdopen(os.open(backup_key, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600), "wb") as key:
+            key.write(os.urandom(32))
         init_tls(CONFIG, web)
         with tempfile.TemporaryDirectory(prefix="vps-panel-units-", dir="/run") as directory:
             candidates = Path(directory)

@@ -23,7 +23,7 @@ final class PanelBackup
         clearstatcache(true, $path);
         $s = lstat($path);
         self::check($s !== false && is_file($path) && !is_link($path) && $s['nlink'] === 1
-            && $s['uid'] === posix_geteuid() && ($s['mode'] & 0777) === 0600);
+            && $s['uid'] === posix_geteuid() && in_array($s['mode'] & 0777,[0400,0600],true));
     }
 
     private static function validate(PDO $db): void
@@ -72,6 +72,32 @@ final class PanelBackup
             self::check(ftell($out) <= self::LIMIT);
         } while ($tag !== SODIUM_CRYPTO_SECRETSTREAM_XCHACHA20POLY1305_TAG_FINAL);
         self::check(fread($in,1) === '' && feof($in));
+    }
+
+    public static function daily(string $source, string $directory, string $key): void
+    {
+        PanelDatabase::path($directory.'/check.sqlite3');
+        $archive=$directory.'/panel-'.gmdate('Ymd-His').'-'.bin2hex(random_bytes(6)).'.enc';
+        self::execute('backup',$source,$archive,$key);
+        $restored=$directory.'/verify-'.bin2hex(random_bytes(8)).'.sqlite3';
+        try {
+            self::execute('restore',$archive,$restored,$key);
+        } finally {
+            if (is_file($restored)) unlink($restored);
+        }
+        $entries=[];
+        foreach (new \DirectoryIterator($directory) as $entry) {
+            if (!$entry->isLink() && $entry->isFile()
+                && preg_match('/^panel-[0-9]{8}-[0-9]{6}-[a-f0-9]{12}\.enc$/D',$entry->getFilename())) {
+                $entries[]=$entry->getPathname();
+            }
+        }
+        rsort($entries,SORT_STRING);
+        $entries=array_values(array_diff($entries,[$archive]));
+        foreach (array_slice($entries,6) as $expired) {
+            self::privateFile($expired);
+            self::check(unlink($expired));
+        }
     }
 
     public static function execute(string $action, string $source, string $target, string $keyPath): void

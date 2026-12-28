@@ -71,6 +71,7 @@ def main():
     _, packages, units, planned = proposal
     print(json.dumps(plan, ensure_ascii=False, indent=2))
     print("Painel em 127.0.0.1:18443, admin-vps, inventário, timers e serviços do painel.")
+    print("Backup SQLite diário local com retenção de sete cópias. Guarde backup.key e a chave MFA separadamente.")
     print("Pacotes adicionais", planned)
     print("Unidades opcionais bloqueadas até configuração separada", units)
     print("Recuperação dos pacotes por snapshot. O painel não removerá pacotes após falha.")

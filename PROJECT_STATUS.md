@@ -1,6 +1,6 @@
 # Estado do projeto
 
-## Etapa 1 em andamento · 0.4.0-alpha.1 · build 000057
+## Etapa 1 em andamento · 0.4.0-alpha.1 · build 000058
 
 Branch feature/lite-qa. Desenvolvimento integral autorizado em duas etapas conforme AGENTS.md. Um código para todos os perfis. Análise independente e sem alterações. Recomendação nunca autoriza execução. Cinco modos com análise atualizada, dependências e confirmação para mudanças. Etapa 2 e qualquer alteração real aguardam autorização.
 
@@ -23,6 +23,8 @@ Build 000055 · CI de 4ec0bbe aprovado nas quatro suítes. Modos 2 a 5 verificam
 Build 000056 · CI do build 000055 aprovado. Inventário somente de leitura com parâmetros vazios, peer verificado e respostas correlacionadas. PHP indica estado indeterminado se o agente estiver ausente ou antigo. Quatro testes de protocolo e testes PHP locais passaram. Integração por socket no CI Linux. Agentes antigos precisam de atualização separada.
 
 Build 000057 · Backup local CLI do SQLite do painel com Sodium, limite de 256 MiB, chave binária independente de 32 bytes e diretório 0700. Restaurar somente em novo .sqlite3, removendo sessões. Não inclui chave MFA ou arquivos de aplicações. Sintaxe PHP local passou. Teste funcional depende do CI Debian com Sodium. Retenção, agendamento e destino externo pendentes.
+
+Build 000058 · CI do build 000057 aprovado, incluindo restauração, remoção de sessões e recusa de adulteração no Debian. Instalações novas geram chave separada de backup, unidade e timer diário. O serviço testa a restauração antes de reter sete arquivos. Serviço real com LoadCredential e boot pendente. Guardar chaves e cópias fora da máquina permanece necessário.
 
 ## Histórico anterior
 
