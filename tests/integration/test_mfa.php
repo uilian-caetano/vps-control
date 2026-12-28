@@ -73,7 +73,10 @@ try {
     $replacement = $mfa->renewCodes($current, $totp->at($now + 30), $now + 30);
     check($replacement !== null && count(array_unique($replacement)) === 8, 'A rotação não emitiu novos códigos.');
 
-    $now += 60;
+    check(!$mfa->authorizeComponent($current, $totp->at($now + 30), $now + 30), 'A autorização aceitou TOTP reutilizado.');
+    check($mfa->authorizeComponent($current, $totp->at($now + 60), $now + 60), 'A autorização recusou TOTP novo.');
+    check(!$mfa->authorizeComponent($current, $totp->at($now + 60), $now + 60), 'A autorização permitiu repetição.');
+    $now += 90;
     $attempt = start($auth, $password, $now);
     $session = $auth->session($attempt['token'], $now);
     check($auth->verifyChallenge($session, $active['recovery_codes'][0], true, $now) === null,

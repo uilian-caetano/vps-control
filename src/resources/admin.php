@@ -31,7 +31,7 @@ circle:hover{r:5}summary{font-weight:650}details form{margin-top:14px}.account{o
 </nav></div>
 <div id="error" role="status"></div>
 <div id="metrics"><?php dashboardContent($range); ?></div>
-<details id="componentes"<?= isset($_GET['simular']) ? ' open' : '' ?>><summary>Servidor · Recomendações</summary>
+<details id="componentes"<?= (isset($_GET['simular']) || isset($_GET['component_job'])) ? ' open' : '' ?>><summary>Servidor · Recomendações</summary>
 <?php
 require_once __DIR__.'/../app/Capacity.php';
 $choices = $_GET['modulos'] ?? [];
@@ -67,6 +67,28 @@ try {
 <?php if (!$invalid && isset($_GET['simular'])): ?>
 <p role="status">RAM adicional <?= $capacity['ramEstimada'] ?> MiB · Disco adicional <?= $capacity['discoEstimado'] ?> MiB · Margem de RAM <?= $capacity['margemRam'] ?> MiB</p>
 <?php endif ?>
+</form>
+<?php
+require_once __DIR__.'/../app/ComponentJobs.php';
+$job=$_GET['component_job']??null;
+if ($job!==null):
+    try {
+        $jobStatus=\VpsControl\ComponentJobs::status($job);
+        $label=['queued'=>'Na fila','running'=>'Preparando','prepared'=>'Runtime preparado','refused'=>'Recusado','review'=>'Revisão administrativa necessária','unknown'=>'Indisponível'][$jobStatus];
+    } catch (Throwable $error) { $label='Indisponível'; }
+?>
+<p role="status">Preparação Python: <?= html($label) ?></p>
+<?php if (is_string($job)): ?><p>Protocolo: <?= html($job) ?></p><?php endif ?>
+<?php endif ?>
+<h3>Preparar runtime Python</h3>
+<p>Instala apenas o pacote python3-venv e suas dependências. Não ativa aplicações. Requer worker e agente compatíveis, capacidade livre e snapshot prévio. Falhas APT exigem revisão no terminal.</p>
+<form method="post" action="/admin">
+<input type="hidden" name="csrf" value="<?= $token ?>">
+<input type="hidden" name="operation" value="components.prepare">
+<input type="hidden" name="component" value="python">
+<p><label><input type="checkbox" name="confirm" value="yes" required> Confirmo a preparação e possuo snapshot de recuperação.</label></p>
+<p><label>Código TOTP atual <input name="code" inputmode="numeric" required maxlength="6" pattern="[0-9]{6}" autocomplete="one-time-code"></label></p>
+<button>Preparar Python</button>
 </form>
 </details>
 <details><summary>Segurança da conta</summary>

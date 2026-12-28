@@ -7,6 +7,9 @@ import logging
 import os
 import socket
 import struct
+import stat
+import tempfile
+from threading import Lock
 import subprocess
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -116,6 +119,51 @@ def python_status(frame):
         return {"status":"queued" if (queue/(job+".request")).exists() else "unknown"}
 
 
+COMPONENT_QUEUE = Path("/var/lib/vps-control-agent-jobs")
+COMPONENT_RESULTS = Path("/var/lib/vps-control-component-worker")
+COMPONENT_LOCK = Lock()
+JOB_ID = re.compile(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}")
+
+
+def queue_component(request_id):
+    info = COMPONENT_RESULTS.lstat()
+    if not stat.S_ISDIR(info.st_mode) or info.st_uid != 0 or info.st_mode & 0o022:
+        raise OSError("component worker unavailable")
+    with COMPONENT_LOCK:
+        target = COMPONENT_QUEUE / (request_id + ".component-request")
+        if (len(list(COMPONENT_QUEUE.glob("*.component-request"))) >= 1 or
+                os.path.lexists(target) or (COMPONENT_RESULTS / (request_id + ".json")).exists()):
+            raise OSError("component job already pending")
+        fd, name = tempfile.mkstemp(prefix=".component-", dir=COMPONENT_QUEUE)
+        try:
+            with os.fdopen(fd, "w") as out:
+                out.write("python")
+                out.flush()
+                os.fsync(out.fileno())
+            os.replace(name, target)
+        finally:
+            if os.path.lexists(name):
+                os.unlink(name)
+    return {"status": "queued", "request_id": request_id}
+
+
+def component_status(job):
+    path = COMPONENT_RESULTS / (job + ".json")
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        with os.fdopen(fd) as source:
+            info = os.fstat(source.fileno())
+            if not stat.S_ISREG(info.st_mode) or info.st_uid != 0 or info.st_mode & 0o022 or info.st_size > 256:
+                return {"status": "unknown"}
+            value = json.load(source)
+        status = value.get("status") if isinstance(value, dict) else None
+        if status in ("running", "prepared", "refused", "review"):
+            return {"status": status}
+    except (OSError, ValueError):
+        pass
+    return {"status": "queued" if (COMPONENT_QUEUE / (job + ".component-request")).is_file() else "unknown"}
+
+
 def parse_request(frame):
     """Return the validated correlation ID and the outcome to send."""
     try:
@@ -138,6 +186,12 @@ def parse_request(frame):
         return request_id, "unsupported_version"
     if not isinstance(request["operation"], str) or not isinstance(request["params"], dict):
         return request_id, "invalid_request"
+    if request["operation"] == "components.prepare":
+        return request_id, "component_prepare" if request["params"] == {"component": "python"} else "invalid_request"
+    if request["operation"] == "components.status":
+        params = request["params"]
+        valid = set(params) == {"id"} and isinstance(params["id"], str) and JOB_ID.fullmatch(params["id"])
+        return request_id, "component_status" if valid else "invalid_request"
     if request["operation"] == "python.status":
         params=request["params"]
         if set(params)!={"id"} or not isinstance(params["id"],str) or not re.fullmatch(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}",params["id"]):
@@ -197,10 +251,14 @@ def handle_connection(conn, allowed_uid, deadline):
             if request_id is None:
                 return
 
+            component_prepare = outcome == "component_prepare"
+            component_query = outcome == "component_status"
             status_query = outcome == "status"
             activation = outcome == "activation"
             operation = "python.activate" if activation else ("components.inventory" if outcome == "inventory" else "ping")
-            if outcome in ("inventory", "activation", "status"):
+            if component_prepare or component_query:
+                operation = "components.prepare" if component_prepare else "components.status"
+            if outcome in ("inventory", "activation", "status", "component_prepare", "component_status"):
                 outcome = "ok"
             response = {"version": VERSION, "request_id": request_id, "ok": outcome == "ok"}
             if outcome == "ok":
@@ -209,6 +267,10 @@ def handle_connection(conn, allowed_uid, deadline):
                     response["result"] = python_status(frame)
                 if activation:
                     response["result"] = queue_python(frame,request_id)
+                if component_prepare:
+                    response["result"] = queue_component(request_id)
+                if component_query:
+                    response["result"] = component_status(json.loads(frame)["params"]["id"])
             else:
                 response["error"] = {"code": outcome}
             encoded = json.dumps(response, separators=(",", ":")).encode("utf-8") + b"\n"

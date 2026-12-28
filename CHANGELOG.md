@@ -1,5 +1,10 @@
 # Histórico de alterações
 
+## 0.4.0-alpha.1 · build 000067
+
+- Central de Componentes: preparação assíncrona do runtime Python com TOTP, fila, orçamento de capacidade, pacote fixo e diagnóstico de recuperação.
+- Worker dedicado e testes de protocolo, TOTP e plano APT. Ativação de aplicações e atualização de instalações anteriores ainda pendentes.
+
 ## 0.4.0-alpha.1 · build 000066
 
 - O pedido permanece na fila até o resultado ser gravado. Colisões no arquivo de resultado não interrompem o processamento dos demais pedidos. Compilação Python aprovada.

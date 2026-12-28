@@ -46,7 +46,8 @@ def stage(source, dest):
         shutil.copytree(source / name, dest / name)
     files = ["BUILD", "VERSION", "installer/debian/install_panel_dev.py",
              "installer/debian/panel_release.py", "agent/src/collect_metrics.py",
-             "agent/src/metrics_history.py", "agent/src/local_health.py", "agent/src/python_worker.py"]
+             "agent/src/metrics_history.py", "agent/src/local_health.py", "agent/src/python_worker.py",
+             "agent/src/component_worker.py", "installer/debian/prepare_host.py"]
     for name in files:
         path = source / name
         for parent in path.relative_to(source).parents:

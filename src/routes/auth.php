@@ -8,7 +8,7 @@ use VpsControl\PanelDatabase;
 use VpsControl\SiteInventory;
 
 const AUTH_METHODS = [
-    '/login' => ['GET', 'POST'], '/mfa' => ['GET', 'POST'], '/admin' => ['GET'],
+    '/login' => ['GET', 'POST'], '/mfa' => ['GET', 'POST'], '/admin' => ['GET', 'POST'],
     '/logout' => ['POST'], '/sessions/revoke-others' => ['POST'], '/recovery/codes' => ['POST'],
     '/sites' => ['GET', 'POST'],
 ];
@@ -369,7 +369,7 @@ function authRequest(string $path, string $method): void
         redirectTo($challenge === null ? '/login' : '/mfa');
         return;
     }
-    $refresh = $path === '/admin' && ($_GET['refresh'] ?? null) === '1';
+    $refresh = $method === 'GET' && $path === '/admin' && ($_GET['refresh'] ?? null) === '1';
     if (!$refresh && !$auth->touch($session, $now)) {
         redirectTo('/login');
         return;
@@ -445,5 +445,25 @@ function authRequest(string $path, string $method): void
         return;
     }
 
+    if ($path==='/admin' && $method==='POST') {
+        require_once __DIR__.'/../app/ComponentJobs.php';
+        if (($_POST['operation']??null)!=='components.prepare' ||
+            ($_POST['component']??null)!=='python' || ($_POST['confirm']??null)!=='yes') {
+            http_response_code(400); return;
+        }
+        if (temporarilyLimited($limits->factor($session['username'],$origin,$now,(int)$session['administrator_id']))) return;
+        $code=$_POST['code']??null;
+        if (!is_string($code) || !preg_match('/\A[0-9]{6}\z/D',$code) || !$mfa->authorizeComponent($session,$code,$now)) {
+            http_response_code(401); echo '{"status":"invalid_factor"}'; return;
+        }
+        try {
+            $job=\VpsControl\ComponentJobs::prepare('python');
+            error_log('VPS Control: component python approval administrator='.(int)$session['administrator_id'].' job='.$job);
+            redirectTo('/admin?component_job='.$job.'#componentes');
+        } catch (Throwable $error) {
+            http_response_code(409); echo '{"status":"component_unavailable"}';
+        }
+        return;
+    }
     adminPage($session, $refresh);
 }

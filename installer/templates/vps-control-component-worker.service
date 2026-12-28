@@ -1,0 +1,11 @@
+[Unit]
+Description=Prepare approved VPS Control optional runtime
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -I -B /opt/vps-control-panel/agent/src/component_worker.py
+TimeoutStartSec=300
+StateDirectory=vps-control-component-worker
+StateDirectoryMode=0755
+UMask=0077
+PrivateTmp=yes
+ProtectHome=yes

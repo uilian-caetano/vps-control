@@ -47,6 +47,14 @@ class ProtocolTests(unittest.TestCase):
         self.assertEqual(server.parse_request(wire(request)),(REQUEST_ID,"status"))
         self.assertEqual(server.parse_request(wire(request|{"params":{"id":"../bad"}})),(REQUEST_ID,"invalid_request"))
 
+    def test_component_prepare_protocol(self):
+        request=PING | {"operation":"components.prepare","params":{"component":"python"}}
+        self.assertEqual(server.parse_request(wire(request)),(REQUEST_ID,"component_prepare"))
+        for params in ({"component":"mariadb"},{"component":"python","package":"anything"},{"component":[]},{}):
+            self.assertEqual(server.parse_request(wire(request|{"params":params})),(REQUEST_ID,"invalid_request"))
+        self.assertEqual(server.parse_request(wire(PING|{"operation":"components.status","params":{"id":REQUEST_ID}})),(REQUEST_ID,"component_status"))
+        self.assertEqual(server.parse_request(wire(PING|{"operation":"components.status","params":{"id":"../bad"}})),(REQUEST_ID,"invalid_request"))
+
     def test_activation(self):
         request=PING | {"operation":"python.activate","params":{"slug":"sample"}}
         self.assertEqual(server.parse_request(wire(request)),(REQUEST_ID,"activation"))

@@ -1,0 +1,7 @@
+[Unit]
+Description=Process VPS Control component preparation requests
+[Timer]
+OnBootSec=30s
+OnUnitInactiveSec=30s
+[Install]
+WantedBy=timers.target

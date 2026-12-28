@@ -132,6 +132,20 @@ final class Mfa
         return [];
     }
 
+    // Consume a fresh TOTP atomically without replacing recovery codes.
+    public function authorizeComponent(array $session, string $code, int $now): bool
+    {
+        return PanelDatabase::write($this->database, function () use ($session,$code,$now): bool {
+            $id=(int)$session['administrator_id'];
+            $query=$this->database->prepare('SELECT 1 FROM administrator_sessions WHERE token_hash=? AND administrator_id=? AND expires_at>?');
+            $query->execute([$session['token_hash'],$id,$now]);
+            $valid=$query->fetchColumn();
+            $query->closeCursor();
+            $factor=$this->factor($id);
+            return $valid!==false && $factor!==null && $this->useTotp($id,$factor,$code,$now);
+        });
+    }
+
     public function renewCodes(array $session, string $code, int $now, ?string $origin = null): ?array
     {
         return PanelDatabase::write($this->database, function () use ($session, $code, $now, $origin): ?array {
