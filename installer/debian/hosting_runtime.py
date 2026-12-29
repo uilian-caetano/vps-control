@@ -69,13 +69,24 @@ class CapacityError(RuntimeError):
     """Insufficient verified memory headroom, before any configuration write."""
 
 
-def worker_capacity(available_kib,workers):
-    # Preserve the 320 MiB reserve; charge 64 MiB per possible PHP worker.
-    # Swap is deliberately excluded from the admission calculation.
+def mixed_capacity(available_kib,workers,python_limits):
+    """Charge all verified configured PHP and Python concurrency, no swap.
+
+    Python limits represent the full MemoryMax of each registered app, not
+    RSS or the number of domain aliases. Callers must independently verify
+    the live inventory before using this pure admission calculation.
+    """
     require(type(available_kib) is int and available_kib>=0
-            and type(workers) is int and 0<=workers<=200,"invalid capacity")
-    if available_kib < (320+64*workers)*1024:
+            and type(workers) is int and 0<=workers<=200
+            and isinstance(python_limits,(list,tuple)) and len(python_limits)<=100
+            and all(type(n) is int and 96<=n<=4096 for n in python_limits),"invalid capacity")
+    if available_kib < (320+64*workers+sum(python_limits))*1024:
         raise CapacityError("insufficient memory headroom")
+
+
+def worker_capacity(available_kib,workers):
+    # Legacy PHP-only callers retain the exact former threshold.
+    mixed_capacity(available_kib,workers,())
 
 
 def capacity(available_kib,pools):
