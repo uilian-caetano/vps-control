@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Aba Cloudflare protegida - build 000112
+
+Aba Cloudflare no painel autenticado, estado local nao revela credencial, campo password, zona/ID/site publico reservado, confirmacao e TOTP/CSRF; PHP cifra token com chave publica RSA OAEP e remove campo do POST apos processamento, fila recebe apenas envelope. Configuracao inicial nao altera DNS e recusa sobrescrita. Testes PHP de envelope/aba e sites-only aprovados (OpenSSL_CONF local XAMPP, sem alteracao global), CI pendente. Implantar agrupado somente apos CI completo, testar falha com token sintetico (sem gravar credencial nem criar DNS) e confirmar interface. Conta QA cf-teste reservada, DNS real ainda nao alterado.
+
 ## Fila Cloudflare cifrada - build 000111
 
 Agente aceita operacao dns-configure apenas com slug/zone/id e envelope fixo de 512 caracteres, sem campo token; worker envia JSON cifrado por stdin ao adaptador root, sem logs/argv/saida, e preserva fila e status existentes. Instalacao/atualizacao com worker prepara par de chaves root idempotente. Onze testes de protocolo local aprovados; teste worker POSIX e CI pendentes; falta formulario, TOTP e exibicao de estado. Nenhuma alteracao remota.

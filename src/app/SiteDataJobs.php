@@ -63,11 +63,42 @@ final class SiteDataJobs
         return $reply['request_id'];
     }
 
+    public static function cloudflareState(): string
+    {
+        $base='/etc/vps-control-panel/';
+        $files=[$base.'cloudflare.json',$base.'cloudflare.token'];
+        $count=0;
+        foreach ($files as $file) {
+            $info=@lstat($file);
+            if ($info===false) continue;
+            if (($info['mode']&0170000)!==0100000 || ($info['mode']&0777)!==0600 ||
+                $info['uid']!==0 || $info['nlink']!==1) return 'review';
+            ++$count;
+        }
+        if ($count===2) return 'configured';
+        if ($count!==0) return 'review';
+        $key=@lstat($base.'cloudflare-ingress.pub.pem');
+        if ($key===false||($key['mode']&0170000)!==0100000||($key['mode']&0777)!==0644
+            ||$key['uid']!==0||$key['nlink']!==1||$key['size']<1||$key['size']>8192) return 'unavailable';
+        return 'ready';
+    }
+
+    public static function encryptCloudflareToken(string $secret,string $publicKey): string
+    {
+        if (!preg_match('/\A[A-Za-z0-9_-]{20,200}\z/D',$secret)) throw new \DomainException('Token invalido.');
+        $key=@openssl_pkey_get_public($publicKey);
+        $details=$key===false?false:openssl_pkey_get_details($key);
+        if (!is_array($details)||$details['bits']!==3072||$details['type']!==OPENSSL_KEYTYPE_RSA
+            ||!@openssl_public_encrypt($secret,$ciphertext,$key,OPENSSL_PKCS1_OAEP_PADDING)
+            ||strlen($ciphertext)!==384) throw new \RuntimeException('Chave de ingresso indisponivel.');
+        return base64_encode($ciphertext);
+    }
+
     public static function hostingParams(\PDO $db,array $post): array
     {
         $slug=$post['slug']??null;
         $action=$post['action']??null;
-        if (!is_string($slug)||!is_string($action)||!in_array($action,['reserve','activate','dns-create','tls-enable'],true)) {
+        if (!is_string($slug)||!is_string($action)||!in_array($action,['reserve','activate','dns-create','dns-configure','tls-enable'],true)) {
             throw new \DomainException('Operação de hospedagem inválida.');
         }
         SiteInventory::slug($slug);
@@ -75,9 +106,22 @@ final class SiteDataJobs
         $q->execute([$slug]);
         $site=$q->fetch(\PDO::FETCH_ASSOC);
         if (!$site || ($action==='reserve' && !in_array($site['state'],['draft','reserved'],true))
-            || (in_array($action,['activate','dns-create'],true) && ($site['state']!=='reserved'||(int)$site['local_only']!==0))
+            || (in_array($action,['activate','dns-create','dns-configure'],true) && ($site['state']!=='reserved'||(int)$site['local_only']!==0))
             || ($action==='tls-enable' && ($site['state']!=='active'||(int)$site['local_only']!==0))) {
             throw new \DomainException('Estado do site incompatível.');
+        }
+        if ($action==='dns-configure') {
+            $zone=$post['zone_name']??null;
+            $id=$post['zone_id']??null;
+            $secret=$post['api_token']??null;
+            if (!is_string($zone)||!is_string($id)||!is_string($secret)
+                ||!preg_match('/\A[a-f0-9]{32}\z/D',$id)
+                ||self::cloudflareState()!=='ready') throw new \DomainException('Configuracao indisponivel.');
+            SiteInventory::domain($zone,false);
+            $publicKey=@file_get_contents('/etc/vps-control-panel/cloudflare-ingress.pub.pem',false,null,0,8192);
+            if (!is_string($publicKey)) throw new \RuntimeException();
+            return ['slug'=>$slug,'action'=>$action,'zone_name'=>$zone,'zone_id'=>$id,
+                    'ciphertext'=>self::encryptCloudflareToken($secret,$publicKey)];
         }
         return ['slug'=>$slug,'action'=>$action];
     }

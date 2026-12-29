@@ -6,7 +6,17 @@ verificada, inventario de IP publico aprovado e arquivos privados root:root
 Edit **somente** para a zona escolhida, nunca a Global API Key. Nao envie
 tokens por chat, nao coloque em Git, argumentos, variaveis do painel ou logs.
 
-Em terminal root interativo, use o configurador sem eco do token e sem
+No painel autenticado, abra Sites > Cloudflare. Escolha somente um
+site publico reservado, informe zona, Zone ID e token limitado, confirme
+e use um novo TOTP. O token e cifrado em memoria pelo PHP com a chave
+publica root, trafega pelo socket/fila somente como envelope cifrado e
+e decifrado pelo worker root por stdin. A chave privada e a credencial
+ficam root 0600, sem acesso pelo PHP ou agente. O painel nao reexibe
+o token. Esta configuracao consulta a zona e os nomes; nao altera DNS.
+Credencial existente nao e sobrescrita. A criacao DNS continua separada.
+
+Como alternativa de manutencao, em terminal root interativo, use o
+configurador sem eco do token e sem
 gravar segredo em argumentos ou historico:
 
     sudo python3 -I -B /opt/vps-control-panel/installer/debian/site_cloudflare_admin.py configure

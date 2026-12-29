@@ -112,13 +112,15 @@ function sitesPage(PDO $database, array $session, ?string $message = null, int $
     $nonce=base64_encode(random_bytes(18));
     header("Content-Security-Policy: default-src 'none'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'; style-src 'nonce-$nonce'");
     $navigation=panelNavigation('sites');
+    header('Cache-Control: no-store');
     $tab=$_GET['tab']??'sites';
-    if (!is_string($tab)||!in_array($tab,['sites','domains','files','sqlite','python'],true)) $tab='sites';
+    if (!is_string($tab)||!in_array($tab,['sites','domains','files','sqlite','python','cloudflare'],true)) $tab='sites';
     $operation=$_POST['operation']??null;
     if ($operation==='domain.add') $tab='domains';
     elseif ($operation==='python.activate'||$operation==='python.status') $tab='python';
     elseif ($operation==='data.submit') $tab=($_POST['kind']??null)==='sqlite'?'sqlite':'files';
-    elseif ($operation==='hosting.submit'||$operation==='site.add'||isset($_GET['hosting_job'])) $tab='sites';
+    elseif ($operation==='hosting.submit'&&($_POST['action']??null)==='dns-configure') $tab='cloudflare';
+    elseif ($operation==='hosting.submit'||$operation==='site.add'||(isset($_GET['hosting_job'])&&$tab!=='cloudflare')) $tab='sites';
     require_once __DIR__.'/../app/SiteDataJobs.php';
     require_once __DIR__.'/../resources/site_data.php';
     require __DIR__.'/../resources/sites.php';
@@ -409,19 +411,24 @@ function authRequest(string $path, string $method): void
         }
         if (($_POST['operation']??null)==='hosting.submit') {
             try {
-                $params=\VpsControl\SiteDataJobs::hostingParams($connection,$_POST);
+                $configure=($_POST['action']??null)==='dns-configure';
+                if (!$configure) $params=\VpsControl\SiteDataJobs::hostingParams($connection,$_POST);
                 if (($_POST['confirm']??null)!=='yes') throw new DomainException();
                 if (temporarilyLimited($limits->factor($session['username'],$origin,$now,(int)$session['administrator_id']))) return;
                 $code=$_POST['code']??null;
                 if (!is_string($code)||!preg_match('/\A[0-9]{6}\z/D',$code)||!$mfa->authorizeComponent($session,$code,$now)) {
                     sitesPage($connection,$session,'TOTP inválido ou reutilizado.',401); return;
                 }
+                if ($configure) {
+                    try { $params=\VpsControl\SiteDataJobs::hostingParams($connection,$_POST); }
+                    finally { unset($_POST['api_token']); }
+                }
                 $job=\VpsControl\SiteDataJobs::hostingSubmit($params);
                 error_log('VPS Control: hosting administrator='.(int)$session['administrator_id'].' job='.$job.' action='.$params['action'].' slug='.$params['slug']);
-                redirectTo('/sites?tab=sites&hosting_job='.$job.'&hosting_proof='.\VpsControl\SiteDataJobs::hostingProof($job,$session).'#hospedagem');
+                redirectTo('/sites?tab='.($configure?'cloudflare':'sites').'&hosting_job='.$job.'&hosting_proof='.\VpsControl\SiteDataJobs::hostingProof($job,$session).'#hospedagem');
             } catch (Throwable) {
                 sitesPage($connection,$session,'Operação de hospedagem recusada ou worker indisponível.',409);
-            }
+            } finally { unset($_POST['api_token']); }
             return;
         }
         if (($_POST['operation']??null)==='data.submit') {

@@ -7,7 +7,7 @@ $token=html($session['csrf_token']);
 $name=html($session['username']);
 $sites=SiteInventory::list($database);
 $tlsStatus=$tab==='sites'?\VpsControl\SiteDataJobs::tlsStatus($database,$sites):[];
-$tabs=['sites'=>'Sites','domains'=>'Domínios','files'=>'Arquivos','sqlite'=>'Bancos de dados','python'=>'Python'];
+$tabs=['sites'=>'Sites','domains'=>'Domínios','files'=>'Arquivos','sqlite'=>'Bancos de dados','python'=>'Python','cloudflare'=>'Cloudflare'];
 $states=['draft'=>'Rascunho','reserved'=>'Conta criada','active'=>'Publicado'];
 $release=html(panelReleaseLabel());
 ?>
@@ -55,6 +55,39 @@ $tls=array_filter($sites,static fn($s)=>$s['state']==='active'&&(int)$s['local_o
 <label>Site <select name="slug" required><?php foreach($choices as $s): ?><option value="<?= html($s['slug']) ?>"><?= html($s['primary_domain']) ?></option><?php endforeach ?></select></label>
 <label><input type="checkbox" name="confirm" value="yes" required> Confirmo esta operação.</label><label>Código do autenticador <input name="code" inputmode="numeric" required maxlength="6" pattern="[0-9]{6}" autocomplete="one-time-code"></label><button><?= html($label) ?></button></form></details>
 <?php endforeach; if(!$reserve&&!$activate&&!$tls): ?><p>Nenhum site aguardando esta etapa.</p><?php endif ?>
+</article>
+<?php elseif($tab==='cloudflare'): ?>
+<article id="hospedagem"><h2>Integração Cloudflare</h2>
+<p class="muted">Configure somente a zona do site de teste ou hospedagem aprovado. Use um token de API limitado à zona, com DNS Edit e Zone Read. Nunca use a chave global.</p>
+<?php
+$cfState=\VpsControl\SiteDataJobs::cloudflareState();
+$cfSites=array_filter($sites,static fn($s)=>$s['state']==='reserved'&&(int)$s['local_only']===0);
+$job=$_GET['hosting_job']??null;$proof=$_GET['hosting_proof']??null;
+if ($job!==null||$proof!==null) {
+    try {
+        $state=\VpsControl\SiteDataJobs::hostingStatus($job,$proof,$session);
+        $label=['queued'=>'Na fila','running'=>'Em execução','done'=>'Concluído','failed'=>'Recusado','review'=>'Revisão necessária','unknown'=>'Indisponível'][$state];
+        echo '<p role="status">'.html($label).'</p>';
+        if (in_array($state,['queued','running'],true)) echo '<p><a href="/sites?tab=cloudflare&amp;hosting_job='.html($job).'&amp;hosting_proof='.html($proof).'#hospedagem">Atualizar estado</a></p>';
+    } catch(Throwable) { echo '<p role="status">Consulta indisponível.</p>'; }
+}
+?>
+<?php if($cfState==='configured'): ?><p><span class="badge active">Credencial armazenada</span> O token não pode ser visualizado. A criação DNS é uma operação separada.</p>
+<p><a href="/sites?tab=sites#hospedagem">Configurar DNS na Cloudflare para o site reservado</a></p>
+<?php elseif($cfState==='review'): ?><p role="status">Configuração existente precisa de revisão administrativa. Nenhuma credencial será substituída.</p>
+<?php elseif($cfState!=='ready'): ?><p role="status">A chave pública de configuração ainda não está disponível no servidor.</p>
+<?php elseif(!$cfSites): ?><p>Crie a conta de um site público antes de configurar a integração.</p>
+<?php else: ?>
+<form method="post" action="/sites?tab=cloudflare" autocomplete="off">
+<input type="hidden" name="csrf" value="<?= $token ?>"><input type="hidden" name="operation" value="hosting.submit"><input type="hidden" name="action" value="dns-configure">
+<label>Site autorizado <select name="slug" required><?php foreach($cfSites as $s): ?><option value="<?= html($s['slug']) ?>"><?= html($s['primary_domain']) ?></option><?php endforeach ?></select></label>
+<label>Zona Cloudflare <input name="zone_name" required maxlength="253" placeholder="exemplo.com.br"></label>
+<label>ID da zona (Zone ID) <input name="zone_id" required maxlength="32" pattern="[a-f0-9]{32}" autocomplete="off"></label>
+<label>Token de API <input type="password" name="api_token" required minlength="20" maxlength="200" autocomplete="new-password" spellcheck="false"></label>
+<p class="muted">A credencial é protegida e armazenada no servidor. Esta etapa somente valida acesso de leitura e salva a configuração, sem criar registros DNS.</p>
+<label><input type="checkbox" name="confirm" value="yes" required> Confirmo a zona e o site selecionados.</label>
+<label>Código do autenticador <input name="code" inputmode="numeric" required maxlength="6" pattern="[0-9]{6}" autocomplete="one-time-code"></label>
+<button>Salvar integração</button></form><?php endif ?>
 </article>
 <?php elseif($tab==='domains'): ?>
 <article><h2>Domínios e subdomínios</h2><div class="table-wrap"><table><thead><tr><th>Endereço</th><th>Site</th><th>Tipo</th></tr></thead><tbody>

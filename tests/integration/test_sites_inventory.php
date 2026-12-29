@@ -54,6 +54,14 @@ try {
         (int) $db->query('SELECT COUNT(*) FROM site_domains')->fetchColumn() === 3 &&
         $db->query('PRAGMA integrity_check')->fetchColumn() === 'ok', 'Transação parcial ou SQLite inválido.');
     require_once __DIR__ . '/../../src/app/SiteDataJobs.php';
+    $testKey=openssl_pkey_new(['private_key_bits'=>3072,'private_key_type'=>OPENSSL_KEYTYPE_RSA]);
+    ensure($testKey!==false,'Chave sintetica indisponivel.');
+    $testPublic=openssl_pkey_get_details($testKey)['key'];
+    $envelope=\VpsControl\SiteDataJobs::encryptCloudflareToken('synthetic_token_000000',$testPublic);
+    ensure(strlen($envelope)===512 && openssl_private_decrypt(base64_decode($envelope,true),$decoded,$testKey,OPENSSL_PKCS1_OAEP_PADDING)
+        && $decoded==='synthetic_token_000000','Envelope Cloudflare nao interopera.');
+    try { \VpsControl\SiteDataJobs::encryptCloudflareToken('short',$testPublic);throw new RuntimeException('Token invalido aceito.'); }
+    catch (DomainException) {}
     $job='4a1be4bf-8a33-4511-82fa-e9b6ce567193';
     $session=['csrf_token'=>'synthetic-csrf'];
     ensure(\VpsControl\SiteDataJobs::hostingParams($db,['slug'=>'fase4a','action'=>'reserve'])===['slug'=>'fase4a','action'=>'reserve'], 'Reserva não validada.');
@@ -75,7 +83,7 @@ try {
     ensure(preg_match('/\A[a-z][a-z0-9-]{1,18}[a-z0-9]\z/D',SiteInventory::suggestSlug($db,'12loja.exemplo.com.br',false))===1,'Nome numérico inválido.');
     ensure(str_contains($page,'Adicionar site')&&str_contains($page,'Domínio')&&str_contains($page,'Subdomínio')
         &&str_contains($page,'Opções avançadas')&&!str_contains($page,'Ativar aplicação Python preparada'),'Tela principal não simplificada.');
-    foreach(['domains'=>'Vincular outro endereço','files'=>'Arquivos','sqlite'=>'Bancos de dados SQLite','python'=>'Aplicações Python'] as $tab=>$title) {
+    foreach(['domains'=>'Vincular outro endereço','files'=>'Arquivos','sqlite'=>'Bancos de dados SQLite','python'=>'Aplicações Python','cloudflare'=>'Integração Cloudflare'] as $tab=>$title) {
         $_GET['tab']=$tab;
         ob_start();
         sitesPage($db,['username'=>'admin-test','csrf_token'=>'synthetic-csrf']);
