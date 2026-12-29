@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Configuracao Cloudflare root por envelope - build 000110
+
+Fluxo Web futuro recebe apenas envelope cifrado, zona/ID e slug; root decifra via stdin, seleciona nomes da conta publica reservada do inventario, verifica conta, zona, registros e conflitos, grava credencial e allowlist somente root 0600. Configurador terminal reutiliza mesma fronteira e mantém confirmacao. Testes portateis e interop PHP/OpenSSL POSIX preparados. Sem alteracao remota. Falta integrar fila, TOTP/CSRF, aba e inicializacao de chave.
+
 ## Ingresso criptografado Cloudflare - build 000109
 
 Em 29/12 11:45 o mantenedor solicitou configurar token Cloudflare via painel em vez de terminal. Novo modulo root para gerar par RSA 3072 (privada 0600, publica 0644), conferir par existente, recusar arquivos inseguros e decifrar envelope OAEP de 384 bytes por stdin OpenSSL, sem token em argumentos/log. Teste portavel do formato de envelope; falta interop PHP/Linux, integracao fila, worker e UI TOTP/CSRF. Token real nao solicitado no chat. Conta de teste cf-teste.cdns.dev.br reservada e nome aprovado para DNS automatico pelo mantenedor; nenhuma alteracao DNS. Proxima etapa: root configure a partir de envelope, operacao agente e formulario autenticado. Nenhuma alteracao de chave real nesta build.
