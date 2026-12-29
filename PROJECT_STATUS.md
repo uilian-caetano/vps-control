@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Adaptador Cloudflare administrativo · build 000093
+
+Build 000093: CLI root de consulta e criacao explicita para site publico reservado, conta conferida e nomes autorizados individualmente em arquivo root 0600 da zona. Token separado root 0600, sem argv ou PHP. Todos os nomes passam por preflight antes de criar; recusa conflitos; revalida resultado. Dez testes portateis Cloudflare aprovados, incluindo cinco novos do adaptador. Incluidos cliente, adaptador e gerador de proxy no staging de instalacao e manutencao. CI pendente. A consulta inicial de teste.cdns.dev.br nao encontrou A/AAAA; solicitado ao mantenedor criar A DNS-only no IP QA, sem alterar outros registros. Nao houve chamada Cloudflare real nem alteracao DNS pela CLI. Proximo: integracao fila e painel, SSL por dominio, publicacao real; demais modulos em seguida.
+
 ## Porta administrativa separada · build 000092
 
 Em 29/12/2026 o mantenedor solicitou porta administrativa separada, pois cdns.dev.br sera o site principal. QA: 8443 HTTPS habilitada no proxy Nginx com backup privado e verificacao de sintaxe, reload, login HTTPS 200 com certificado valido nas duas portas. Navegador cloud autenticado confirmou dashboard e links na 8443 (build 000090). A 443 permanece temporariamente para continuidade; retirar somente apos migrar e validar o acesso administrativo. Nenhuma mudanca DNS nem producao. O painel interno continua exclusivo no loopback 18443. Build 000092 acrescenta gerador inerte de proxy administrativo com porta configuravel permitida pela Cloudflare, hostname exclusivo, TLS verificado, ACL por IP por padrao ou publico explicitamente, rejeicao de SNI/Host desconhecido. Quatro testes locais aprovados. Integracao ao instalador, protecao de firewall e renovacao do certificado do painel ainda pendentes. Consulte docs/installation/PANEL_PUBLIC_PROXY.md. Retomar integracao DNS/SSL de hospedagem e demais modulos conforme roadmap.

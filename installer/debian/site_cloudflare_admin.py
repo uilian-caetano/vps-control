@@ -1,0 +1,120 @@
+"""Root-only Cloudflare adapter for a previously reserved site.
+
+DNS names/addresses come only from verified hosting inventory and a separate
+root-managed allowlist. Credentials never enter argv, stdout, SQLite or PHP.
+"""
+import argparse
+import json
+import os
+from pathlib import Path
+import stat
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from site_cloudflare import Cloudflare
+from site_specs import SiteSpec, domain_name
+
+CONFIG = Path("/etc/vps-control-panel/cloudflare.json")
+SECRET = Path("/etc/vps-control-panel/cloudflare.token")
+
+
+def secure_read(path, limit):
+    path = Path(path)
+    parent = path.parent.lstat()
+    if (not stat.S_ISDIR(parent.st_mode) or parent.st_uid != 0
+            or parent.st_mode & 0o022):
+        raise ValueError("diretorio de credencial inseguro")
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    try:
+        info = os.fstat(fd)
+        if (not stat.S_ISREG(info.st_mode) or info.st_uid != 0
+                or info.st_nlink != 1 or stat.S_IMODE(info.st_mode) != 0o600
+                or not 1 <= info.st_size <= limit):
+            raise ValueError("arquivo de credencial inseguro")
+        data = os.read(fd, limit + 1)
+        if len(data) != info.st_size or len(data) > limit:
+            raise ValueError("arquivo de credencial alterado")
+        return data
+    finally:
+        os.close(fd)
+
+
+def validate_config(config):
+    if (not isinstance(config, dict)
+            or set(config) != {"zone_id", "zone_name", "allowed_domains"}
+            or not isinstance(config["allowed_domains"], list)
+            or not 1 <= len(config["allowed_domains"]) <= 100):
+        raise ValueError("configuracao de zona Cloudflare invalida")
+    zone = domain_name(config["zone_name"])
+    domains = [domain_name(name) for name in config["allowed_domains"]]
+    if len(set(domains)) != len(domains) or any(
+            name != zone and not name.endswith("." + zone) for name in domains):
+        raise ValueError("lista de dominios aprovados invalida")
+    return set(domains)
+
+
+def operation(site, names, ips, config, token, *, apply=False, client_type=Cloudflare):
+    """Plan all names before any mutation; stop on inconclusive results."""
+    allowed = validate_config(config)
+    if (not isinstance(site, SiteSpec) or site.local or not isinstance(names, list)
+            or not 1 <= len(names) <= 10 or len(set(names)) != len(names)
+            or site.domain not in names or not set(names) <= allowed
+            or type(apply) is not bool):
+        raise ValueError("site ou dominio nao aprovado para Cloudflare")
+    client = client_type(token, config["zone_id"], config["zone_name"])
+    sites = [SiteSpec(site.slug, name) for name in sorted(names)]
+    planned = [record for item in sites for record in client.plan(item, ips)]
+    if not apply:
+        return {"domains": sorted(names), "missing": planned, "written": False}
+    # Each underlying API creation independently revalidates the exact origin.
+    # Partial remote writes must be reviewed; never delete unrelated DNS.
+    created = sum(len(client.create_missing(item, ips, confirm=True)) for item in sites)
+    remaining = [record for item in sites for record in client.plan(item, ips)]
+    if remaining:
+        raise RuntimeError("DNS incompleto apos criacao; revisar manualmente")
+    return {"domains": sorted(names), "created_count": created, "written": True}
+
+
+def execute(slug, apply):
+    import fcntl
+    from activate_hosting_site import LOCK, load, read_ips, verify_account
+    if os.geteuid() != 0:
+        raise ValueError("requer root")
+    fd = os.open(LOCK, os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600)
+    try:
+        info = os.fstat(fd)
+        if (not stat.S_ISREG(info.st_mode) or info.st_uid != 0
+                or info.st_nlink != 1 or info.st_mode & 0o022):
+            raise ValueError("trava de manutencao insegura")
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        site, names, _, _ = load(slug)
+        verify_account(site)
+        # Parse errors are reported generically, not with the file's contents.
+        try:
+            config = json.loads(secure_read(CONFIG, 16384))
+            token = secure_read(SECRET, 256).decode("ascii").strip()
+        except (ValueError, OSError):
+            raise ValueError("configuracao Cloudflare ausente ou invalida") from None
+        return operation(site, names, read_ips(), config, token, apply=apply)
+    finally:
+        os.close(fd)
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("action", choices=("plan", "create"))
+    parser.add_argument("slug")
+    parser.add_argument("--confirm", action="store_true")
+    args = parser.parse_args()
+    if args.confirm != (args.action == "create"):
+        parser.error("criacao exige confirmacao explicita")
+    try:
+        result = execute(args.slug, args.action == "create")
+        print(json.dumps(result, ensure_ascii=True))
+    except (ValueError, OSError, RuntimeError):
+        # An ambiguous remote mutation is not retried automatically.
+        sys.exit("FALHA: operacao Cloudflare recusada ou inconclusiva; revisar configuracao e DNS.")
+
+
+if __name__ == "__main__":
+    main()

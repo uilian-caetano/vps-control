@@ -33,7 +33,7 @@ class Maintenance(unittest.TestCase):
              "installer/debian/site_specs.py", "installer/debian/site_accounts.py", "installer/debian/provision_site_account.py",
              "installer/debian/bind_site_inventory.py", "installer/debian/activate_hosting_site.py", "installer/debian/hosting_runtime.py",
              "installer/debian/site_dns.py", "installer/debian/site_public_policy.py",
-             "installer/debian/site_hosting_plan.py", "installer/debian/site_hosting_guard.py", "installer/debian/site_hosting_transaction.py", "BUILD", "VERSION"):
+             "installer/debian/site_hosting_plan.py", "installer/debian/site_hosting_guard.py", "installer/debian/site_hosting_transaction.py", "installer/debian/site_cloudflare.py", "installer/debian/site_cloudflare_admin.py", "installer/debian/panel_public_proxy.py", "BUILD", "VERSION"):
             target = p.SOURCE / name
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_text("000051")
