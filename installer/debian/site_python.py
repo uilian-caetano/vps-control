@@ -38,9 +38,12 @@ class PythonSite:
         return "/run/" + self.name + ".sock"
 
     def command(self):
+        root=f"/srv/vps-control/sites/{self.site.slug}/app"
         if self.protocol == "asgi":
-            return ["uvicorn", self.entry, "--fd", "3", "--no-proxy-headers", "--no-access-log"]
-        return ["gunicorn", "--workers", "1", "--bind", "fd://3", "--timeout", "30", self.entry]
+            return ["python3", "-I", "-B", "-m", "uvicorn", self.entry, "--app-dir", root,
+                    "--fd", "3", "--no-proxy-headers", "--no-access-log"]
+        return ["python3", "-I", "-B", "-m", "gunicorn", "--chdir", root,
+                "--workers", "1", "--bind", "fd://3", "--timeout", "30", self.entry]
 
     def render(self):
         root = f"/srv/vps-control/sites/{self.site.slug}/app"
@@ -80,6 +83,7 @@ PrivateTmp=yes
 PrivateDevices=yes
 ProtectHome=yes
 ProtectSystem=strict
+ReadWritePaths={self.site.data_root}
 NoNewPrivileges=yes
 CapabilityBoundingSet=
 RestrictAddressFamilies=AF_UNIX

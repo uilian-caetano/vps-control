@@ -49,7 +49,7 @@ def stage(source, dest):
              "agent/src/metrics_history.py", "agent/src/local_health.py", "agent/src/python_worker.py",
              "agent/src/component_worker.py", "installer/debian/prepare_host.py",
              "agent/src/site_data_worker.py", "agent/src/hosting_worker.py", "agent/src/server.py", "installer/debian/site_files.py", "installer/debian/site_sqlite.py",
-             "installer/debian/site_specs.py", "installer/debian/site_accounts.py", "installer/debian/provision_site_account.py",
+             "installer/debian/site_specs.py", "installer/debian/site_python.py", "installer/debian/prepare_python_site.py", "installer/debian/deploy_python.py", "installer/debian/site_accounts.py", "installer/debian/provision_site_account.py",
              "installer/debian/bind_site_inventory.py", "installer/debian/activate_hosting_site.py", "installer/debian/hosting_runtime.py",
              "installer/templates/vps-control-hosting-worker.service", "installer/templates/vps-control-hosting-worker.timer",
              "installer/templates/vps-control-site-data-worker.service",

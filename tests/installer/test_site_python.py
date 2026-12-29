@@ -16,7 +16,9 @@ class PythonApplication(unittest.TestCase):
             parts = app.render()
             service = parts[app.name+".service"]
             self.assertIn("User=vps-site-sample",service)
-            self.assertIn("/.venv/bin/"+server,service)
+            self.assertIn("/.venv/bin/python3 -I -B -m "+server,service)
+            self.assertIn("ReadWritePaths=/srv/vps-control/sites/sample/data",service)
+            self.assertIn("RestrictAddressFamilies=AF_UNIX",service)
             self.assertIn("MemoryMax=192M",service)
             self.assertIn("SocketMode=0660",parts[app.name+".socket"])
             self.assertIn("listen 127.0.0.1:",parts[app.name+".conf"])

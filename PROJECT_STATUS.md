@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Preparo Python privado por site - build 000115
+
+Gerador usa interpretador copiado do venv com pacotes Debian (Gunicorn/Uvicorn, sem pip de rede) e entrada explicitamente limitada; sandbox so permite escrita na pasta data do site. Adaptador root prepara aplicativo inicial WSGI/ASGI e venv exclusivamente sob UID verificado de site reservado, ambiente root 0600, recusa sobrescrita e nao publica DNS, Nginx ou servico. Sintaxe e dois testes modelo locais aprovados; CI pendente. Falta transacao de ativacao, arquivo privado via painel, publicacao HTTP/SSL e testes QA. Nenhum pacote instalado nesta build.
+
 ## Componentes WSGI/ASGI - build 000114
 
 Build 000113 quatro suites PR e base push aprovadas (artefato 18156506026), instalada na VPS QA com backup verificado. SSL existente adotado idempotentemente, metadata validada, roundtrip PHP/root e recusa de envelope invalido aprovados, credenciais reais ausentes e nenhum DNS alterado. Navegador autenticado confirmou aba Cloudflare e coluna SSL verificada; mantenedor avisado e aguarda configurar token. Iniciada fase Python: catalogo opcional instala python3-venv, Gunicorn e Uvicorn Debian, bloqueia unidade global Gunicorn, inventario so informa instalado com os tres pacotes; capacidade estima 192 MiB e 350 MiB disco. Doze testes de protocolo e politica de capacidade local aprovados; CI pendente. Nenhum pacote Python instalado nesta build.
