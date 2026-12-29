@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Metadados de SSL verificado - build 000107
+
+Apos ativacao/adocao/renovacao TLS aprovada, o root publica somente slug, nomes, instante de verificacao e validade em arquivo root 0640 legivel pelo grupo do agente, fora do SQLite e da pasta do site. Status e evidência historica, nao disponibilidade continua. Testes de validade e caminhos adicionados; CI pendente. Proximo: operacao estruturada agente e UI de SSL, deploy agrupado apos CI. Nenhuma alteracao remota.
+
 ## Configuracao segura Cloudflare - build 000106
 
 Configurador root interativo recebe token sem eco e sem argv; valida nomes reservados, recusa vhosts existentes, consulta zona e registros sem criar DNS, exige CONFIRMAR e grava exclusivamente arquivos root 0600. Recusa sobrescrever credenciais. Testes portateis de consulta e recusa adicionados. Solicitada autorizacao explicita do subdominio descartavel para homologacao; token real ainda pendente. Sem alteracao de DNS. Proximo: CI, deploy agrupado, configuracao assistida segura, teste real e demais modulos.

@@ -211,6 +211,8 @@ def activate(slug):
                       probe_https=lambda c: probe_https(c,site))
         from site_tls_renew_hook import install_hook
         install_hook()
+        from site_tls_status import publish
+        publish(candidate,lineage(candidate)["cert"])
         return result
     finally:
         os.close(fd)

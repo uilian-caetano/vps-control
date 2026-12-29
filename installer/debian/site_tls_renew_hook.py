@@ -90,6 +90,9 @@ def renewed(lineage, domains):
         hosting.syntax()
         reload_nginx()
         probe_https(candidate,site)
+        from activate_hosting_tls import lineage as verified_lineage
+        from site_tls_status import publish
+        publish(candidate,verified_lineage(candidate)["cert"])
         return "renewed"
     finally:
         os.close(fd)
