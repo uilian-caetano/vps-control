@@ -3,7 +3,7 @@ import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "installer/debian"))
-from panel_public_proxy import render
+from panel_public_proxy import render, render_http_challenge, render_legacy_rejection
 
 
 class ProxyTests(unittest.TestCase):
@@ -30,6 +30,24 @@ class ProxyTests(unittest.TestCase):
                        {"allow_ips": ["1.2.3.4; allow all;"]}):
             with self.assertRaises(ValueError):
                 render("panel.example.net", **values)
+
+    def test_challenge_only_and_retired_hostname(self):
+        value = render_http_challenge("panel.example.net", "/var/lib/vps-control-acme/panel-example")
+        self.assertIn("listen 80;", value)
+        self.assertIn("location ^~ /.well-known/acme-challenge/", value)
+        self.assertIn("location / { return 404; }", value)
+        self.assertNotIn("proxy_pass", value)
+        retired = render_legacy_rejection("panel.example.net")
+        self.assertEqual(retired.count("listen 443 ssl;"), 1)
+        self.assertIn("ssl_reject_handshake on;", retired)
+        self.assertNotIn("proxy_pass", retired)
+        self.assertNotIn("default_server", retired)
+
+    def test_challenge_root_is_bounded(self):
+        for root in ("/tmp", "/var/lib/vps-control-acme/panel-../x",
+                     "/var/lib/vps-control-acme/panel-qa; return 200;", "/var/lib/vps-control-acme/panel-..bad"):
+            with self.assertRaises(ValueError):
+                render_http_challenge("panel.example.net", root)
 
     def test_refuse_injection_and_site_ports(self):
         for port in (80, 443, 18443, True, "8443", 22):

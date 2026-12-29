@@ -6,6 +6,7 @@ change firewall/DNS. The installer must verify the port and certificate.
 """
 import argparse
 import ipaddress
+import re
 
 from site_specs import domain_name
 
@@ -54,15 +55,44 @@ def render(domain, port=8443, *, allow_ips=(), allow_public=False):
         "        proxy_redirect off;\n    }\n}\n")
 
 
+def render_http_challenge(domain, webroot):
+    """Only serve HTTP-01; never expose the administrative backend on port 80."""
+    domain_name(domain, local=False)
+    if (not isinstance(webroot, str) or
+            re.fullmatch(r"/var/lib/vps-control-acme/panel-[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?", webroot) is None
+            or ".." in webroot):
+        raise ValueError("webroot administrativo invalido")
+    return (
+        f"server {{\n    listen 80;\n    server_name {domain};\n"
+        "    location ^~ /.well-known/acme-challenge/ {\n"
+        f"        root {webroot};\n"
+        "        default_type text/plain;\n        try_files $uri =404;\n    }\n"
+        "    location / { return 404; }\n}\n")
+
+
+def render_legacy_rejection(domain):
+    """Reject the retired administrative hostname on normal HTTPS (other hosts unaffected)."""
+    domain_name(domain, local=False)
+    return (f"server {{\n    listen 443 ssl;\n    server_name {domain};\n"
+            "    ssl_reject_handshake on;\n}\n")
+
+
 def main():
     parser = argparse.ArgumentParser(description="Gerar candidato de proxy HTTPS administrativo, sem instalar")
     parser.add_argument("domain")
     parser.add_argument("--port", type=int, choices=PORTS, default=8443)
     parser.add_argument("--allow-ip", action="append", default=[])
     parser.add_argument("--allow-public", action="store_true")
+    parser.add_argument("--webroot", help="incluir HTTP-01 exclusivo")
+    parser.add_argument("--reject-standard-port", action="store_true", help="recusar TLS do hostname administrativo na 443")
     args = parser.parse_args()
     try:
-        print(render(args.domain, args.port, allow_ips=args.allow_ip, allow_public=args.allow_public), end="")
+        result = render(args.domain, args.port, allow_ips=args.allow_ip, allow_public=args.allow_public)
+        if args.webroot:
+            result = render_http_challenge(args.domain, args.webroot) + "\n" + result
+        if args.reject_standard_port:
+            result += "\n" + render_legacy_rejection(args.domain)
+        print(result, end="")
     except ValueError as error:
         parser.error(str(error))
 
