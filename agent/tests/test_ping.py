@@ -76,6 +76,16 @@ class ProtocolTests(unittest.TestCase):
         self.assertFalse(server.validate_site_data({"kind":"sqlite","action":"rows","slug":"sample","name":"../db","table":"my table","offset":0}))
         self.assertEqual(server.parse_request(wire(PING|{"operation":"site.data.status","params":{"id":REQUEST_ID}})),(REQUEST_ID,"data_status"))
 
+    def test_sftp_contract(self):
+        import base64,struct
+        key="ssh-ed25519 "+base64.b64encode(struct.pack(">I",11)+b"ssh-ed25519"+struct.pack(">I",32)+b"x"*32).decode()
+        valid={"action":"grant","slug":"sample","fingerprint":"a"*64,"key":key}
+        req=PING|{"operation":"sftp.submit","params":valid}
+        self.assertEqual(server.parse_request(wire(req)),(REQUEST_ID,"sftp_submit"))
+        for bad in (valid|{"key":"command=oops "+key},valid|{"key":key+"\n"},valid|{"fingerprint":"bad"},valid|{"command":"id"},valid|{"action":"shell"}):
+            self.assertEqual(server.parse_request(wire(req|{"params":bad})),(REQUEST_ID,"invalid_request"))
+        self.assertEqual(server.parse_request(wire(req|{"params":{"action":"revoke","slug":"sample","fingerprint":"a"*64}})),(REQUEST_ID,"sftp_submit"))
+        self.assertEqual(server.parse_request(wire(PING|{"operation":"sftp.info","params":{"slugs":["sample"]}})),(REQUEST_ID,"sftp_info"))
     def test_hosting_contract(self):
         request=PING|{"operation":"hosting.submit","params":{"action":"reserve","slug":"sample"}}
         self.assertEqual(server.parse_request(wire(request)),(REQUEST_ID,"hosting_submit"))

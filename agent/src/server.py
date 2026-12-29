@@ -107,7 +107,7 @@ def queue_python(frame, request_id):
     slug=request["params"]["slug"]
     queue=Path("/var/lib/vps-control-agent-jobs")
     with COMPONENT_LOCK:
-        if os.path.lexists(QA_RESULTS/"auto-running") or any(queue.glob("*.qa-request")) or len(list(queue.glob("*.request")))>=10:
+        if os.path.lexists(QA_RESULTS/"auto-running") or any(queue.glob("*.qa-request")) or any(queue.glob("*.sftp-request")) or len(list(queue.glob("*.request")))>=10:
             raise OSError("fila cheia ou atualizacao pendente")
         with (queue/(request_id+".request")).open("x") as output:
             output.write(slug)
@@ -144,7 +144,7 @@ def queue_component(request_id, component):
         raise OSError("component worker unavailable")
     with COMPONENT_LOCK:
         target = COMPONENT_QUEUE / (request_id + ".component-request")
-        if (os.path.lexists(QA_RESULTS/"auto-running") or any(COMPONENT_QUEUE.glob("*.qa-request")) or len(list(COMPONENT_QUEUE.glob("*.component-request"))) >= 1 or
+        if (os.path.lexists(QA_RESULTS/"auto-running") or any(COMPONENT_QUEUE.glob("*.qa-request")) or any(COMPONENT_QUEUE.glob("*.sftp-request")) or len(list(COMPONENT_QUEUE.glob("*.component-request"))) >= 1 or
                 len(list(COMPONENT_RESULTS.glob("*.json"))) >= 100 or
                 os.path.lexists(target) or (COMPONENT_RESULTS / (request_id + ".json")).exists()):
             raise OSError("component job already pending")
@@ -270,6 +270,47 @@ def validate_hosting(params):
     return set(params)=={"slug","action"} and params["action"] in ("reserve","activate","dns-create","tls-enable")
 
 
+SFTP_RESULTS=Path("/var/lib/vps-control-sftp-worker")
+
+
+def validate_sftp(params):
+    if not isinstance(params,dict) or params.get("action") not in ("grant","revoke"):return False
+    expected={"action","slug","fingerprint"}|({"key"} if params["action"]=="grant" else set())
+    if set(params)!=expected or not isinstance(params.get("slug"),str) or not re.fullmatch(r"[a-z][a-z0-9-]{1,18}[a-z0-9]",params["slug"]) or not isinstance(params.get("fingerprint"),str) or not re.fullmatch(r"[a-f0-9]{64}",params["fingerprint"]):return False
+    if params["action"]=="revoke":return True
+    key=params.get("key")
+    if not isinstance(key,str) or not 40<=len(key)<=500 or any(c in key for c in "\r\n\t\x00"):return False
+    parts=key.split();
+    if len(parts)<2 or parts[0]!="ssh-ed25519" or not re.fullmatch(r"[A-Za-z0-9+/]+={0,2}",parts[1]):return False
+    try:raw=base64.b64decode(parts[1],validate=True)
+    except (ValueError,binascii.Error):return False
+    return len(raw)==51 and raw[:19]==struct.pack(">I",11)+b"ssh-ed25519"+struct.pack(">I",32)
+
+
+def sftp_registry(slugs):
+    try:
+        info=SFTP_RESULTS.lstat()
+        if not stat.S_ISDIR(info.st_mode) or info.st_uid!=0 or info.st_gid!=os.getegid() or stat.S_IMODE(info.st_mode)!=0o750:raise ValueError()
+        fd=os.open(SFTP_RESULTS/"registry.json",os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK)
+        with os.fdopen(fd) as source:
+            i=os.fstat(source.fileno())
+            if not stat.S_ISREG(i.st_mode) or i.st_uid!=0 or i.st_gid!=os.getegid() or i.st_nlink!=1 or stat.S_IMODE(i.st_mode)!=0o640 or not 0<i.st_size<=32768:raise ValueError()
+            value=json.load(source)
+        if not isinstance(value,dict) or set(value)!={"status","records"} or value["status"]!="ready" or not isinstance(value["records"],list) or len(value["records"])>100:raise ValueError()
+        result=[];seen=set()
+        for row in value["records"]:
+            if not isinstance(row,dict) or set(row)!={"slug","fingerprint"} or not isinstance(row["slug"],str) or not re.fullmatch(r"[a-z][a-z0-9-]{1,18}[a-z0-9]",row["slug"]) or row["slug"] in seen or not isinstance(row["fingerprint"],str) or not re.fullmatch(r"SHA256:[A-Za-z0-9+/]{43}",row["fingerprint"]):raise ValueError()
+            seen.add(row["slug"])
+            if row["slug"] in slugs:result.append(row)
+        return {"available":True,"records":result}
+    except (OSError,ValueError,TypeError):return {"available":False,"records":[]}
+
+
+def queue_sftp(request_id,params):
+    if not validate_sftp(params) or not sftp_registry([params["slug"]])["available"]:raise OSError("SFTP worker unavailable")
+    return queue_site_job(request_id,params,SFTP_RESULTS,"sftp",1)
+
+
 QA_RESULTS=Path("/var/lib/vps-control-qa-updater")
 
 
@@ -350,9 +391,9 @@ def queue_site_job(request_id, params, results, suffix, limit):
         raise OSError("site data worker unavailable")
     with COMPONENT_LOCK:
         if os.path.lexists(QA_RESULTS/"auto-running"):raise OSError("QA automatic update pending")
-        if suffix=="qa":
-            if any(any(COMPONENT_QUEUE.glob(pattern)) for pattern in ("*.hosting-request","*.data-request","*.component-request","*.request","*.qa-request")):raise OSError("operations pending")
-        elif any(COMPONENT_QUEUE.glob("*.qa-request")):raise OSError("QA update pending")
+        if suffix in ("qa","sftp"):
+            if any(any(COMPONENT_QUEUE.glob(pattern)) for pattern in ("*.hosting-request","*.data-request","*.component-request","*.request","*.qa-request","*.sftp-request")):raise OSError("operations pending")
+        elif any(COMPONENT_QUEUE.glob("*.qa-request")) or any(COMPONENT_QUEUE.glob("*.sftp-request")):raise OSError("QA/SFTP update pending")
         target=COMPONENT_QUEUE/(request_id+"."+suffix+"-request")
         if (len(list(COMPONENT_QUEUE.glob("*."+suffix+"-request")))>=limit or
                 len(list(results.glob("*.json")))>=100 or
@@ -535,6 +576,12 @@ def parse_request(frame):
         return request_id, "unsupported_version"
     if not isinstance(request["operation"], str) or not isinstance(request["params"], dict):
         return request_id, "invalid_request"
+    if request["operation"]=="sftp.submit":
+        return request_id,"sftp_submit" if validate_sftp(request["params"]) else "invalid_request"
+    if request["operation"]=="sftp.info":
+        return request_id,"sftp_info" if valid_tls_slugs(request["params"]) and len(request["params"]["slugs"])<=20 else "invalid_request"
+    if request["operation"]=="sftp.status":
+        p=request["params"];return request_id,"sftp_status" if set(p)=={"id"} and isinstance(p["id"],str) and JOB_ID.fullmatch(p["id"]) else "invalid_request"
     if request["operation"]=="qa.submit":
         return request_id,"qa_submit" if validate_qa(request["params"]) else "invalid_request"
     if request["operation"]=="qa.info":
@@ -629,6 +676,7 @@ def handle_connection(conn, allowed_uid, deadline):
                 return
 
             qa_submit=outcome=="qa_submit";qa_query=outcome=="qa_status";qa_info_query=outcome=="qa_info"
+            sftp_submit=outcome=="sftp_submit";sftp_query=outcome=="sftp_status";sftp_info_query=outcome=="sftp_info"
             hosting_submit = outcome == "hosting_submit"
             hosting_query = outcome == "hosting_status"
             hosting_tls_query = outcome == "hosting_tls_status"
@@ -643,6 +691,8 @@ def handle_connection(conn, allowed_uid, deadline):
             operation = "python.activate" if activation else ("components.inventory" if outcome == "inventory" else "ping")
             if qa_submit or qa_query or qa_info_query:
                 operation="qa.submit" if qa_submit else ("qa.status" if qa_query else "qa.info")
+            if sftp_submit or sftp_query or sftp_info_query:
+                operation="sftp.submit" if sftp_submit else ("sftp.status" if sftp_query else "sftp.info")
             if component_prepare or component_query:
                 operation = "components.prepare" if component_prepare else "components.status"
             if hosting_submit or hosting_query:
@@ -655,7 +705,7 @@ def handle_connection(conn, allowed_uid, deadline):
                 operation="hosting.zones"
             if data_submit or data_query:
                 operation = "site.data.submit" if data_submit else "site.data.status"
-            if outcome in ("inventory", "activation", "status", "component_prepare", "component_status", "data_submit", "data_status", "hosting_submit", "hosting_status", "hosting_tls_status", "hosting_publication_status", "hosting_zones", "qa_submit", "qa_status", "qa_info"):
+            if outcome in ("inventory", "activation", "status", "component_prepare", "component_status", "data_submit", "data_status", "hosting_submit", "hosting_status", "hosting_tls_status", "hosting_publication_status", "hosting_zones", "qa_submit", "qa_status", "qa_info", "sftp_submit", "sftp_status", "sftp_info"):
                 outcome = "ok"
             response = {"version": VERSION, "request_id": request_id, "ok": outcome == "ok"}
             if outcome == "ok":
@@ -663,6 +713,9 @@ def handle_connection(conn, allowed_uid, deadline):
                 if qa_submit:response["result"]=queue_qa(request_id,json.loads(frame)["params"])
                 if qa_query:response["result"]=site_job_status(json.loads(frame)["params"]["id"],QA_RESULTS,"qa")
                 if qa_info_query:response["result"]=qa_info()
+                if sftp_submit:response["result"]=queue_sftp(request_id,json.loads(frame)["params"])
+                if sftp_query:response["result"]=site_job_status(json.loads(frame)["params"]["id"],SFTP_RESULTS,"sftp")
+                if sftp_info_query:response["result"]=sftp_registry(json.loads(frame)["params"]["slugs"])
                 if status_query:
                     response["result"] = python_status(frame)
                 if activation:

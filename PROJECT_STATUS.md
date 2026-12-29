@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Contrato e fila SFTP - build 000182
+
+180 autoinstalada com saude preservada. Agente aceita apenas grant/revoke exatos, slug/fingerprint e chave publica Ed25519 canonica, fila exclusiva e bloqueio de atualizacao concorrente. Worker root sem replay, somente mutate fixo e metadata de fingerprints, indisponivel ate bootstrap apos ensaio QA. Sem ativar servico ainda; falta bootstrap e tela TOTP.
+
 ## Ensaio QA descartavel SFTP - build 000181
 
 CLI root confirmada somente release QA instalada, banco de fixture separado, duas identidades .test unicas, teste upload/UID real, acesso cruzado/chave errada/symlink/shell negados e revogacao mantendo outra conta. Quarentena preserva arquivos de ensaio e apos sucesso UIDs aposentados; falha conserva estado para revisao, nada em sites reais/DNS/SSH administrativo. Ainda nao executado na VPS; CI e homologacao pendentes.

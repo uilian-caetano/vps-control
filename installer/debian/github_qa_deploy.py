@@ -74,7 +74,7 @@ def backup_database(jobdir):
 
 def pending_jobs():
     directory(QUEUE.parent)
-    return any(QUEUE.glob("*.hosting-request")) or any(QUEUE.glob("*.data-request")) or any(QUEUE.glob("*.component-request")) or any(QUEUE.glob("*.request"))
+    return any(QUEUE.glob("*.hosting-request")) or any(QUEUE.glob("*.data-request")) or any(QUEUE.glob("*.component-request")) or any(QUEUE.glob("*.sftp-request")) or any(QUEUE.glob("*.request"))
 
 
 def deploy(sha,jobdir):
