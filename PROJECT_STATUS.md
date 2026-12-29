@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Ensaio QA descartavel SFTP - build 000181
+
+CLI root confirmada somente release QA instalada, banco de fixture separado, duas identidades .test unicas, teste upload/UID real, acesso cruzado/chave errada/symlink/shell negados e revogacao mantendo outra conta. Quarentena preserva arquivos de ensaio e apos sucesso UIDs aposentados; falha conserva estado para revisao, nada em sites reais/DNS/SSH administrativo. Ainda nao executado na VPS; CI e homologacao pendentes.
+
 ## Ciclo de vida transacional SFTP - build 000180
 
 Coordenador root confirmado com lock manutencao/conta, manifesto/fingerprint real, historico duravel e commit CAS depois da prova de runtime. Para daemon dedicado, desmonta/reprojeta/inicia apenas binds public, valida chaves e OpenSSH, reverte estado anterior em falha, bloqueia replay se review. CLI limitada QA loopback. Testes sinteticos de commit/rollback/review; falta teste real duplo e integracao UI/TOTP.
