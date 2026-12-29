@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Transacao administrativa isolada - build 000103
+
+Biblioteca journalled para ativar primeiro HTTP-01 e depois proxy HTTPS exclusivo, com verificacao de certificado existente antes de qualquer emissao, idempotencia, recusa de destino sem registro e rollback apenas dos arquivos criados e conferidos. Certificado e configuracoes alheias preservados. Cinco testes POSIX preparam verificacao de ativacao, idempotencia, recusa, rollback e alteracoes externas; Windows apenas verifica sintaxe. CI pendente. Proxima etapa: adaptador root de inventario, Certbot, preflight e gancho, separacao da configuracao generica e QA existente. Nenhuma alteracao remota.
+
 ## Plano administrativo com DNS e inventario - build 000102
 
 Builds 000100/101: quatro suites CI PR aprovadas. Mantenedor confirmou acesso QA em 29/12. Build 000102 prepara plano inerte para configuracao administrativa: DNS A/AAAA deve coincidir exatamente com IPs aprovados, hostname e porta exclusivos, webroot dedicado, familias IPv4/IPv6, ACL ou modo publico explicito, rejeicao da 443 opcional. Sem alteracoes remotas. Dez testes de politica e renderizacao local aprovados; CI pendente; falta adaptador root, transacao, gancho generico e instalador. Continuar demais modulos.

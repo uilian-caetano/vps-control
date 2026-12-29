@@ -54,7 +54,7 @@ def stage(source, dest):
              "installer/templates/vps-control-hosting-worker.service", "installer/templates/vps-control-hosting-worker.timer",
              "installer/templates/vps-control-site-data-worker.service",
              "installer/debian/site_dns.py", "installer/debian/site_public_policy.py",
-             "installer/debian/site_hosting_plan.py", "installer/debian/site_hosting_guard.py", "installer/debian/site_hosting_transaction.py", "installer/debian/site_cloudflare.py", "installer/debian/site_cloudflare_admin.py", "installer/debian/panel_public_proxy.py", "installer/debian/panel_public_plan.py", "installer/debian/site_acme_plan.py", "installer/debian/site_acme_certificate.py", "installer/debian/site_hosting_tls_plan.py", "installer/debian/site_hosting_tls_transaction.py", "installer/debian/activate_hosting_tls.py", "installer/debian/site_tls_renew_hook.py"]
+             "installer/debian/site_hosting_plan.py", "installer/debian/site_hosting_guard.py", "installer/debian/site_hosting_transaction.py", "installer/debian/site_cloudflare.py", "installer/debian/site_cloudflare_admin.py", "installer/debian/panel_public_proxy.py", "installer/debian/panel_public_plan.py", "installer/debian/panel_public_transaction.py", "installer/debian/site_acme_plan.py", "installer/debian/site_acme_certificate.py", "installer/debian/site_hosting_tls_plan.py", "installer/debian/site_hosting_tls_transaction.py", "installer/debian/activate_hosting_tls.py", "installer/debian/site_tls_renew_hook.py"]
     for name in files:
         path = source / name
         for parent in path.relative_to(source).parents:
