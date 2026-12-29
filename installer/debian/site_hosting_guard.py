@@ -1,4 +1,6 @@
-"""Pure conservative checks for the privileged hosting adapter."""
+"""Conservative checks and bounded readiness probe for the privileged hosting adapter."""
+import http.client
+import time
 import re
 import shlex
 
@@ -49,3 +51,24 @@ def safe_pool_inventory(contents: list[str], user: str, socket: str) -> None:
                 continue
             if re.match(r"^\s*\[\s*" + re.escape(user) + r"\s*\]", line) or user in line or socket in line:
                 raise ValueError("pool, usuario ou socket FPM ja atribuido")
+
+
+def wait_http_probe(address, domain, name, nonce, deadline):
+    """Allow a bounded reload grace period; exact success is still required."""
+    while time.monotonic() < deadline:
+        connection = http.client.HTTPConnection(address, 80, timeout=min(3, max(0.05, deadline-time.monotonic())))
+        try:
+            connection.request("GET", "/" + name, headers={"Host": domain})
+            result = connection.getresponse()
+            if result.status == 200:
+                if result.read(128) != nonce.encode("ascii"):
+                    raise RuntimeError("probe HTTP/PHP divergente")
+                return
+            if result.status not in (404, 502, 503, 504):
+                raise RuntimeError("probe HTTP/PHP divergente")
+        except (OSError, http.client.HTTPException):
+            pass
+        finally:
+            connection.close()
+        time.sleep(min(0.25, max(0, deadline-time.monotonic())))
+    raise RuntimeError("probe HTTP/PHP indisponivel apos reload")

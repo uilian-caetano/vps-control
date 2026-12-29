@@ -2,7 +2,7 @@
 import argparse
 from contextlib import closing
 import fcntl
-import http.client
+import time
 import ipaddress
 import json
 import os
@@ -18,7 +18,7 @@ import bind_site_inventory as inventory
 from provision_site_account import manifest_path, read_manifest, state_lock, verify
 from hosting_runtime import capacity, available_memory
 from site_dns import lookup
-from site_hosting_guard import occupied_nginx_names, safe_pool_inventory
+from site_hosting_guard import occupied_nginx_names, safe_pool_inventory, wait_http_probe
 from site_hosting_plan import plan
 from site_hosting_transaction import activate
 from site_specs import SiteSpec
@@ -178,16 +178,10 @@ def probe(site, candidate):
     try:
         families = {ipaddress.ip_address(item).version for item in candidate["addresses"]}
         hosts = (["127.0.0.1"] if 4 in families else []) + (["::1"] if 6 in families else [])
+        deadline = time.monotonic() + 12
         for address in hosts:
             for domain in candidate["domains"]:
-                connection = http.client.HTTPConnection(address, 80, timeout=3)
-                try:
-                    connection.request("GET", "/" + name, headers={"Host": domain})
-                    result = connection.getresponse()
-                    require(result.status == 200 and result.read(128) == nonce.encode("ascii"),
-                            "probe HTTP/PHP divergente")
-                finally:
-                    connection.close()
+                wait_http_probe(address, domain, name, nonce, deadline)
         services()
     finally:
         run(*args, "remove")

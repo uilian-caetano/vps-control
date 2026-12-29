@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Cloudflare real e tolerancia ao reload HTTP - build 000116
+
+Token QA restrito, configurado pelo mantenedor via painel com TOTP; credenciais root 0600 verificadas. Agente criou apenas A cf-teste.cdns.dev.br autorizado, consulta API e DNS confirmaram. Ativacao HTTP inicial detectou 404 no probe imediatamente apos reload; transacao reverteu configuracoes, painel 8443 e site anterior continuaram saudaveis. Adicionada janela global de 12s para readiness HTTP, exige nonce exato e recusa redirecionamento/resposta divergente. CI pendente; recuperar journal rolled_back com backup e verificacao, repetir publicacao pelo agente e SSL apos deploy.
+
 ## Preparo Python privado por site - build 000115
 
 Gerador usa interpretador copiado do venv com pacotes Debian (Gunicorn/Uvicorn, sem pip de rede) e entrada explicitamente limitada; sandbox so permite escrita na pasta data do site. Adaptador root prepara aplicativo inicial WSGI/ASGI e venv exclusivamente sob UID verificado de site reservado, ambiente root 0600, recusa sobrescrita e nao publica DNS, Nginx ou servico. Sintaxe e dois testes modelo locais aprovados; CI pendente. Falta transacao de ativacao, arquivo privado via painel, publicacao HTTP/SSL e testes QA. Nenhum pacote instalado nesta build.
