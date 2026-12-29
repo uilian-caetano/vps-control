@@ -106,10 +106,11 @@ def queue_python(frame, request_id):
     request=json.loads(frame)
     slug=request["params"]["slug"]
     queue=Path("/var/lib/vps-control-agent-jobs")
-    if len(list(queue.glob("*.request")))>=10:
-        raise OSError("fila cheia")
-    with (queue/(request_id+".request")).open("x") as output:
-        output.write(slug)
+    with COMPONENT_LOCK:
+        if any(queue.glob("*.qa-request")) or len(list(queue.glob("*.request")))>=10:
+            raise OSError("fila cheia ou atualizacao pendente")
+        with (queue/(request_id+".request")).open("x") as output:
+            output.write(slug)
     return {"status":"queued","request_id":request_id}
 
 
@@ -143,7 +144,7 @@ def queue_component(request_id, component):
         raise OSError("component worker unavailable")
     with COMPONENT_LOCK:
         target = COMPONENT_QUEUE / (request_id + ".component-request")
-        if (len(list(COMPONENT_QUEUE.glob("*.component-request"))) >= 1 or
+        if (any(COMPONENT_QUEUE.glob("*.qa-request")) or len(list(COMPONENT_QUEUE.glob("*.component-request"))) >= 1 or
                 len(list(COMPONENT_RESULTS.glob("*.json"))) >= 100 or
                 os.path.lexists(target) or (COMPONENT_RESULTS / (request_id + ".json")).exists()):
             raise OSError("component job already pending")
@@ -269,6 +270,36 @@ def validate_hosting(params):
     return set(params)=={"slug","action"} and params["action"] in ("reserve","activate","dns-create","tls-enable")
 
 
+QA_RESULTS=Path("/var/lib/vps-control-qa-updater")
+
+
+def validate_qa(params):
+    if not isinstance(params,dict):return False
+    if params.get("action")=="configure":
+        return set(params)=={"action","ciphertext"} and isinstance(params["ciphertext"],str) and re.fullmatch(r"[A-Za-z0-9+/]{512}",params["ciphertext"]) is not None
+    if params.get("action")=="deploy":
+        return set(params)=={"action","sha"} and isinstance(params["sha"],str) and re.fullmatch(r"[a-f0-9]{40}",params["sha"]) is not None
+    return False
+
+
+def queue_qa(request_id,params):
+    if not validate_qa(params):raise ValueError("invalid QA request")
+    return queue_site_job(request_id,params,QA_RESULTS,"qa",1)
+
+
+def qa_info():
+    try:
+        info=QA_RESULTS.lstat()
+        if not stat.S_ISDIR(info.st_mode) or info.st_uid!=0 or info.st_gid!=os.getegid() or stat.S_IMODE(info.st_mode)!=0o750:return {"enabled":False,"configured":False}
+        public=Path("/etc/vps-control-panel/github-qa-ingress.pub.pem").lstat()
+        if not stat.S_ISREG(public.st_mode) or public.st_uid!=0 or public.st_nlink!=1 or stat.S_IMODE(public.st_mode)!=0o644:return {"enabled":False,"configured":False}
+        token=Path("/etc/vps-control-panel/github-qa-read.token")
+        if not os.path.lexists(token):return {"enabled":True,"configured":False}
+        info=token.lstat()
+        return {"enabled":True,"configured":bool(stat.S_ISREG(info.st_mode) and info.st_uid==0 and info.st_nlink==1 and stat.S_IMODE(info.st_mode)==0o600)}
+    except OSError:return {"enabled":False,"configured":False}
+
+
 def queue_site_data(request_id, params):
     if not validate_site_data(params):
         raise ValueError("invalid site data")
@@ -288,6 +319,9 @@ def queue_site_job(request_id, params, results, suffix, limit):
     if not stat.S_ISDIR(info.st_mode) or info.st_uid!=0 or info.st_gid!=os.getegid() or info.st_mode & 0o027:
         raise OSError("site data worker unavailable")
     with COMPONENT_LOCK:
+        if suffix=="qa":
+            if any(any(COMPONENT_QUEUE.glob(pattern)) for pattern in ("*.hosting-request","*.data-request","*.component-request","*.request","*.qa-request")):raise OSError("operations pending")
+        elif any(COMPONENT_QUEUE.glob("*.qa-request")):raise OSError("QA update pending")
         target=COMPONENT_QUEUE/(request_id+"."+suffix+"-request")
         if (len(list(COMPONENT_QUEUE.glob("*."+suffix+"-request")))>=limit or
                 len(list(results.glob("*.json")))>=100 or
@@ -470,6 +504,13 @@ def parse_request(frame):
         return request_id, "unsupported_version"
     if not isinstance(request["operation"], str) or not isinstance(request["params"], dict):
         return request_id, "invalid_request"
+    if request["operation"]=="qa.submit":
+        return request_id,"qa_submit" if validate_qa(request["params"]) else "invalid_request"
+    if request["operation"]=="qa.info":
+        return request_id,"qa_info" if set(request["params"])==set() else "invalid_request"
+    if request["operation"]=="qa.status":
+        p=request["params"]
+        return request_id,"qa_status" if set(p)=={"id"} and isinstance(p["id"],str) and JOB_ID.fullmatch(p["id"]) else "invalid_request"
     if request["operation"] == "hosting.submit":
         return request_id, "hosting_submit" if validate_hosting(request["params"]) else "invalid_request"
     if request["operation"] == "hosting.zones":
@@ -556,6 +597,7 @@ def handle_connection(conn, allowed_uid, deadline):
             if request_id is None:
                 return
 
+            qa_submit=outcome=="qa_submit";qa_query=outcome=="qa_status";qa_info_query=outcome=="qa_info"
             hosting_submit = outcome == "hosting_submit"
             hosting_query = outcome == "hosting_status"
             hosting_tls_query = outcome == "hosting_tls_status"
@@ -568,6 +610,8 @@ def handle_connection(conn, allowed_uid, deadline):
             status_query = outcome == "status"
             activation = outcome == "activation"
             operation = "python.activate" if activation else ("components.inventory" if outcome == "inventory" else "ping")
+            if qa_submit or qa_query or qa_info_query:
+                operation="qa.submit" if qa_submit else ("qa.status" if qa_query else "qa.info")
             if component_prepare or component_query:
                 operation = "components.prepare" if component_prepare else "components.status"
             if hosting_submit or hosting_query:
@@ -580,11 +624,14 @@ def handle_connection(conn, allowed_uid, deadline):
                 operation="hosting.zones"
             if data_submit or data_query:
                 operation = "site.data.submit" if data_submit else "site.data.status"
-            if outcome in ("inventory", "activation", "status", "component_prepare", "component_status", "data_submit", "data_status", "hosting_submit", "hosting_status", "hosting_tls_status", "hosting_publication_status", "hosting_zones"):
+            if outcome in ("inventory", "activation", "status", "component_prepare", "component_status", "data_submit", "data_status", "hosting_submit", "hosting_status", "hosting_tls_status", "hosting_publication_status", "hosting_zones", "qa_submit", "qa_status", "qa_info"):
                 outcome = "ok"
             response = {"version": VERSION, "request_id": request_id, "ok": outcome == "ok"}
             if outcome == "ok":
                 response["result"] = component_inventory() if operation == "components.inventory" else {"status": "ok"}
+                if qa_submit:response["result"]=queue_qa(request_id,json.loads(frame)["params"])
+                if qa_query:response["result"]=site_job_status(json.loads(frame)["params"]["id"],QA_RESULTS,"qa")
+                if qa_info_query:response["result"]=qa_info()
                 if status_query:
                     response["result"] = python_status(frame)
                 if activation:

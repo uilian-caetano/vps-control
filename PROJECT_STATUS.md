@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Fila de atualizacao QA independente - build 000159
+
+Protocolo estrito qa.submit/info/status, exclusao mutua com outras filas, service/timer independente fora do stop_panel, journal e resultado root, envelope cifrado e SHA exato, sem replay. Unidade condicionada a pedido para evitar consumo ocioso. Falta bootstrap, UI TOTP e homologacao.
+
 ## Transacao de atualizacao QA - build 000158
 
 Download verificado, stage privado e build crescente; lock de manutencao, fila vazia, inventario release/agent exato, backup SQLite root, atualizacao reversivel panel/agent, verificacao dos recursos e credenciais por identidade, rollback comprovado ou review. Ainda nao vinculado ao worker independente; nenhum deploy via GitHub executado. Teste stage CI Linux.
