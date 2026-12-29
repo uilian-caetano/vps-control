@@ -1,7 +1,11 @@
 import sys,unittest
+from unittest.mock import patch
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[2]/'installer/debian'))
 from site_sftp_systemd import verify_listener,parse_pids,no_connections
+import site_sftp_systemd as system
+from site_specs import SiteSpec
+from site_sftp_plan import mount_unit
 
 class SystemdPolicyTests(unittest.TestCase):
     def test_listener_is_exact_and_exclusive(self):
@@ -14,3 +18,14 @@ class SystemdPolicyTests(unittest.TestCase):
         for given in ('1234\n5555\n','5555','garbage',''):
             with self.assertRaises(RuntimeError):parse_pids(given,1234)
         with self.assertRaises(RuntimeError):no_connections('ESTAB 127.0.0.1:2222 ...')
+
+    def test_active_bind_uses_inode_proof_not_reported_what(self):
+        site=SiteSpec('fixture','fixture.test',local=True);name,body=mount_unit(site)
+        fields={'FragmentPath':str(system.UNIT_ROOT/name),'DropInPaths':'','Where':str(system.CHROOT/site.user/'public'),'What':'/dev/xvda3'}
+        with patch.object(system,'property_value',side_effect=lambda prop,unit:fields[prop]),patch.object(system,'check_file') as file,patch.object(system,'state',return_value='active'),patch.object(system,'check_mount',return_value={'mount_id':59}) as proof:
+            self.assertEqual(system.verify_mount_unit(site),name);file.assert_called_once_with(system.UNIT_ROOT/name,body.encode('ascii'));proof.assert_called_once_with(site)
+            proof.side_effect=RuntimeError('inode divergente')
+            with self.assertRaises(RuntimeError):system.verify_mount_unit(site)
+        with patch.object(system,'property_value',side_effect=lambda prop,unit:fields[prop]),patch.object(system,'check_file'),patch.object(system,'state',return_value='inactive'):
+            with self.assertRaises(RuntimeError):system.verify_mount_unit(site)
+            fields['What']=site.root;self.assertEqual(system.verify_mount_unit(site),name)

@@ -5,16 +5,20 @@ unique .test identities; uploaded fixture files are quarantined and UIDs
 retired. No external ports, DNS, administrative SSH or existing site data.
 Run only from a reviewed installed QA build with root operator confirmation.
 """
-import argparse,fcntl,grp,json,os,pwd,secrets,sqlite3,stat,subprocess,sys,tempfile,time,uuid
+import argparse,fcntl,grp,json,os,pwd,re,secrets,sqlite3,stat,subprocess,sys,tempfile,time,uuid
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 import bind_site_inventory as inventory
 import provision_site_account as accounts
 from site_specs import SiteSpec
 from site_publication_inventory import load
-from site_sftp_identity import STATE,require_revoked
-from site_sftp_store import read_registry
-from site_sftp_lifecycle import mutate,Runtime,histories
+from site_sftp_identity import STATE,require_revoked,verify_registered,live_identity
+from site_sftp_store import read_registry,read_bytes
+from site_sftp_lifecycle import mutate,Runtime,histories,CONFIG,UNITS
+from site_sftp_files import verify_actual
+from site_sftp_registry import validate
+from site_publication_journal import JOB
+import site_sftp_systemd as system
 from site_sftp_sshd import verify_hostkey,HOST
 from site_removal_quarantine import quarantine
 from site_hosting_transaction import require,directory,journal,sync_directory
@@ -27,12 +31,16 @@ REPORTS=Path('/var/lib/vps-control-sftp-smoke')
 def job():return str(uuid.uuid4())
 
 
-def preflight(confirm):
+def qa_boundary(confirm):
     require(confirm is True and os.geteuid()==0 and Path(__file__).resolve().parent==APP/'installer/debian','ensaio exige release QA instalada e confirmacao root')
     require(Path('/proc/1/comm').read_text().strip()=='systemd','systemd obrigatorio')
     auto=Path('/var/lib/vps-control-qa-updater/auto.json');info=auto.lstat()
     require(stat.S_ISREG(info.st_mode) and info.st_uid==0 and info.st_nlink==1 and stat.S_IMODE(info.st_mode)==0o640 and info.st_size<=4096,'estado QA invalido')
     value=json.loads(auto.read_text());require(value.get('status')=='waiting' and value.get('enabled') is True and type(value.get('next_check')) is int and value['next_check']>=int(time.time())+180,'aguarde proxima atualizacao QA antes do ensaio')
+
+
+def preflight(confirm):
+    qa_boundary(confirm)
     if os.path.lexists(STATE):require(not read_registry(STATE),'ensaio exige inventario SFTP vazio');histories(STATE)
     Runtime().verify([])
 
@@ -126,7 +134,71 @@ def execute(confirm):
     finally:inventory.DATABASE=previous
 
 
+def recovery_sites(report,rows,lifecycle):
+    """Only the exact disposable two-site fixture and initial failed grant."""
+    require(isinstance(report,dict) and report.get('status')=='review' and set(report)=={'status','sites','created'},'relatorio QA divergente')
+    names=report['sites']
+    require(isinstance(names,list) and len(names)==2 and all(isinstance(n,str) and re.fullmatch(r'sftpqa[0-9a-f]{8}',n) for n in names)
+            and len(set(names))==2 and report['created']==names,'identidades de ensaio divergentes')
+    require(len(rows)==2 and all(len(r)==4 and r[0] in names and isinstance(r[1],str)
+            and re.fullmatch(r'sftpqa[0-9a-f]{12}\.test',r[1]) and r[2:]==(1,'reserved') for r in rows),'inventario fixture divergente')
+    require({r[0] for r in rows}==set(names),'fixture incompleta')
+    require(isinstance(lifecycle,dict) and set(lifecycle)=={'status','old','new'} and lifecycle['status']=='review'
+            and lifecycle['old']==[],'operacao anterior nao e grant inicial')
+    new=validate(lifecycle['new'])
+    require(len(new)==1 and new[0]['slug']==names[0] and new[0]['local'] is True
+            and (new[0]['slug'],new[0]['domain'],1,'reserved') in rows,'grant nao pertence ao fixture')
+    return names,new
+
+
+def recover(report_id,transaction_id,confirm):
+    """Explicit rollback of the single initial QA grant, not a generic replay."""
+    qa_boundary(confirm);require(JOB.fullmatch(report_id) and JOB.fullmatch(transaction_id),'ids de recuperacao invalidos')
+    directory(REPORTS,private=True);folder=REPORTS/report_id;directory(folder,private=True)
+    directory(STATE,private=True);history=STATE/'transactions';directory(history,private=True)
+    tx=history/transaction_id;directory(tx,private=True)
+    require(list(history.iterdir())==[tx],'historico SFTP adicional; revisao')
+    report_path=folder/'report.json';marker=tx/'lifecycle.json';db_path=folder/'fixture.sqlite3'
+    def action():
+        report=json.loads(read_bytes(report_path,0o600,8192));value=json.loads(read_bytes(marker,0o600))
+        inventory.safe_database(db_path)
+        with inventory.connect(db_path,True) as fdb:
+            rows=fdb.execute('SELECT slug,primary_domain,local_only,state FROM sites ORDER BY id').fetchall()
+        names,new=recovery_sites(report,rows,value)
+        # Independently exclude all actual panel sites and domains.
+        inventory.safe_database(inventory.DATABASE)
+        with inventory.connect(inventory.DATABASE,True) as real:
+            for slug,domain,_,_ in rows:
+                require(real.execute('SELECT 1 FROM sites WHERE slug=? OR primary_domain=?',(slug,domain)).fetchone() is None
+                        and real.execute('SELECT 1 FROM site_domains WHERE domain=?',(domain,)).fetchone() is None,'site real encontrado')
+        require(read_registry(STATE)==[] and not os.path.lexists(tx/'rollback'),'registro ou rollback anterior existe')
+        forward=tx/'forward';directory(forward,private=True)
+        require(json.loads(read_bytes(forward/'transaction.json',0o600)).get('status')=='staged','projecao forward nao comprovada')
+        verify_actual(CONFIG,UNITS,new);system.require_stopped()
+        original=inventory.DATABASE
+        try:
+            inventory.DATABASE=db_path
+            targets=[load(slug)[0] for slug in names]
+            verify_registered(new,live_identity)
+            # Exact bind proof; never force-unmount an unknown resource.
+            for site in system.sites(new):system.verify_mount_unit(site);system.check_mount(site)
+            Runtime().restore([],new,tx/'rollback');Runtime().verify([])
+            require(read_registry(STATE)==[],'registro SFTP nao vazio')
+            journal(marker,{**value,'status':'rolled_back'})
+            for target in targets:retire(target)
+            archived=folder/'recovered.sqlite3';require(not os.path.lexists(archived),'fixture arquivada existente')
+            os.rename(db_path,archived);sync_directory(folder)
+            journal(report_path,{**report,'status':'recovered','rollback_proven':True,'fixtures_retired':True})
+        finally:inventory.DATABASE=original
+    locked(action)
+    print('OK rollback QA comprovado; dois fixtures aposentados e arquivados')
+
+
 if __name__=='__main__':
-    p=argparse.ArgumentParser();p.add_argument('--confirm-qa',action='store_true');a=p.parse_args()
-    try:execute(a.confirm_qa)
+    p=argparse.ArgumentParser();p.add_argument('--confirm-qa',action='store_true');p.add_argument('--recover-report');p.add_argument('--recover-transaction');a=p.parse_args()
+    try:
+        if a.recover_report or a.recover_transaction:
+            require(isinstance(a.recover_report,str) and isinstance(a.recover_transaction,str),'informe ambos os ids')
+            recover(a.recover_report,a.recover_transaction,a.confirm_qa)
+        else:execute(a.confirm_qa)
     except (OSError,RuntimeError,ValueError,sqlite3.Error,subprocess.SubprocessError):sys.exit('FALHA: ensaio SFTP QA requer revisao; preserve fixture')

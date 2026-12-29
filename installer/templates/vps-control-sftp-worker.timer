@@ -1,0 +1,7 @@
+[Unit]
+Description=Process authorized SFTP access jobs
+[Timer]
+OnBootSec=30s
+OnUnitInactiveSec=20s
+[Install]
+WantedBy=timers.target

@@ -1,5 +1,11 @@
 # Estado do projeto
 
+## Bootstrap condicionado do worker SFTP - build 000184
+
+Bootstrap root permitido somente apos relatorio QA completo de duas contas e inventario vazio, verifica release ativa, unidades exatas e timer condicionado a fila; sandbox com caminhos delimitados, metadata root:agent sem chave privada. Nao inicia sshd nem abre porta. 183 inclui correcoes de arquivos/dominio, testes locais PHP e protocolo passaram. 183 autoinstalada as 16h34 (transacao done sem job manual, SQLite ok, HTTPS dos dois sites 200). Listagem e leitura reais via fila PHP do fixture passaram. Ensaio SFTP 183 parou antes de abrir daemon: systemd muda What do bind ativo para dispositivo de bloco, mas inode e flags coincidiram. 184 valida unidade exata mais prova real de inode/flags para bind ativo; inclui recuperacao estrita de grant inicial de dois fixtures, preservando arquivos em quarentena e registro. Sem reteste/ativacao de worker ainda; CI exata 183 passou quatro workflows PR e quatro push. 29 testes SFTP e 19 integracao (1 skip) locais passaram.
+
+Pedido do mantenedor 29/12: Python deve estar disponivel por padrao para dominios e subdominios; quando escolhido como stack, preparar e ativar aplicacao isolada automaticamente no cadastro, respeitando a capacidade da VPS e preservando sites PHP/estaticos. Implementacao e homologacao pendentes.
+
 ## Operacoes de arquivos e dominios - build 000183
 
 Mantenedor encontrou operacao recusada/worker indisponivel. VPS180 timer/worker e fila ativos, listagem real nao destrutiva do fixture passou; log agente invalid_request. Normaliza apenas caminho absoluto da pasta public do site selecionado e caminho relativo valido; recusa travessia/outro site, confirma host exato mesmo URL colada sem caminho/porta, mensagens de validacao/fila ocupada especificas. Resultados Arquivos/SQLite atualizam so o bloco, sem apagar formularios. CI e teste real pendentes.

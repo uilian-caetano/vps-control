@@ -11,7 +11,7 @@ from site_sftp_plan import ROOT,mount_unit
 from site_sftp_registry import SERVICE,validate
 from site_sftp_mount import root_create,root_dir,mountinfo,mount_record
 from site_sftp_identity import check_mount
-from site_hosting_transaction import require,directory,sync_directory
+from site_hosting_transaction import require,directory,sync_directory,check_file
 
 UNIT_ROOT=Path('/etc/systemd/system')
 CHROOT=Path(ROOT)
@@ -73,9 +73,17 @@ def property_value(name,unit=SERVICE):return ctl('show',unit,'-p',name,'--value'
 
 
 def verify_mount_unit(site):
-    name,_=mount_unit(site);target=CHROOT/site.user/'public'
+    name,body=mount_unit(site);target=CHROOT/site.user/'public'
     require(property_value('FragmentPath',name)==str(UNIT_ROOT/name) and not property_value('DropInPaths',name),'unidade mount nao gerenciada')
-    require(property_value('What',name)==site.root and property_value('Where',name)==str(target),'origem/destino mount divergentes')
+    check_file(UNIT_ROOT/name,body.encode('ascii'))
+    require(property_value('Where',name)==str(target),'destino mount divergente')
+    observed=state(name)
+    # systemd replaces What with the backing block device after a bind
+    # becomes active. Prove the actual mount's device/inode and flags,
+    # rather than accepting either an arbitrary source or a device name.
+    if observed=='active':check_mount(site)
+    else:
+        require(observed in {'inactive','unknown'} and property_value('What',name)==site.root,'origem mount divergente')
     return name
 
 
