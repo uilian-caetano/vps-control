@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Validacao OpenSSH SFTP dedicada - build 000177
+
+Chave Ed25519 de host exclusiva, nunca substituir chave existente; par verificado via ssh-keygen -y, root e confirmacao para gerar. OpenSSH -G real valida politica efetiva de bind loopback, usuarios exatos, chroot, sem senha/shell/forwarding; -t/-T antes de ativar servico. Testes locais com OpenSSH real e chaves descartaveis; ainda sem gerar chave ou iniciar daemon na VPS.
+
 ## Projecao transacional dos arquivos SFTP - build 000176
 
 Configuracao dedicada, chaves e unidades exatas somente apos daemon parado e candidato validado. Journal privado com SHA/modos, backup staged antes, recusa recursos externos, rollback reverso de falha parcial e estado review em incerteza; sem alterar SSH administrativo, montar ou iniciar servico real. Testes descartaveis de inclusao, rotacao, revogacao e rollback.
