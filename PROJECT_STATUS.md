@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Credencial QA exclusiva - build 000157
+
+Ingresso RSA separado, envelope cifrado, armazena token fine-grained read-only em root0600 apos verificar repo e Actions, nao sobrescreve, nunca inclui segredo em argumento ou log. Nenhuma credencial real criada; falta integracao UI e worker independente. Teste POSIX de permissao CI.
+
 ## Cliente GitHub QA - build 000156
 
 Cliente HTTPS host fixo, token fine-grained apenas em header API, lista CI e download oficial com redirect CDN Azure GitHub validado e sem Authorization, limites de bytes e checksum. Evidencia redirect real e rede VPS HTTPS verificadas. Repo configurado PUBLICO (corrigido entendimento anterior; usuario consultado sobre privacidade, sem mudar visibilidade). Nenhum novo token gravado. Testes sinteticos.
