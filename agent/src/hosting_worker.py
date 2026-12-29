@@ -27,6 +27,8 @@ def command(params):
     slug = params["slug"]
     if params["action"] == "reserve":
         return ["/usr/bin/python3", "-I", "-B", str(base/"bind_site_inventory.py"), "reserve", slug]
+    if params["action"] == "dns-configure":
+        return ["/usr/bin/python3", "-I", "-B", str(base/"site_cloudflare_admin.py"), "configure-envelope", "--confirm"]
     if params["action"] == "dns-create":
         return ["/usr/bin/python3", "-I", "-B", str(base/"site_cloudflare_admin.py"), "create", slug, "--confirm"]
     if params["action"] == "tls-enable":
@@ -47,7 +49,11 @@ def execute(params):
                     or info.st_nlink != 1 or info.st_mode & 0o022):
                 raise RuntimeError("unsafe maintenance lock")
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        subprocess.run(args, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+        # Ciphertext only is written to stdin; credentials never enter argv,
+        # stdout, stderr, request logs or the unprivileged queue in plaintext.
+        input_options = ({"input":json.dumps(params,separators=(",",":")).encode("ascii")}
+                         if params["action"]=="dns-configure" else {"stdin":subprocess.DEVNULL})
+        subprocess.run(args, **input_options, stdout=subprocess.DEVNULL,
                        stderr=subprocess.DEVNULL, check=True, timeout=180, env=ENV)
     finally:
         if lock is not None:

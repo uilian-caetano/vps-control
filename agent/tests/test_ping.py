@@ -81,6 +81,14 @@ class ProtocolTests(unittest.TestCase):
         self.assertEqual(server.parse_request(wire(request)),(REQUEST_ID,"hosting_status"))
         self.assertEqual(server.parse_request(wire(request|{"params":{"id":"../secret"}})),(REQUEST_ID,"invalid_request"))
 
+    def test_cloudflare_configure_ciphertext_only(self):
+        params={"slug":"sample","action":"dns-configure","zone_name":"example.net","zone_id":"a"*32,"ciphertext":"A"*512}
+        request=PING|{"operation":"hosting.submit","params":params}
+        self.assertEqual(server.parse_request(wire(request)),(REQUEST_ID,"hosting_submit"))
+        for bad in (params|{"token":"secret"},params|{"ciphertext":"plaintext-token"},params|{"slug":"../secret"},
+                    params|{"zone_id":"wrong"},params|{"zone_name":"example.net;id"}):
+            self.assertEqual(server.parse_request(wire(request|{"params":bad})),(REQUEST_ID,"invalid_request"))
+
     def test_tls_status_contract(self):
         req=PING|{"operation":"hosting.tls-status","params":{"slugs":["sample","site-two"]}}
         self.assertEqual(server.parse_request(wire(req)),(REQUEST_ID,"hosting_tls_status"))

@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Fila Cloudflare cifrada - build 000111
+
+Agente aceita operacao dns-configure apenas com slug/zone/id e envelope fixo de 512 caracteres, sem campo token; worker envia JSON cifrado por stdin ao adaptador root, sem logs/argv/saida, e preserva fila e status existentes. Instalacao/atualizacao com worker prepara par de chaves root idempotente. Onze testes de protocolo local aprovados; teste worker POSIX e CI pendentes; falta formulario, TOTP e exibicao de estado. Nenhuma alteracao remota.
+
 ## Configuracao Cloudflare root por envelope - build 000110
 
 Fluxo Web futuro recebe apenas envelope cifrado, zona/ID e slug; root decifra via stdin, seleciona nomes da conta publica reservada do inventario, verifica conta, zona, registros e conflitos, grava credencial e allowlist somente root 0600. Configurador terminal reutiliza mesma fronteira e mantém confirmacao. Testes portateis e interop PHP/OpenSSL POSIX preparados. Sem alteracao remota. Falta integrar fila, TOTP/CSRF, aba e inicializacao de chave.

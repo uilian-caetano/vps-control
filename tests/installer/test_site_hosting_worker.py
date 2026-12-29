@@ -31,6 +31,18 @@ class HostingWorkerTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 worker.command(invalid)
 
+    def test_cloudflare_envelope_stdin_only(self):
+        params={"slug":"sample","action":"dns-configure","zone_name":"example.net",
+                "zone_id":"a"*32,"ciphertext":"A"*512}
+        with patch.object(worker.subprocess,"run") as run:
+            worker.execute(params)
+            args=run.call_args.args[0]
+            self.assertEqual(args[4:],["configure-envelope","--confirm"])
+            self.assertNotIn(params["ciphertext"],args)
+            self.assertEqual(json.loads(run.call_args.kwargs["input"]),params)
+            self.assertEqual(run.call_args.kwargs["stdout"],subprocess.DEVNULL)
+            self.assertEqual(run.call_args.kwargs["stderr"],subprocess.DEVNULL)
+
     @unittest.skipUnless(sys.platform.startswith("linux"), "POSIX queue")
     def test_running_and_failed_do_not_repeat(self):
         job="4a1be4bf-8a33-4511-82fa-e9b6ce567193"

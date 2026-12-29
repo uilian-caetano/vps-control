@@ -266,6 +266,9 @@ def prepare_hosting_state():
 
 def activate():
     prepare_hosting_state()
+    if set(HOSTING_UNITS) <= set(UNITS):
+        from cloudflare_ingress import initialize
+        initialize()
     systemctl("enable", "--now", WEB_UNIT)
     for _ in range(50):
         try:

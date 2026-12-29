@@ -235,10 +235,17 @@ def validate_site_data(p):
 
 
 def validate_hosting(params):
-    return (isinstance(params, dict) and set(params) == {"slug", "action"}
-            and isinstance(params["slug"], str) and isinstance(params["action"], str)
-            and re.fullmatch(r"[a-z][a-z0-9-]{1,18}[a-z0-9]", params["slug"]) is not None
-            and params["action"] in ("reserve", "activate", "dns-create", "tls-enable"))
+    if (not isinstance(params,dict) or not isinstance(params.get("slug"),str)
+            or not re.fullmatch(r"[a-z][a-z0-9-]{1,18}[a-z0-9]",params["slug"])
+            or not isinstance(params.get("action"),str)):
+        return False
+    if params["action"]=="dns-configure":
+        return (set(params)=={"slug","action","zone_name","zone_id","ciphertext"}
+                and isinstance(params["zone_name"],str) and 1<=len(params["zone_name"])<=253
+                and re.fullmatch(r"[a-z0-9.-]+",params["zone_name"]) is not None
+                and isinstance(params["zone_id"],str) and re.fullmatch(r"[a-f0-9]{32}",params["zone_id"]) is not None
+                and isinstance(params["ciphertext"],str) and re.fullmatch(r"[A-Za-z0-9+/]{512}",params["ciphertext"]) is not None)
+    return set(params)=={"slug","action"} and params["action"] in ("reserve","activate","dns-create","tls-enable")
 
 
 def queue_site_data(request_id, params):
