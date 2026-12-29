@@ -39,6 +39,7 @@ PHP = "/usr/bin/php8.4"
 RUNUSER = "/usr/sbin/runuser"
 
 FILES = (
+    "src/app/DisplayTime.php",
     "src/app/LocalHealth.php",
     "src/resources/health.php",
     "src/resources/qrcode.js",

@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Fixture do horario local - build 000154
+
+CI base 152/153 falhou porque smoke copiava lista explicita e faltava DisplayTime.php. Incluido na fixture de painel e na instalacao legada de dashboard. Nenhum teste desativado. Atualizacao desenvolvida na nuvem.
+
 ## Checkout Git na nuvem - build 000153
 
 Clone privado feature/lite-qa validado no Linux cloud, leitura Git funciona e testes portateis da remocao/worker aprovados. Push CLI direto pede autenticacao; publicacao por conector GitHub, sem force, commit e SHA verificados. Deploy da VPS ainda depende de mecanismo dedicado, menor privilegio e autorizacao. QA 146 permanece ativa; CI 152 e teste real de remocao pendentes.
