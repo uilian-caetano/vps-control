@@ -107,6 +107,16 @@ def main():
         script.write_text("<?php file_put_contents(__DIR__ . '/owner.probe', 'x'); echo 'site ready';\n")
         os.chown(script, user.pw_uid, web_gid)
         script.chmod(0o640)
+        private = work / "data"
+        private.mkdir(mode=0o700)
+        os.chown(private, user.pw_uid, user.pw_gid)
+        counter = public / "counter.php"
+        counter.write_text("<?php $db=new PDO('sqlite:'.__DIR__.'/../data/counter.sqlite3'); "
+                           "$db->exec('CREATE TABLE IF NOT EXISTS counter(value INTEGER NOT NULL)'); "
+                           "$db->exec('INSERT INTO counter VALUES(1)'); "
+                           "echo $db->query('SELECT COUNT(*) FROM counter')->fetchColumn();")
+        os.chown(counter, user.pw_uid, web_gid)
+        counter.chmod(0o640)
         for name, content in (("demo.html", "<p>site static</p>"), ("style.css", "body{color:#123}"),
                               (".private.php", "<?php echo 'must not run';")):
             asset = public / name
@@ -122,6 +132,7 @@ def main():
             port = reserved.getsockname()[1]
         pool = replace_once(site.fpm_pool(), site.socket, str(endpoint))
         pool = replace_once(pool, site.root, str(public))
+        pool = replace_once(pool, site.data_root, str(private))
         pool_file = work / "pool.conf"
         pool_file.write_text(pool)
         fpm_file = work / "fpm.conf"
@@ -189,6 +200,17 @@ def main():
                                 require(b"must not run" not in data, "arquivo privado executado")
                         finally:
                             connection.close()
+                for index, domain in enumerate(domains, 1):
+                    connection=http.client.HTTPConnection("127.0.0.1",port,timeout=5)
+                    try:
+                        connection.request("GET","/counter.php",headers={"Host":domain})
+                        response=connection.getresponse()
+                        require(response.status==200 and response.read(100)==str(index).encode(),
+                                "SQLite counter did not persist across aliases")
+                    finally:
+                        connection.close()
+                require((private/"counter.sqlite3").stat().st_uid==user.pw_uid,
+                        "SQLite file owned by unexpected account")
                 marker = public / "owner.probe"
                 require(marker.is_file() and marker.stat().st_uid == user.pw_uid,
                         "PHP não executou sob UID do site")

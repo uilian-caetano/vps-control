@@ -1,6 +1,8 @@
 # Estado do projeto
 
-## Etapa 1 retomada para entrega agrupada · 0.4.0-alpha.1 · build 000086
+## Etapa 1 retomada para entrega agrupada · 0.4.0-alpha.1 · build 000087
+
+Build 000087: ensaio CI da árvore exata 000074 para candidato e rollback com dados sintéticos e callbacks de serviço simulados; teste real Nginx/PHP-FPM temporário com SQLite persistente entre aliases. CI das builds 000085/86 aprovado nas quatro suítes PR. Nenhuma alteração na VPS. CI do candidato pendente.
 
 Build 000086: preparação root de PHP-FPM global com verificação do pool original Debian, backup privado, pool ocioso de socket root, IP aprovado e margem mínima de RAM. Restauração do estado mascarado somente sem pools de sites; capacidade reavaliada na ativação. Três testes portáteis de política passaram; três ensaios da transação em diretório descartável e CI pendentes. CI das builds 000082–000084 aprovado nas quatro suítes PR; build 000085 aguarda suíte base. Sem alteração na VPS.
 

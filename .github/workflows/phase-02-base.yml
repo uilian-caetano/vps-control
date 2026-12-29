@@ -57,6 +57,7 @@ jobs:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
         with:
           persist-credentials: false
+          fetch-depth: 0
       - name: Testar migração, concorrência e restauração
         run: |
           COMPOSER_ALLOW_SUPERUSER=1 bash installer/debian/package.sh /tmp/dist
@@ -65,6 +66,11 @@ jobs:
           test ! -e /tmp/review/.local
           test -z "$(find /tmp/review -mindepth 1 -perm /022 -print -quit)"
           python3 -I -B tests/integration/panel_release_test.py
+          mkdir /tmp/legacy74
+          git -c safe.directory="$PWD" archive 2f2367a059429aff23232e6134067877dc230d10 | tar -x -C /tmp/legacy74
+          cmp /tmp/legacy74/composer.lock /tmp/review/composer.lock
+          cp -a /tmp/review/vendor /tmp/legacy74/vendor
+          python3 -I -B tests/integration/upgrade_074_smoke.py /tmp/legacy74 /tmp/review
           python3 -I -B tests/integration/python_activation_test.py
           python3 -I -B tests/installer/test_prepare_host.py
           python3 -I -B - <<'PY'
