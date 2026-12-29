@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Escopo de zona Cloudflare - build 000120
+
+Renovacao simulada do novo certificado QA cf-teste passou e gancho retornou renewed; timer ativo, site HTTPS preservado. Politica de token por zona distingue explicitamente allowlist legado de modo zona, recusa nomes fora do sufixo exato, zona filha mais especifica prevalece sem fallback apos recusa, rejeita aliases em zonas distintas nesta etapa. Nenhuma credencial existente ampliada; falta registro seguro de varias zonas/configuracao UI, journal de propriedade DNS e integracao fluxo.
+
 ## Diario privado da publicacao - build 000119
 
 Build 000117 homologada na VPS QA apos todas as suites CI passarem; rollback HTTP preservado, nova ativacao pelo agente aprovada. PHP/SQLite do subdominio de teste servidos apos corrigir grupo do unico fixture index.php. DNS Cloudflare e SSL real validaram cf-teste.cdns.dev.br ate 29/03/2027, timer Certbot ativo. Credencial existente preservada sem leitura. Build 119 adiciona journal atomico root vinculado ao fingerprint e job, etapas pending/running/done/failed/review; falha incerta nao repete e apenas nova tentativa verificada retoma etapa. Falta ligar adaptador/worker/status/UI/remocao.

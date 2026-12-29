@@ -13,6 +13,7 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from site_cloudflare import Cloudflare
+from site_cloudflare_zone_policy import ZonePolicy
 from site_specs import SiteSpec, domain_name
 
 CONFIG = Path("/etc/vps-control-panel/cloudflare.json")
@@ -41,25 +42,15 @@ def secure_read(path, limit):
 
 
 def validate_config(config):
-    if (not isinstance(config, dict)
-            or set(config) != {"zone_id", "zone_name", "allowed_domains"}
-            or not isinstance(config["allowed_domains"], list)
-            or not 1 <= len(config["allowed_domains"]) <= 100):
-        raise ValueError("configuracao de zona Cloudflare invalida")
-    zone = domain_name(config["zone_name"])
-    domains = [domain_name(name) for name in config["allowed_domains"]]
-    if len(set(domains)) != len(domains) or any(
-            name != zone and not name.endswith("." + zone) for name in domains):
-        raise ValueError("lista de dominios aprovados invalida")
-    return set(domains)
+    return set(ZonePolicy.parse(config).allowed_domains)
 
 
 def operation(site, names, ips, config, token, *, apply=False, client_type=Cloudflare):
     """Plan all names before any mutation; stop on inconclusive results."""
-    allowed = validate_config(config)
+    policy = ZonePolicy.parse(config)
     if (not isinstance(site, SiteSpec) or site.local or not isinstance(names, list)
             or not 1 <= len(names) <= 10 or len(set(names)) != len(names)
-            or site.domain not in names or not set(names) <= allowed
+            or site.domain not in names or not all(policy.permits(name) for name in names)
             or type(apply) is not bool):
         raise ValueError("site ou dominio nao aprovado para Cloudflare")
     client = client_type(token, config["zone_id"], config["zone_name"])
@@ -102,12 +93,13 @@ def execute(slug, apply):
 
 
 def verify_setup(config, token, reserved_names, occupied_names, *, client_type=Cloudflare):
-    allowed=validate_config(config)
+    policy=ZonePolicy.parse(config)
+    allowed=set(policy.allowed_domains)
     if not allowed <= reserved_names or allowed & occupied_names:
         raise ValueError("somente nomes reservados e ainda nao publicados")
     client=client_type(token,config["zone_id"],config["zone_name"])
     client.verify_zone()
-    for name in sorted(allowed):client.records(name)
+    for name in sorted(allowed | ({policy.zone_name} if policy.mode=="zone" else set())):client.records(name)
     return allowed
 
 
