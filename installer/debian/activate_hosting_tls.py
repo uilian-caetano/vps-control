@@ -209,6 +209,8 @@ def activate(slug):
                       prepare_challenge=prepare_challenge,syntax=hosting.syntax,reload_nginx=reload_nginx,
                       probe_http=probe_http,issue=issue,verify_certificate=verify_certificate,
                       probe_https=lambda c: probe_https(c,site))
+        from site_tls_renew_hook import install_hook
+        install_hook()
         return result
     finally:
         os.close(fd)

@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Gancho de renovacao Certbot · build 000098
+
+Build 000098: apos ativar/adotar SSL, instala exclusivamente gancho Certbot root de deploy; ignora linhagens externas, evita reentrar na trava na emissao inicial, confirma inventario, journal, configuracao canonica, cadeia e fingerprint antes/depois do reload Nginx. Gancho divergente recusado. Documentacao HOSTING_SSL e dois testes POSIX adicionados; sintaxe aprovada localmente, CI pendente. CI da 000095 aprovado nas quatro suites PR; 000096/97/98 a conferir. Proximo: CI verde, implantar pacote agrupado na QA preservando site real e porta 8443, adotar TLS via fila/worker, testar renovacao a seco e registrar status. Depois demais modulos do roadmap. Nenhuma alteracao remota nesta build.
+
 ## SSL administrativo e sandbox · build 000097
 
 Build 000097: acao Ativar SSL (HTTPS) habilitada para site publico ativo, confirmacao e TOTP pelo fluxo protegido, comando fixo por slug. Estado Publicado nao afirma SSL sem evidencia. PHP sites-only e nove testes portateis de protocolo aprovados. Worker recebe apenas os caminhos de estado ACME/Certbot necessarios; instalador prepara webroot root 0755, inclusive respeitando umask restritiva. Atualizacao e rollback de unidade limitados a acrescentar os tres caminhos exatos ao worker de hospedagem, demais restricoes preservadas. Sintaxe local aprovada, CI Debian pendente. Falta validar unidade e adocao TLS na VPS, gancho de renovacao, status SSL e restante dos modulos. Nenhum certificado ou configuracao remota alterados.
