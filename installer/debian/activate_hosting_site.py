@@ -187,7 +187,7 @@ def probe(site, candidate):
         run(*args, "remove")
 
 
-def enable(slug):
+def enable(slug,*,expected_fingerprint=None):
     require(os.geteuid() == 0, "requer root")
     SiteSpec(slug, "probe.example.com")
     fd = os.open(LOCK, os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600)
@@ -198,6 +198,10 @@ def enable(slug):
         fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
         STATE.mkdir(mode=0o700, exist_ok=True)
         site, names, occupied, _ = load(slug)
+        if expected_fingerprint is not None:
+            from site_publication_inventory import load as publication_load
+            target,_,_=publication_load(slug)
+            require(target.fingerprint==expected_fingerprint and target.site==site and list(target.names)==sorted(names),"inventario mudou apos autorizacao")
         ips = read_ips()
         answers = dns_answers(site, names)
 

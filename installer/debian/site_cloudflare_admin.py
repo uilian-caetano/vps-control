@@ -69,7 +69,7 @@ def operation(site, names, ips, config, token, *, apply=False, client_type=Cloud
     return {"domains": sorted(names), "created_count": created, "written": True}
 
 
-def execute(slug, apply):
+def execute(slug, apply, *, expected_fingerprint=None):
     import fcntl
     from activate_hosting_site import LOCK, load, read_ips, verify_account
     if os.geteuid() != 0:
@@ -104,6 +104,8 @@ def execute(slug, apply):
                 current=[v[0] for v in db.execute("SELECT domain FROM site_domains WHERE site_id=? ORDER BY domain",(row[0],))]
                 if current!=sorted(names):raise ValueError("nomes alterados")
                 target=PublicationTarget(row[0],row[1],site,tuple(current))
+            if expected_fingerprint is not None and target.fingerprint!=expected_fingerprint:
+                raise ValueError("inventario mudou apos autorizacao")
             # Only the returned and independently re-queried ID of a new
             # record is recorded. Legacy/preexisting records remain unowned.
             ownership=DnsOwnership(target,ZonePolicy.parse(config),ips)

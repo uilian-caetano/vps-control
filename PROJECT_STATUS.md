@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Orquestrador root segmentado - build 000124
+
+Execucao de uma etapa por invocacao, target fingerprint verificado antes/depois, journal seguro e job imutavel durante continuacao. Reserva, DNS, HTTP e SSL chamam adaptadores fixos; registros DNS preexistentes podem pular criacao apos prova independente. Apenas propagacao DNS confirmada sem resolucao permite retry nesta etapa; falha incerta permanece review. Adapters verificam fingerprint dentro da manutencao. Testes simulados; falta ligar fila/worker/status/UI e recuperacao de rollback HTTP/TLS. CI 122 PR completo aprovado, 123 Fase04 aprovado. Sem mudanca remota.
+
 ## Evidencias da publicacao e SFTP planejado - build 000123
 
 Adaptador somente leitura amarra alvo do SQLite ao fingerprint, verifica conta, DNS independente, journals e hashes HTTP/TLS e metadata do certificado. Nao altera VPS; prova viva continua obrigatoria nos adaptadores. Testes portateis de snapshot, identidade e DNS. Pedido 12:43: SFTP por usuario/site para FileZilla/WinSCP, decisao 015 documenta chroot root-owned, sem shell, arquivos public isolados, revogacao e testes, nao alterar SSH admin sem aprovacao.

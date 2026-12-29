@@ -177,7 +177,7 @@ def reload_nginx():
     time.sleep(1)
 
 
-def activate(slug):
+def activate(slug,*,expected_fingerprint=None):
     require(os.geteuid() == 0, "requer root")
     SiteSpec(slug,"probe.example.net")
     fd = os.open(hosting.LOCK, os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600)
@@ -187,6 +187,10 @@ def activate(slug):
                 and not info.st_mode&0o022,"trava de manutencao insegura")
         fcntl.flock(fd,fcntl.LOCK_EX|fcntl.LOCK_NB)
         site,names,occupied,status = active(slug)
+        if expected_fingerprint is not None:
+            from site_publication_inventory import load as publication_load
+            target,_,_=publication_load(slug)
+            require(target.fingerprint==expected_fingerprint and target.site==site and list(target.names)==sorted(names),"inventario mudou apos autorizacao")
         email = contact()
         candidate = plan(site,names,hosting.read_ips(),hosting.dns_answers(site,names),occupied,contact=email)
         old_record = read_record(hosting.STATE/(slug+".json"))
