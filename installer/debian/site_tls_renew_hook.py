@@ -71,6 +71,11 @@ def renewed(lineage, domains):
                 or info.st_nlink != 1 or info.st_mode & 0o022):
             raise RuntimeError("trava de manutencao insegura")
         fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        from site_publication_inventory import load
+        target,status,occupied=load(slug)
+        if target.runtime!="php":
+            from activate_python_tls import renew_locked
+            return renew_locked(target,status,occupied,lineage,domains)
         site,names,occupied,_ = active(slug)
         candidate=plan(site,names,hosting.read_ips(),hosting.dns_answers(site,names),
                        occupied,contact=contact())

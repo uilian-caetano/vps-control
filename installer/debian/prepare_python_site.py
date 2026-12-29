@@ -34,6 +34,12 @@ subprocess.run(["/usr/bin/python3","-I","-B","-m","venv","--copies","--system-si
 """
 
 
+def starter_source(protocol,fingerprint=None):
+    if fingerprint is None:return STARTER[protocol]
+    from site_python_starter import starter
+    return starter(protocol,fingerprint)
+
+
 def site_inventory(slug):
     inventory.safe_database(inventory.DATABASE)
     with closing(inventory.connect(inventory.DATABASE,True)) as db:
@@ -98,7 +104,7 @@ def prepare(slug,protocol,*,expected_fingerprint=None):
             journal(marker,proof,initial=True);claimed=True
         # Run every file/venv creation as the assigned site, not as root.
         hosting.run("/usr/sbin/runuser","-u",site.user,"--","/usr/bin/python3","-I","-B","-c",_SCRIPT,
-                    str(root),slug,input=STARTER[protocol],timeout=120,
+                    str(root),slug,input=starter_source(protocol,expected_fingerprint),timeout=120,
                     stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
         for path in (root,root/".venv",root/".venv/bin"):
             i=path.lstat()

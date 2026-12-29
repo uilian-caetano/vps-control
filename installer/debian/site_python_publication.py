@@ -62,7 +62,7 @@ def plan(app,domains,ips,answers,occupied,*,contact=None):
     aliases=[replace(app,site=replace(app.site,domain=name)) for name in names]
     original='\n'.join(server(a,addresses) for a in aliases)
     challenge='\n'.join(server(a,addresses,challenge=True) for a in aliases)
-    secure='\n'.join(server(a,addresses,tls=True) for a in aliases)
+    secure='\n'.join(server(a,addresses,tls=True,challenge=True) for a in aliases)
     redirect='\n'.join(server(a,addresses,challenge=True,redirect=True) for a in aliases)
     units={name:body for name,body in app.render().items() if name.endswith(('.service','.socket'))}
     return {'slug':app.site.slug,'stack':'python-'+app.protocol,'entry':app.entry,
