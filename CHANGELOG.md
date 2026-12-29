@@ -1,5 +1,10 @@
 # Histórico de alterações
 
+## 0.4.0-alpha.1 · build 000073
+
+- Corrige validação da chave de backup fornecida pelo systemd via ACL, mantendo a chave original privada e as regras estritas de arquivos comuns.
+- Adiciona regressão da credencial root com ACL, backup e restauração sob UID dedicado.
+
 ## 0.4.0-alpha.1 · build 000072
 
 - Corrige bloqueio da dependência libsqlite3-0 na preparação da base Debian 13. Permite somente upgrade necessário junto a sqlite3 da mesma versão, após confirmação; fixa versões aprovadas e mantém demais bloqueios.

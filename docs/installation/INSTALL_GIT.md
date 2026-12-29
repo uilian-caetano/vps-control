@@ -1,6 +1,6 @@
 # Instalar VPS Control via Git — guia para iniciantes
 
-Entrega experimental 0.4.0-alpha.1, build 000072. Use apenas Debian 13 de testes, a partir de 1 GB RAM (piso detectado 900 MiB) e espaço suficiente. Não utilize aplicações ou dados de produção. Tenha snapshot recuperável. Nenhuma alteração de DNS será realizada.
+Entrega experimental 0.4.0-alpha.1, build 000073. Use apenas Debian 13 de testes, a partir de 1 GB RAM (piso detectado 900 MiB) e espaço suficiente. Não utilize aplicações ou dados de produção. Tenha snapshot recuperável. Nenhuma alteração de DNS será realizada.
 
 ## 1. Conectar ao servidor
 
@@ -45,6 +45,8 @@ Crie a senha administrativa quando solicitada. O usuário inicial é admin-vps. 
 O painel usa HTTPS local em 127.0.0.1:18443. No cliente SSH, configure encaminhamento local 18443 para 127.0.0.1:18443 no servidor, restrito ao loopback do computador. Mantenha SSH conectado e acesse https://127.0.0.1:18443/ no navegador. O certificado utiliza uma CA local: obtenha apenas /etc/vps-control-panel/tls/ca.crt pelo canal SSH verificado e confira sua origem antes de confiar nela. Nunca desative a validação TLS nem copie chaves privadas. Configure TOTP e preserve códigos de recuperação offline. Não abra 18443 no firewall ou proxy.
 
 ## 6. Em caso de erro
+
+Se a build 000072 criou o administrador, publicou `/etc/vps-control-panel/release.json` e parou ao ativar `vps-control-backups.service`, não repita setup nem recrie o administrador. Após revisar e verificar o CI da build 000073, gere um novo pacote a partir do Git (script `installer/debian/package.sh` com Composer e configuração isolada) e use `bash install.sh --update` dentro do pacote extraído. A manutenção preserva dados e configurações e verifica a ativação do backup. Mantenha snapshot recuperável, não modifique a chave original e não desabilite o backup. Se o manifesto estiver ausente, interrompa e diagnostique.
 
 Na build 000071, a preparação poderia recusar a atualização necessária de libsqlite3-0. A build 000072 permite somente essa atualização quando o plano inclui sqlite3 da mesma versão, após confirmação administrativa, sem liberar upgrades gerais. Se a tentativa anterior parou antes da instalação de agente ou painel, confira `dpkg --audit` e `bash install-from-git.sh --check`. Com dpkg íntegro e sem instalações parciais identificadas, atualize o checkout para o commit revisado, confira o CI e execute novamente o instalador; ele reaproveita as ferramentas APT instaladas e gera um novo pacote. Preserve os logs antigos.
 

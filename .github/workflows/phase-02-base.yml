@@ -53,7 +53,7 @@ jobs:
       - name: Preparar ferramentas descartáveis
         run: |
           apt-get update --error-on=any
-          apt-get install -y --no-install-recommends ca-certificates composer git nginx php8.4-cli php8.4-fpm php8.4-sqlite3 python3 systemd util-linux openssl unzip
+          apt-get install -y --no-install-recommends acl ca-certificates composer git nginx php8.4-cli php8.4-fpm php8.4-sqlite3 python3 systemd util-linux openssl unzip
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
         with:
           persist-credentials: false
@@ -97,6 +97,23 @@ jobs:
       - name: Exercitar Nginx, PHP-FPM e bootstrap em PTY
         run: |
           systemd-sysusers "$PWD/installer/templates/vps-control-sysusers.conf"
+          # Model systemd LoadCredential's root-owned, read-only ACL layout inside
+          # the disposable CI container (no systemd PID 1 here).
+          (
+            set -eu
+            mkdir -p /run/credentials
+            cred=/run/credentials/vps-control-backups.service
+            mkdir -m 0700 "$cred"
+            trap 'rm -f "$cred/backup.key"; rmdir "$cred"' EXIT
+            umask 077
+            head -c 32 /dev/urandom > "$cred/backup.key"
+            chmod 0400 "$cred/backup.key"
+            setfacl -m u:vps-control-panel:r-- "$cred/backup.key"
+            chmod 0500 "$cred"
+            setfacl -m u:vps-control-panel:r-x "$cred"
+            runuser -u vps-control-panel -- env CREDENTIALS_DIRECTORY="$cred" \
+              php8.4 "$PWD/tests/integration/panel_backup.php" --systemd-credential
+          )
           if ! python3 -I -B /tmp/review/installer/debian/install_panel_dev.py check-templates >/tmp/panel-dev-check.log 2>&1; then
             cat /tmp/panel-dev-check.log
             detail=$(tail -n 8 /tmp/panel-dev-check.log | tr '\n' ' ')

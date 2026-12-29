@@ -30,7 +30,34 @@ try {
         PanelBackup::execute('restore',$archive,$path,$key);
         throw new LogicException('Destino ocupado foi aceito');
     } catch (RuntimeException $error) {}
+    // A caller cannot opt an ordinary group-readable key into the systemd exception.
+    chmod($key,0440);
+    $previousCredential = getenv('CREDENTIALS_DIRECTORY');
+    putenv('CREDENTIALS_DIRECTORY='.$dir);
+    $refused = false;
+    try {
+        PanelBackup::execute('backup',$path,"$dir/unsafe.enc",$key);
+    } catch (RuntimeException $error) {
+        $refused = true;
+    } finally {
+        putenv($previousCredential === false ? 'CREDENTIALS_DIRECTORY' : 'CREDENTIALS_DIRECTORY='.$previousCredential);
+    }
+    if (!$refused || file_exists("$dir/unsafe.enc")) throw new LogicException('Chave comum insegura aceita');
     chmod($key,0400);
+    if (($argv[1]??'') === '--systemd-credential') {
+        $credential='/run/credentials/vps-control-backups.service/backup.key';
+        if (getenv('CREDENTIALS_DIRECTORY')!==dirname($credential) || posix_geteuid()===0
+            || fileowner($credential)!==0 || (fileperms($credential)&0777)!==0440) {
+            throw new LogicException('Fixture ACL de credencial divergente');
+        }
+        PanelBackup::execute('backup',$path,"$dir/systemd.enc",$credential);
+        PanelBackup::execute('restore',"$dir/systemd.enc","$dir/systemd.sqlite3",$credential);
+        $copy=PanelDatabase::open("$dir/systemd.sqlite3",true);
+        if ($copy->query('SELECT payload FROM content')->fetchColumn()!==$payload) {
+            throw new LogicException('Restauração com credencial systemd divergente');
+        }
+        echo "OK credencial root com ACL e restauração sob UID de serviço\n";
+    }
     for ($i=0;$i<8;++$i) {
         file_put_contents(sprintf('%s/panel-20200101-00000%d-abcdef012345.enc',$dir,$i),'old');
     }

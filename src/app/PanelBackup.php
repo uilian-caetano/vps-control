@@ -26,6 +26,30 @@ final class PanelBackup
             && $s['uid'] === posix_geteuid() && in_array($s['mode'] & 0777,[0400,0600],true));
     }
 
+    private static function keyFile(string $path): void
+    {
+        // systemd LoadCredential can retain root ownership and grant read access
+        // to the service UID via an ACL (stat then reports mode 0440).
+        // Limit this exception to the dedicated service credential directory.
+        $directory = '/run/credentials/vps-control-backups.service';
+        if ($path !== $directory.'/backup.key' || getenv('CREDENTIALS_DIRECTORY') !== $directory) {
+            self::privateFile($path);
+            return;
+        }
+        clearstatcache(true);
+        $parent = lstat($directory);
+        $s = lstat($path);
+        $uid = posix_geteuid();
+        self::check($parent !== false && $s !== false && realpath($directory) === $directory
+            && realpath($path) === $path && is_dir($directory) && !is_link($directory)
+            && is_file($path) && !is_link($path) && $s['nlink'] === 1
+            && ($parent['uid'] === 0 || $parent['uid'] === $uid)
+            && in_array($parent['mode'] & 07777, [0500,0550], true)
+            && (($s['uid'] === 0 && in_array($s['mode'] & 07777, [0400,0440], true))
+                || ($s['uid'] === $uid && ($s['mode'] & 07777) === 0400))
+            && is_readable($path));
+    }
+
     private static function validate(PDO $db): void
     {
         $db->exec('PRAGMA trusted_schema=OFF');
@@ -110,7 +134,7 @@ final class PanelBackup
         self::check(realpath($dir) === $dir && fileowner($dir) === posix_geteuid()
             && (fileperms($dir) & 0777) === 0700 && !file_exists($target) && !is_link($target));
         self::privateFile($source);
-        self::privateFile($keyPath);
+        self::keyFile($keyPath);
         self::check(filesize($keyPath) === 32 && filesize($source) <= self::LIMIT + 100000
             && disk_free_space($dir) > self::LIMIT * 2 + 1048576);
         $lock = fopen($dir, 'r');

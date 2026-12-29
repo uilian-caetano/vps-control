@@ -1,6 +1,8 @@
 # Estado do projeto
 
-## Entrega experimental da Etapa 1 encerrada para QA · 0.4.0-alpha.1 · build 000072
+## Entrega experimental da Etapa 1 encerrada para QA · 0.4.0-alpha.1 · build 000073
+
+Build 000073: corrigida a validação da credencial de backup entregue por LoadCredential do systemd. O rastreamento QA apontou a verificação de proprietário/modo da chave temporária; systemd pode manter root como proprietário e conceder leitura ao UID do serviço por ACL. A exceção fica limitada ao caminho e ambiente da unidade dedicada, sem liberar permissões das chaves comuns nem alterar a chave original. Teste de regressão com ACL em contêiner CI. Instalação 000072 já possui manifesto, administrador e esquema; usar atualização de código a partir do pacote 000073, não novo setup. CI e recuperação real pendentes.
 
 Build 000072: correção da instalação QA observada em Debian 13. A preparação da base permite exclusivamente a atualização necessária de libsqlite3-0 junto ao cliente sqlite3 da mesma versão, sem downgrade, com simulação, confirmação e versões fixadas. Outros upgrades e remoções permanecem bloqueados; componentes opcionais mantêm a política estrita. Teste de regressão adicionado. Build 000071 teve quatro suítes CI aprovadas, mas a instalação real parou antes da preparação do agente. CI 000072 e nova tentativa em QA pendentes.
 
