@@ -84,7 +84,7 @@ def read_manifest(path: Path) -> dict:
     require(isinstance(data, dict) and set(data) == {"slug", "domain", "status", "uid", "gid"},
             "Manifesto inválido")
     SiteSpec(data["slug"], data["domain"], local=True)
-    require(data["status"] in {"creating", "active", "reserved", "needs_review"},
+    require(data["status"] in {"creating", "active", "reserved", "needs_review", "retired"},
             "Estado inválido")
     return data
 
@@ -149,7 +149,8 @@ def install(site: SiteSpec) -> None:
     path = manifest_path(site.slug)
     require(existing(path) is None, "Identificador já reservado")
     for other in STATE.glob("*.json"):
-        require(read_manifest(other)["domain"] != site.domain, "Domínio já reservado")
+        previous=read_manifest(other)
+        require(previous["domain"] != site.domain or previous["status"]=="retired", "Domínio já reservado")
     for lookup in (pwd.getpwnam, grp.getgrnam):
         try:
             lookup(site.user)

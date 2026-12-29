@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Quarentena e UID aposentado - build 000137
+
+QA 000135 implantada 13:22 apos CI quatro PR/base push aprovados, backup privado, HTTPS anteriores e token/allowlist preservados; agente projeta zona cdns.dev.br allowlist, uilian DNS failed permanece intacto. Mantenedor orientado autorizar zona/TOTP e tentar novamente. Inicio de remocao: mover somente raiz verificada, sem seguir symlinks, mesmo filesystem, destino root 0700, rejeitar mounts dentro do site, verificar inode e sincronizar. Manifesto aceita retired para manter UID/slug reservados sem bloquear novo dominio com slug distinto. Falta transacao completa e UI. Testes sinteticos; nenhuma exclusao real.
+
 ## Exclusao DNS com propriedade exata - build 000136
 
 Primeira fronteira da remocao: metodo Cloudflare exige confirmacao, zona/site/IP/ID/TTL/proxy iguais a prova de propriedade, reconsulta antes e apos DELETE, preserva registro alterado ou preexistente com outro ID, resposta incerta exige revisao. Testes apenas sinteticos; nenhum DELETE real e nenhuma exclusao via painel ainda. Proximo transacao de remocao que desativa recursos exclusivos e guarda arquivos em quarentena privada, tombstone UID e inventario.
