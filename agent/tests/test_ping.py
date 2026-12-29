@@ -71,6 +71,7 @@ class ProtocolTests(unittest.TestCase):
         request=PING|{"operation":"hosting.submit","params":{"action":"reserve","slug":"sample"}}
         self.assertEqual(server.parse_request(wire(request)),(REQUEST_ID,"hosting_submit"))
         self.assertEqual(server.parse_request(wire(request|{"params":{"action":"activate","slug":"sample"}})),(REQUEST_ID,"hosting_submit"))
+        self.assertEqual(server.parse_request(wire(request|{"params":{"action":"dns-create","slug":"sample"}})),(REQUEST_ID,"hosting_submit"))
         for params in ({"slug":"sample","action":"shell"},{"slug":"../etc","action":"reserve"},
                        {"slug":"sample","action":"activate","domain":"other.test"},
                        {"slug":"sample","action":[]},{}):

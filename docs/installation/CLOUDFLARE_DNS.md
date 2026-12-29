@@ -24,7 +24,7 @@ existentes divergentes (inclusive proxied) exigem revisao manual.
 Uma falha apos criacao pode deixar um registro criado: conferir a zona e
 replanejar, nao repetir automaticamente. Nenhum registro e excluido.
 A ativacao HTTP continua verificando DNS independentemente do provedor.
-O acesso pelo painel e a homologacao real ainda nao estao integrados.
+A interface inclui Configurar DNS na Cloudflare na area Sites; selecione uma conta publica reservada, confirme e informe TOTP. A fila aciona apenas a CLI restrita. Antes do uso, configure os arquivos privados por root. A homologacao real ainda esta pendente.
 
 Referencias:
 - https://developers.cloudflare.com/api/dns/records/methods/list/

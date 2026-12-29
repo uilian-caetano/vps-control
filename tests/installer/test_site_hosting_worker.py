@@ -19,6 +19,9 @@ class HostingWorkerTests(unittest.TestCase):
         args=worker.command({"action":"activate","slug":"sample"})
         self.assertTrue(args[3].endswith("/activate_hosting_site.py"))
         self.assertEqual(args[4:], ["activate","sample","--confirm"])
+        args=worker.command({"action":"dns-create","slug":"sample"})
+        self.assertTrue(args[3].endswith("/site_cloudflare_admin.py"))
+        self.assertEqual(args[4:], ["create","sample","--confirm"])
         for invalid in ({"action":"shell","slug":"sample"},
                         {"action":"activate","slug":"../bad"},
                         {"action":"reserve","slug":"sample","database":"/tmp/other"}):

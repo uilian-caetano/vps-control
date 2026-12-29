@@ -58,7 +58,7 @@ try {
     $session=['csrf_token'=>'synthetic-csrf'];
     ensure(\VpsControl\SiteDataJobs::hostingParams($db,['slug'=>'fase4a','action'=>'reserve'])===['slug'=>'fase4a','action'=>'reserve'], 'Reserva não validada.');
     ensure(\VpsControl\SiteDataJobs::hostingProof($job,$session)!==\VpsControl\SiteDataJobs::proof($job,$session), 'Protocolo não separado.');
-    foreach ([['slug'=>'fase4a','action'=>'activate'],['slug'=>'../fora','action'=>'reserve'],['slug'=>'fase4a','action'=>'shell']] as $params) {
+    foreach ([['slug'=>'fase4a','action'=>'activate'],['slug'=>'fase4a','action'=>'dns-create'],['slug'=>'../fora','action'=>'reserve'],['slug'=>'fase4a','action'=>'shell']] as $params) {
         try {
             \VpsControl\SiteDataJobs::hostingParams($db,$params);
             throw new RuntimeException('Operação de hospedagem inválida aceita.');
@@ -85,6 +85,21 @@ try {
     }
     unset($_GET['tab']);
     $db->exec("UPDATE sites SET state='reserved' WHERE slug='fase4a'");
+    try {
+        \VpsControl\SiteDataJobs::hostingParams($db,['slug'=>'fase4a','action'=>'dns-create']);
+        throw new RuntimeException('DNS Cloudflare aceitou site local.');
+    } catch (DomainException) {}
+    $public=SiteInventory::register($db, 'cloudflare-test', 'site.example.net', false, 1, time());
+    $db->exec("UPDATE sites SET state='reserved' WHERE slug='cloudflare-test'");
+    ensure(\VpsControl\SiteDataJobs::hostingParams($db,['slug'=>'cloudflare-test','action'=>'dns-create'])===
+        ['slug'=>'cloudflare-test','action'=>'dns-create'], 'DNS Cloudflare nao validado.');
+    ob_start();
+    sitesPage($db,['username'=>'admin-test','csrf_token'=>'synthetic-csrf']);
+    $cloudflarePage=ob_get_clean();
+    ensure(str_contains($cloudflarePage,'name="action" value="dns-create"')
+        &&str_contains($cloudflarePage,'Configurar DNS na Cloudflare'),'Formulario DNS ausente.');
+    $db->exec("DELETE FROM site_domains WHERE site_id=".(int)$public);
+    $db->exec("DELETE FROM sites WHERE id=".(int)$public);
     foreach (['files'=>['Listar arquivos','Criar arquivo'],'sqlite'=>['Listar bancos','Criar banco']] as $tab=>[$read,$write]) {
         $_GET['tab']=$tab;
         ob_start();

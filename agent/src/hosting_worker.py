@@ -27,6 +27,8 @@ def command(params):
     slug = params["slug"]
     if params["action"] == "reserve":
         return ["/usr/bin/python3", "-I", "-B", str(base/"bind_site_inventory.py"), "reserve", slug]
+    if params["action"] == "dns-create":
+        return ["/usr/bin/python3", "-I", "-B", str(base/"site_cloudflare_admin.py"), "create", slug, "--confirm"]
     return ["/usr/bin/python3", "-I", "-B", str(base/"activate_hosting_site.py"), "activate", slug, "--confirm"]
 
 

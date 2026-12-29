@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Fila painel Cloudflare · build 000094
+
+Build 000094: nova acao Configurar DNS na Cloudflare na interface de hospedagem para conta publica reservada, com confirmacao, TOTP e sessao administrativas ja exigidas, protocolo fixo por slug e worker que invoca somente CLI root de criacao segura. PHP inventario/abas e nove testes de protocolo portateis passaram; testes POSIX do worker dependem do CI Debian (fcntl indisponivel no Windows). CI das builds 000091 e 000092 aprovado nas quatro suites PR; 000093 e 000094 a verificar. Nenhum token real configurado e nenhum DNS alterado. Implantacao QA agrupada apos CI completo, SSL e etapa de publicacao seguinte.
+
 ## Adaptador Cloudflare administrativo · build 000093
 
 Build 000093: CLI root de consulta e criacao explicita para site publico reservado, conta conferida e nomes autorizados individualmente em arquivo root 0600 da zona. Token separado root 0600, sem argv ou PHP. Todos os nomes passam por preflight antes de criar; recusa conflitos; revalida resultado. Dez testes portateis Cloudflare aprovados, incluindo cinco novos do adaptador. Incluidos cliente, adaptador e gerador de proxy no staging de instalacao e manutencao. CI pendente. A consulta inicial de teste.cdns.dev.br nao encontrou A/AAAA; solicitado ao mantenedor criar A DNS-only no IP QA, sem alterar outros registros. Nao houve chamada Cloudflare real nem alteracao DNS pela CLI. Proximo: integracao fila e painel, SSL por dominio, publicacao real; demais modulos em seguida.

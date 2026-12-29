@@ -237,7 +237,7 @@ def validate_hosting(params):
     return (isinstance(params, dict) and set(params) == {"slug", "action"}
             and isinstance(params["slug"], str) and isinstance(params["action"], str)
             and re.fullmatch(r"[a-z][a-z0-9-]{1,18}[a-z0-9]", params["slug"]) is not None
-            and params["action"] in ("reserve", "activate"))
+            and params["action"] in ("reserve", "activate", "dns-create"))
 
 
 def queue_site_data(request_id, params):
