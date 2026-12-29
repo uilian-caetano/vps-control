@@ -63,6 +63,32 @@ class HostingWorkerTests(unittest.TestCase):
         for bad in ({**p,"fingerprint":"bad"},{**p,"retry":1},{**p,"command":"shell"}):
             with self.assertRaises(ValueError):worker.publication_command(bad,job)
 
+    def test_removal_command_contract(self):
+        job="4a1be4bf-8a33-4511-82fa-e9b6ce567193"
+        p={"slug":"sample","action":"remove","fingerprint":"a"*64,"domain":"sample.example.net"}
+        args=worker.removal_command(p,job)
+        self.assertTrue(args[3].endswith("/site_removal.py"))
+        self.assertEqual(args[4:],["remove","sample","a"*64,job,"--confirm","--domain","sample.example.net"])
+        for bad in ({**p,"fingerprint":"bad"},{**p,"domain":"../x"},{**p,"retry":True}):
+            with self.assertRaises(ValueError):worker.removal_command(bad,job)
+
+    @unittest.skipUnless(sys.platform.startswith("linux"), "POSIX queue")
+    def test_removal_interrupted_never_repeats(self):
+        job="4a1be4bf-8a33-4511-82fa-e9b6ce567193"
+        params={"slug":"sample","action":"remove","fingerprint":"a"*64,"domain":"sample.example.net"}
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);root.chmod(0o750);request=root/(job+".hosting-request");result=root/(job+".json")
+            request.write_text(json.dumps(params));request.chmod(0o600)
+            with patch.object(worker,"STATE",root),patch.object(worker,"execute_removal") as run:
+                run.side_effect=subprocess.CalledProcessError(1,["fixed"])
+                worker.process(request,os.getuid());self.assertFalse(request.exists())
+                projected=json.loads((root/"publication-status/sample.json").read_text())
+                self.assertEqual((projected["status"],projected["stage"]),("review","remove"))
+                request.write_text(json.dumps(params));request.chmod(0o600)
+                result.write_text(json.dumps({"status":"running",**params}))
+                worker.process(request,os.getuid());run.assert_called_once()
+                self.assertEqual(json.loads(result.read_text()),{"status":"review"})
+
     @unittest.skipUnless(sys.platform.startswith("linux"), "POSIX queue")
     def test_publication_continuation_and_interrupted_refusal(self):
         job="4a1be4bf-8a33-4511-82fa-e9b6ce567193"

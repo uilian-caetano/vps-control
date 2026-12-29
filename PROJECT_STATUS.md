@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Fila de remocao - build 000151
+
+Protocolo remove estrito exige slug/fingerprint/dominio principal, job UUID e CLI fixa. Worker projeta etapa removal e review, nunca repete mutacao interrompida. Testes contrato e fila POSIX CI. Falta formulario TOTP e teste descartavel.
+
 ## Transacao de remocao publica - build 000150
 
 Integra prova dos recursos HTTP/TLS, trava Certbot, DNS ownership, desativacao reversivel, espera UID, quarentena privada, aposentadoria da conta, commit exato SQLite e journal review em erro. Bloqueia runtime opcional e publicacao incerta, nao remove certificados, nao exclui DNS externo. CLI root apenas, sem UI nem teste real. Validacao local e CI Linux.

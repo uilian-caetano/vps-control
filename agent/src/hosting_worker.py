@@ -21,7 +21,7 @@ ENV = {"PATH": "/usr/sbin:/usr/bin:/sbin:/bin", "LC_ALL": "C.UTF-8"}
 
 
 def command(params):
-    if not validate_hosting(params) or params["action"]=="publish":
+    if not validate_hosting(params) or params["action"] in {"publish","remove"}:
         raise ValueError("invalid single-stage hosting request")
     base = ROOT / "installer/debian"
     if params["action"] in ("dns-zone-configure","dns-zone-enable"):
@@ -90,6 +90,18 @@ def run_publication(params,job,*,continuation=False):
     return value
 
 
+def removal_command(params,job):
+    if not validate_hosting(params) or params["action"]!="remove" or not JOB_ID.fullmatch(job):
+        raise ValueError("invalid removal request")
+    return ["/usr/bin/python3","-I","-B",str(ROOT/"installer/debian/site_removal.py"),"remove",
+            params["slug"],params["fingerprint"],job,"--confirm","--domain",params["domain"]]
+
+
+def execute_removal(params,job):
+    subprocess.run(removal_command(params,job),stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,
+                   stderr=subprocess.DEVNULL,check=True,timeout=180,env=ENV)
+
+
 def continuation_value(params,stage):
     return {"status":"running","stage":stage,"continuation":True,"slug":params["slug"],
             "fingerprint":params["fingerprint"],"retry":params["retry"]}
@@ -119,7 +131,7 @@ def publish_site_status(params,job,stage,status):
     if not stat.S_ISDIR(info.st_mode) or info.st_uid!=os.geteuid() or info.st_gid!=os.getegid() or stat.S_IMODE(info.st_mode)!=0o750:
         raise ValueError("unsafe publication status directory")
     value={"slug":params["slug"],"fingerprint":params["fingerprint"],"job":job,"stage":stage,"status":status,"updated_at":int(time.time())}
-    if not validate_hosting(params) or params["action"]!="publish" or publication_metadata(value,params["slug"],int(time.time())) is None:
+    if not validate_hosting(params) or params["action"] not in {"publish","remove"} or publication_metadata(value,params["slug"],int(time.time())) is None:
         raise ValueError("invalid status projection")
     target=root/(params["slug"]+".json")
     if os.path.lexists(target):read_result(target)
@@ -142,6 +154,9 @@ def process(path, uid):
                 if previous.get("action")=="publish":
                     candidate={key:previous.get(key) for key in ("slug","fingerprint","retry","action")}
                     if validate_hosting(candidate):publish_site_status(candidate,job,previous.get("stage","starting"),"review")
+                if previous.get("action")=="remove":
+                    candidate={key:previous.get(key) for key in ("slug","fingerprint","domain","action")}
+                    if validate_hosting(candidate):publish_site_status(candidate,job,"remove","review")
                 publish(result,{"status":"review"});path.unlink(missing_ok=True);return
             params=read_request(path,uid,validate_hosting,ttl=1800)
             stage=previous.get("stage")
@@ -161,6 +176,11 @@ def process(path, uid):
                 publish(result,continuation_value(params,value["stage"]))
                 print("hosting job",job,"pending",value["stage"],flush=True)
                 return  # same validated queue request continues on next timer
+        elif params["action"]=="remove":
+            stage="remove"
+            publish(result,{"status":"running",**params})
+            publish_site_status(params,job,stage,"running")
+            execute_removal(params,job);value={"status":"done","stage":"complete"}
         else:
             publish(result,{"status":"running"})
             execute(params);value={"status":"done"}
@@ -168,7 +188,7 @@ def process(path, uid):
     except (OSError,ValueError,RuntimeError,subprocess.SubprocessError) as exc:
         if os.path.lexists(result):value={"status":"review"}
         print("hosting job",job,type(exc).__name__,flush=True)
-    if params is not None and params.get("action")=="publish":
+    if params is not None and params.get("action") in {"publish","remove"}:
         try:publish_site_status(params,job,value.get("stage",stage),value["status"])
         except (OSError,ValueError,RuntimeError):value={"status":"review"}
     publish(result,value);path.unlink(missing_ok=True)

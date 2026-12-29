@@ -114,7 +114,7 @@ def remove_local(slug,fingerprint,job):
     return remove_site(slug,fingerprint,job,public=False)
 
 
-def remove_site(slug,fingerprint,job,*,public=True):
+def remove_site(slug,fingerprint,job,*,public=True,expected_domain=None):
     import fcntl,grp
     import activate_hosting_site as hosting
     import bind_site_inventory as inventory
@@ -128,6 +128,7 @@ def remove_site(slug,fingerprint,job,*,public=True):
         try:
             target,state,occupied=load(slug);site=target.site
             require(target.fingerprint==fingerprint and (public or site.local) and (not site.local or state in {"draft","reserved"}),"identidade ou estado divergente")
+            require(expected_domain is None or expected_domain==site.domain,"dominio principal nao confirmado")
             pub=PublicationJournal(target).read()
             require(publication_removable(pub,state,site.local),"publicacao pendente ou incerta")
             optional_runtime_absent(target)
@@ -200,12 +201,12 @@ def remove_site(slug,fingerprint,job,*,public=True):
 
 def main():
     parser=argparse.ArgumentParser();parser.add_argument("action",choices=("remove-local","remove","commit"));parser.add_argument("slug")
-    parser.add_argument("fingerprint");parser.add_argument("job_or_state");parser.add_argument("--confirm",action="store_true");args=parser.parse_args()
+    parser.add_argument("fingerprint");parser.add_argument("job_or_state");parser.add_argument("--confirm",action="store_true");parser.add_argument("--domain");args=parser.parse_args()
     try:
         if args.action=="commit":
-            require(not args.confirm,"argumentos invalidos");commit_inventory(args.slug,args.fingerprint,args.job_or_state)
+            require(not args.confirm and args.domain is None,"argumentos invalidos");commit_inventory(args.slug,args.fingerprint,args.job_or_state)
         else:
-            require(args.confirm,"confirmacao administrativa obrigatoria");remove_site(args.slug,args.fingerprint,args.job_or_state,public=args.action=="remove")
+            require(args.confirm and (args.action!="remove" or args.domain is not None),"confirmacao administrativa obrigatoria");remove_site(args.slug,args.fingerprint,args.job_or_state,public=args.action=="remove",expected_domain=args.domain)
             print("OK site removido; arquivos mantidos em quarentena privada")
     except (OSError,ValueError,RuntimeError,subprocess.SubprocessError):sys.exit("FALHA: remocao recusada ou inconclusiva; revisar diario")
 

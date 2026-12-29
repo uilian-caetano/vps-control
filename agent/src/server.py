@@ -251,6 +251,11 @@ def validate_hosting(params):
             or not re.fullmatch(r"[a-z][a-z0-9-]{1,18}[a-z0-9]",params["slug"])
             or not isinstance(params.get("action"),str)):
         return False
+    if params["action"]=="remove":
+        return (set(params)=={"slug","action","fingerprint","domain"}
+                and isinstance(params["fingerprint"],str) and re.fullmatch(r"[a-f0-9]{64}",params["fingerprint"]) is not None
+                and isinstance(params["domain"],str) and 1<=len(params["domain"])<=253
+                and re.fullmatch(r"[a-z0-9.-]+",params["domain"]) is not None)
     if params["action"]=="publish":
         return (set(params)=={"slug","action","fingerprint","retry"}
                 and isinstance(params["fingerprint"],str) and re.fullmatch(r"[a-f0-9]{64}",params["fingerprint"]) is not None
@@ -371,7 +376,7 @@ def hosting_tls_status(slugs):
     return {"sites":result}
 
 
-PUBLICATION_STAGES={"starting","reserve","dns","dns-wait","http","http-capacity","ssl","complete"}
+PUBLICATION_STAGES={"starting","reserve","dns","dns-wait","http","http-capacity","ssl","remove","complete"}
 
 
 def publication_metadata(value,slug,now):
