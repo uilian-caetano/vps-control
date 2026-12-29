@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Contrato PHP de publicacao - build 000127
+
+PHP gera fingerprint canonico igual ao root a partir de ID, instante, slug, dominio, ambiente e nomes ordenados. Consulta status autenticado por slug em lotes de 20, compara fingerprint, valida estado e etapa, nunca confia em retry enviado pelo browser. Cadastro inicial somente draft; retry somente falha comprovada ou cadastro incompleto sem journal. Teste PHP de interoperabilidade com hash fixo; falta rota TOTP e tela. Sem mudancas remotas.
+
 ## Status privado por hospedagem - build 000126
 
 Worker projeta etapa/status/job/fingerprint em arquivo root 0640 por slug; agente expoe somente campos validados por lista limitada de slugs, sem credenciais, persiste apos expiracao do job. Marcador running com identidade permite sinalizar interrupcao como review sem repetir. Testes portateis do protocolo e CI POSIX pendente. Falta PHP/rota/UI.

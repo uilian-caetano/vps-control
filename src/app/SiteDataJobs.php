@@ -126,6 +126,51 @@ final class SiteDataJobs
         return ['slug'=>$slug,'action'=>$action];
     }
 
+    public static function publicationEntry(mixed $value,string $fingerprint,int $now): ?array
+    {
+        if (!is_array($value)||!is_string($value['fingerprint']??null)||!hash_equals($fingerprint,$value['fingerprint'])
+            ||!is_string($value['job']??null)||!preg_match('/\A[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\z/D',$value['job'])
+            ||!in_array($value['stage']??null,['starting','reserve','dns','http','ssl','complete'],true)
+            ||!in_array($value['status']??null,['running','done','failed','review'],true)
+            ||(($value['stage']==='complete')!==($value['status']==='done'))
+            ||!is_int($value['updated_at']??null)||$value['updated_at']<1||$value['updated_at']>$now+300) return null;
+        return array_intersect_key($value,array_flip(['fingerprint','job','stage','status','updated_at']));
+    }
+
+    public static function publicationStatus(\PDO $db,array $sites): array
+    {
+        $found=[];
+        foreach (array_chunk(array_column($sites,'slug'),20) as $slugs) {
+            try {$values=self::request('hosting.publication-status',['slugs'=>$slugs])['sites']??[];}
+            catch (\Throwable) {continue;}
+            if (!is_array($values)) continue;
+            foreach ($slugs as $slug) {
+                try {
+                    $site=SiteInventory::publicationTarget($db,$slug);
+                    $value=self::publicationEntry($values[$slug]??null,$site['fingerprint'],time());
+                    if ($value!==null) $found[$slug]=$value;
+                } catch (\Throwable) {continue;}
+            }
+        }
+        return $found;
+    }
+
+    public static function publicationParams(\PDO $db,string $slug,bool $initial): array
+    {
+        $site=SiteInventory::publicationTarget($db,$slug);$retry=false;
+        if ($initial) {
+            if ($site['state']!=='draft') throw new \DomainException('Novo cadastro obrigatorio.');
+        } else {
+            // Failure/retry flags come from the root projection, never POST.
+            $values=self::request('hosting.publication-status',['slugs'=>[$slug]])['sites']??[];
+            $value=self::publicationEntry($values[$slug]??null,$site['fingerprint'],time());
+            if ($value!==null&&$value['status']!=='failed') throw new \DomainException('Publicacao em curso, concluida ou exige revisao.');
+            $retry=$value!==null;
+            if ((int)$site['local_only']===1&&$site['state']!=='draft'&&!$retry) throw new \DomainException('Conta local ja preparada.');
+        }
+        return ['slug'=>$slug,'action'=>'publish','fingerprint'=>$site['fingerprint'],'retry'=>$retry];
+    }
+
     public static function hostingProof(string $job,array $session): string
     {
         return hash_hmac('sha256','hosting:'.$job,$session['csrf_token']);

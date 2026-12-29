@@ -119,6 +119,35 @@ final class SiteInventory
         });
     }
 
+    public static function publicationFingerprint(array $site,array $names): string
+    {
+        $id=(int)($site['id']??0);$created=(int)($site['created_at']??0);
+        $slug=$site['slug']??null;$domain=$site['primary_domain']??null;
+        $local=(int)($site['local_only']??-1);
+        if ($id<1||$created<1||!is_string($slug)||!is_string($domain)||!in_array($local,[0,1],true)
+            ||count($names)<1||count($names)>10||count(array_unique($names,SORT_STRING))!==count($names)) throw new DomainException('Inventario de publicacao invalido.');
+        self::slug($slug);self::domain($domain,(bool)$local);
+        foreach ($names as $name) {
+            if (!is_string($name)) throw new DomainException();
+            self::domain($name,(bool)$local);
+        }
+        if (!in_array($domain,$names,true)) throw new DomainException('Dominio principal ausente.');
+        sort($names,SORT_STRING);
+        // Canonical ASCII JSON: keys must match the root PublicationTarget.
+        return hash('sha256',json_encode(['created_at'=>$created,'domain'=>$domain,'id'=>$id,'local'=>(bool)$local,'names'=>$names,'slug'=>$slug],JSON_THROW_ON_ERROR));
+    }
+
+    public static function publicationTarget(PDO $database,string $slug): array
+    {
+        self::requireSchema($database);self::slug($slug);
+        $query=$database->prepare('SELECT id,slug,primary_domain,local_only,state,created_at FROM sites WHERE slug=?');
+        $query->execute([$slug]);$site=$query->fetch(PDO::FETCH_ASSOC);
+        if (!$site||!in_array($site['state'],['draft','reserved','active'],true)) throw new DomainException('Site inexistente.');
+        $query->closeCursor();
+        $site['fingerprint']=self::publicationFingerprint($site,array_column(self::domains($database,(int)$site['id']),'domain'));
+        return $site;
+    }
+
     public static function list(PDO $database): array
     {
         self::requireSchema($database);

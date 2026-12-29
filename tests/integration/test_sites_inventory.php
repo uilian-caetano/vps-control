@@ -64,6 +64,15 @@ try {
     catch (DomainException) {}
     $job='4a1be4bf-8a33-4511-82fa-e9b6ce567193';
     $session=['csrf_token'=>'synthetic-csrf'];
+    $synthetic=['id'=>1,'created_at'=>100,'slug'=>'sample','primary_domain'=>'sample.example.net','local_only'=>0];
+    $expected='0fde535504477067730485198515d85dca8c0fb35e52214f4a46cbdc0a58be12';
+    ensure(SiteInventory::publicationFingerprint($synthetic,['sample.example.net'])===$expected,'Fingerprint diverge do protocolo root.');
+    ensure(SiteInventory::publicationFingerprint($synthetic,['alias.example.net','sample.example.net'])!==$expected,'Alias nao altera fingerprint.');
+    $pub=\VpsControl\SiteDataJobs::publicationParams($db,'fase4a',true);
+    ensure($pub['action']==='publish'&&$pub['retry']===false&&strlen($pub['fingerprint'])===64,'Publicacao inicial invalida.');
+    $status=['fingerprint'=>$expected,'job'=>$job,'stage'=>'dns','status'=>'running','updated_at'=>100];
+    ensure(\VpsControl\SiteDataJobs::publicationEntry($status,$expected,150)!==null,'Status de publicacao invalido.');
+    ensure(\VpsControl\SiteDataJobs::publicationEntry($status,'bad',150)===null,'Status de outro inventario aceito.');
     ensure(\VpsControl\SiteDataJobs::hostingParams($db,['slug'=>'fase4a','action'=>'reserve'])===['slug'=>'fase4a','action'=>'reserve'], 'Reserva não validada.');
     ensure(\VpsControl\SiteDataJobs::hostingProof($job,$session)!==\VpsControl\SiteDataJobs::proof($job,$session), 'Protocolo não separado.');
     foreach ([['slug'=>'fase4a','action'=>'activate'],['slug'=>'fase4a','action'=>'dns-create'],['slug'=>'../fora','action'=>'reserve'],['slug'=>'fase4a','action'=>'shell']] as $params) {
