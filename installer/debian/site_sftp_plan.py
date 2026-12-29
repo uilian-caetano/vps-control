@@ -49,3 +49,18 @@ def daemon_config(sites,*,port=2222,listen="127.0.0.1"):
             "MaxAuthTries 3\nMaxSessions 1\nLoginGraceTime 30\nMaxStartups 3:30:10\nLogLevel VERBOSE\n"
             f"AllowUsers {' '.join(users)}\nAuthorizedKeysFile {KEYS}/%u\nChrootDirectory {ROOT}/%u\n"
             "Subsystem sftp internal-sftp\nForceCommand internal-sftp -d /public -u 0022 -P symlink,hardlink\n")
+
+
+def mount_unit(site):
+    """Canonical persistent systemd bind unit for one public tree.
+
+    All path components consist of validated ASCII slugs and fixed roots.
+    systemd path escaping converts literal hyphens to \x2d before joining.
+    The root adapter must independently check the name with systemd-escape.
+    """
+    if not isinstance(site,SiteSpec):raise ValueError("site invalido")
+    source=site.root;target=ROOT+"/"+site.user+"/public"
+    name="-".join(part.replace("-",r"\x2d") for part in target.split("/") if part)+".mount"
+    return name,("[Unit]\nDescription=VPS Control SFTP public site mount\nBefore=vps-control-sftp.service\n"
+                 f"[Mount]\nWhat={source}\nWhere={target}\nType=none\nOptions=bind,rw,nodev,nosuid,noexec\n"
+                 "[Install]\nWantedBy=multi-user.target\n")

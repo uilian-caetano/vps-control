@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Mount persistente SFTP - build 000165
+
+Plano canonico de unidade systemd exclusiva por site para bind public, flags de seguranca e nome escapado. Sem ativacao real. Credencial GitHub QA cadastrada pelo usuario 14:49, job done; VPS baixou e verificou build164 via HTTPS e CI, usuario orientado a autorizar implantacao TOTP.
+
 ## Bootstrap QA homologado - build 000164
 
 QA 161 implantada apos CI, backup privado e sites existentes preservados. Bootstrap exigiu path explicito sob python -I, corrigido nos CLIs. Timer independente ativo, chave ingresso privada 0600/publica0644, qa.info enabled true configured false. Nenhuma credencial externa gravada. Usuario instruido a criar fine-grained Actions Read/Metadata Read repo vps-control e cadastrar diretamente no painel com TOTP. Aguardando confirmacao.
