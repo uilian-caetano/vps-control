@@ -90,6 +90,13 @@ class ProtocolTests(unittest.TestCase):
         self.assertEqual(server.parse_request(wire(request)),(REQUEST_ID,"hosting_status"))
         self.assertEqual(server.parse_request(wire(request|{"params":{"id":"../secret"}})),(REQUEST_ID,"invalid_request"))
 
+    def test_publication_request_fingerprint_and_retry(self):
+        params={"slug":"sample","action":"publish","fingerprint":"a"*64,"retry":False}
+        request=PING|{"operation":"hosting.submit","params":params}
+        self.assertEqual(server.parse_request(wire(request)),(REQUEST_ID,"hosting_submit"))
+        for bad in (params|{"retry":1},params|{"fingerprint":"bad"},params|{"slug":"../secret"},params|{"command":"shell"}):
+            self.assertEqual(server.parse_request(wire(request|{"params":bad})),(REQUEST_ID,"invalid_request"))
+
     def test_cloudflare_configure_ciphertext_only(self):
         params={"slug":"sample","action":"dns-configure","zone_name":"example.net","zone_id":"a"*32,"ciphertext":"A"*512}
         request=PING|{"operation":"hosting.submit","params":params}

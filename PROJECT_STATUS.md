@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Fila de publicacao segmentada - build 000125
+
+Acao estruturada publish recebe slug/fingerprint/retry booleano; worker executa CLI fixa com job UUID, uma etapa por timer. Continua somente se checkpoint root 0640 corresponder ao request exato, limpa marcador antes de mutacao, interrompido fica review. Sem argv de credencial; resultados limitados a estado/etapa. Testes de contrato e continuacao descartavel; falta status persistente por site, UI e homologacao. Sem alteracao remota.
+
 ## Orquestrador root segmentado - build 000124
 
 Execucao de uma etapa por invocacao, target fingerprint verificado antes/depois, journal seguro e job imutavel durante continuacao. Reserva, DNS, HTTP e SSL chamam adaptadores fixos; registros DNS preexistentes podem pular criacao apos prova independente. Apenas propagacao DNS confirmada sem resolucao permite retry nesta etapa; falha incerta permanece review. Adapters verificam fingerprint dentro da manutencao. Testes simulados; falta ligar fila/worker/status/UI e recuperacao de rollback HTTP/TLS. CI 122 PR completo aprovado, 123 Fase04 aprovado. Sem mudanca remota.

@@ -43,6 +43,37 @@ class HostingWorkerTests(unittest.TestCase):
             self.assertEqual(run.call_args.kwargs["stdout"],subprocess.DEVNULL)
             self.assertEqual(run.call_args.kwargs["stderr"],subprocess.DEVNULL)
 
+    def test_publication_command_contract(self):
+        job="4a1be4bf-8a33-4511-82fa-e9b6ce567193"
+        p={"slug":"sample","action":"publish","fingerprint":"a"*64,"retry":True}
+        with self.assertRaises(ValueError):worker.command(p)
+        args=worker.publication_command(p,job)
+        self.assertTrue(args[3].endswith("/site_publication_runner.py"))
+        self.assertEqual(args[4:],["sample","a"*64,job,"--confirm","--retry"])
+        self.assertNotIn("--retry",worker.publication_command(p,job,continuation=True))
+        for bad in ({**p,"fingerprint":"bad"},{**p,"retry":1},{**p,"command":"shell"}):
+            with self.assertRaises(ValueError):worker.publication_command(bad,job)
+
+    @unittest.skipUnless(sys.platform.startswith("linux"), "POSIX queue")
+    def test_publication_continuation_and_interrupted_refusal(self):
+        job="4a1be4bf-8a33-4511-82fa-e9b6ce567193"
+        params={"slug":"sample","action":"publish","fingerprint":"a"*64,"retry":False}
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);request=root/(job+".hosting-request");result=root/(job+".json")
+            with patch.object(worker,"STATE",root),patch.object(worker,"run_publication") as run:
+                request.write_text(json.dumps(params));request.chmod(0o600)
+                run.side_effect=[{"status":"pending","stage":"dns"},{"status":"pending","stage":"http"},{"status":"done","stage":"complete"}]
+                worker.process(request,os.getuid());self.assertTrue(request.exists())
+                self.assertEqual(json.loads(result.read_text()),worker.continuation_value(params,"dns"))
+                worker.process(request,os.getuid());self.assertTrue(request.exists())
+                worker.process(request,os.getuid());self.assertFalse(request.exists())
+                self.assertEqual(json.loads(result.read_text()),{"status":"done","stage":"complete"})
+                self.assertEqual([call.kwargs["continuation"] for call in run.call_args_list],[False,True,True])
+                request.write_text(json.dumps(params));request.chmod(0o600)
+                result.write_text(json.dumps({"status":"running"}))
+                worker.process(request,os.getuid());self.assertEqual(run.call_count,3)
+                self.assertEqual(json.loads(result.read_text()),{"status":"review"})
+
     @unittest.skipUnless(sys.platform.startswith("linux"), "POSIX queue")
     def test_running_and_failed_do_not_repeat(self):
         job="4a1be4bf-8a33-4511-82fa-e9b6ce567193"

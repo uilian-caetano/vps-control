@@ -243,6 +243,10 @@ def validate_hosting(params):
             or not re.fullmatch(r"[a-z][a-z0-9-]{1,18}[a-z0-9]",params["slug"])
             or not isinstance(params.get("action"),str)):
         return False
+    if params["action"]=="publish":
+        return (set(params)=={"slug","action","fingerprint","retry"}
+                and isinstance(params["fingerprint"],str) and re.fullmatch(r"[a-f0-9]{64}",params["fingerprint"]) is not None
+                and type(params["retry"]) is bool)
     if params["action"]=="dns-configure":
         return (set(params)=={"slug","action","zone_name","zone_id","ciphertext"}
                 and isinstance(params["zone_name"],str) and 1<=len(params["zone_name"])<=253
