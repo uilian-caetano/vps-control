@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Registro privado de zonas e continuidade Git - build 000132
+
+QA 000131 quatro suites PR/base push aprovados, pacote CI verificado e instalado 13:10; backup e dois HTTPS preservados. Cadastro local descartavel dotqa-publish01.test job 375a4236-141f-4007-b238-75837abfac97 concluiu, conta/pasta/UID e status confirmados, sem DNS/TLS. Registro root 0700 de zonas Cloudflare, token/config 0600 por ID, selecao zona mais especifica, legado intacto; promocao de allowlist explicitamente autoriza zona e reusa token sem copia. Testes sinteticos, falta contrato criptografado/worker/UI. Pedido 13:09: ao concluir etapas, continuidade Git/cloud sem PC, decisao 016 registrada.
+
 ## Artefato de build em todo incremento - build 000131
 
 CI 128 quatro suites PR passou e Fase04 Debian 129/130 passou. Workflow base agora dispara tambem por BUILD, VERSION, agente e adaptadores de hospedagem, garantindo artefato do SHA de push (nao depender do merge sintetico PR) em cada build. Preparada homologacao QA com verificacao de ambos HTTPS, certificados, token e backups, teste local descartavel sem DNS. Aguardar CI 131 completo.

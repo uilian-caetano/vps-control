@@ -85,8 +85,8 @@ def execute(slug, apply, *, expected_fingerprint=None):
         verify_account(site)
         # Parse errors are reported generically, not with the file's contents.
         try:
-            config = json.loads(secure_read(CONFIG, 16384))
-            token = secure_read(SECRET, 256).decode("ascii").strip()
+            from site_cloudflare_registry import select_credentials
+            config,token=select_credentials(names)
         except (ValueError, OSError):
             raise ValueError("configuracao Cloudflare ausente ou invalida") from None
         ips=read_ips()
