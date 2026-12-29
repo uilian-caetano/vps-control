@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Projecao transacional dos arquivos SFTP - build 000176
+
+Configuracao dedicada, chaves e unidades exatas somente apos daemon parado e candidato validado. Journal privado com SHA/modos, backup staged antes, recusa recursos externos, rollback reverso de falha parcial e estado review em incerteza; sem alterar SSH administrativo, montar ou iniciar servico real. Testes descartaveis de inclusao, rotacao, revogacao e rollback.
+
 ## Identidade SFTP e guarda de remocao - build 000175
 
 Preflight independente do inventario/fingerprint e manifesto ativo, UID/GID real e arvore public verificada; revalida registros SFTP existentes, nome mount com systemd-escape e bind exato sem mounts aninhados. Impede exclusao enquanto houver chave, chroot, unidade ou registro SFTP. Sem ativacao do daemon, proximo adaptador transacional de servico e teste local de duas contas.
