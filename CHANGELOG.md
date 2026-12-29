@@ -1,5 +1,10 @@
 # Histórico de alterações
 
+## 0.4.0-alpha.1 · build 000077
+
+- Ajusta ensaios de carga ao bloqueio de identidades administrativas adicionais sem relaxar a política de segurança.
+- Mantém teste do dashboard com sessões independentes do administrador único em banco descartável.
+
 ## 0.4.0-alpha.1 · build 000076
 
 - Reforça fronteira administrativa de instalação com administrador único e exige TOTP novo na ativação Python.

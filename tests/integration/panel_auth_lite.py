@@ -5,6 +5,8 @@ from pathlib import Path
 from statistics import mean, median
 from threading import Barrier, BrokenBarrierError
 import math
+import hashlib
+import secrets
 import os
 import re
 import sqlite3
@@ -153,6 +155,21 @@ def enroll_accounts(port, tls, source_user, password, database, count):
     return enrolled
 
 
+def owner_sessions(database, username, count):
+    """Fixture only: independent, authenticated owner sessions in a disposable DB."""
+    require(database.parents[1].parent == Path("/run") and
+            database.parents[1].name.startswith("vps-panel-base-"), "banco de teste obrigatório")
+    tokens = [secrets.token_hex(32) for _ in range(count)]
+    with sqlite3.connect(database) as db:
+        rows = db.execute("SELECT id FROM administrators WHERE username=?", (username,)).fetchall()
+        require(len(rows)==1 and db.execute("SELECT COUNT(*) FROM administrators").fetchone()==(1,),
+                "administrador único obrigatório")
+        now=int(time.time())
+        db.executemany("INSERT INTO administrator_sessions(token_hash,administrator_id,csrf_token,expires_at,absolute_at) VALUES(?,?,?,?,?)",
+                       [(hashlib.sha256(token.encode()).hexdigest(),rows[0][0],secrets.token_hex(32),now+1200,now+28800) for token in tokens])
+    return tokens
+
+
 def paired_load(port, tls, password, accounts, start, spacing):
     def authenticate(account, valid, barrier):
         user, seed = account
@@ -169,10 +186,10 @@ def paired_load(port, tls, password, accounts, start, spacing):
         require(status == 303 and headers.get("location") == "/admin", f"TOTP de teste respondeu HTTP {status}")
         token = get_cookie(headers).value
         status, page, _ = https_request(port, tls, "/admin", token=token, source=source)
-        require(status == 200 and user in page, f"sessão de teste respondeu HTTP {status}")
+        require(status == 403 and "super_admin_required" in page, f"identidade adicional não foi bloqueada: HTTP {status}")
         elapsed = (time.monotonic() - began) * 1000
-        status, _, _ = https_request(port, tls, "/logout", "POST", token, {"csrf": csrf_token(page)}, source)
-        require(status == 303, f"logout de teste respondeu HTTP {status}")
+        # Denied identities have no privileged page and hence no exposed CSRF token.
+        # The entire synthetic database is removed by the enclosing smoke fixture.
         return True, password_ms, elapsed
 
     results = []
@@ -210,7 +227,7 @@ def measure_authentication(port, tls, username, password, database, nginx, fpm):
     valid = [row[2] for row in rows if row[0]]
     rejected = [row[2] for row in rows if not row[0]]
     require(len(valid) == len(rejected) == count, "quantidade de autenticações divergente")
-    print(f"Resultados: {len(valid)} logins com TOTP; {len(rejected)} rejeições HTTP 401 esperadas; 0 respostas inesperadas.")
+    print(f"Resultados: {len(valid)} autenticações TOTP de identidades adicionais bloqueadas com HTTP 403; {len(rejected)} senhas rejeitadas com HTTP 401.")
     report_latency("POST da senha (todos os envios válidos e inválidos)", [row[1] for row in rows])
-    report_latency("Login completo até /admin", valid)
+    report_latency("Autenticação e recusa de acesso administrativo", valid)
     report_latency("Tentativa com senha inválida", rejected)

@@ -8,9 +8,8 @@ import os
 import sqlite3
 import time
 
-from panel_auth_lite import (children, collect_window, enroll_accounts, password_flow,
-                             submit_totp, report_latency)
-from panel_base_smoke import ROOT, fixture_code, get_cookie, https_request, require
+from panel_auth_lite import children, collect_window, owner_sessions, report_latency
+from panel_base_smoke import ROOT, https_request, require
 
 WINDOWS = {"1h": 60, "24h": 144, "7d": 168}
 
@@ -51,15 +50,7 @@ def measure(port, tls, username, password, database, nginx, fpm):
     require(directory.parent == Path("/run") and directory.name.startswith("vps-panel-base-"),
             "ensaio exige diretório descartável")
     populate(directory/"metrics/metrics.sqlite3")
-    tokens = []
-    source = "127.0.0.1"
-    for user, seed in enroll_accounts(port, tls, username, password, database, 2):
-        (status, _, headers), _ = password_flow(port, tls, user, password, source)
-        require(status == 303, "falha na senha sintética")
-        status, _, headers = submit_totp(port, tls, headers,
-                                        lambda _: fixture_code(seed, int(time.time())//30), source)
-        require(status == 303 and headers.get("location") == "/admin", "falha no TOTP sintético")
-        tokens.append(get_cookie(headers).value)
+    tokens = owner_sessions(database, username, 2)
 
     def expiry():
         with closing(sqlite3.connect(database)) as db:

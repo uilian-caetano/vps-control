@@ -1,6 +1,8 @@
 # Estado do projeto
 
-## Entrega experimental da Etapa 1 encerrada para QA · 0.4.0-alpha.1 · build 000076
+## Entrega experimental da Etapa 1 encerrada para QA · 0.4.0-alpha.1 · build 000077
+
+Build 000077: corrige incompatibilidade dos ensaios de carga com a fronteira administrativa de 000076. As contas sintéticas adicionais autenticadas devem receber HTTP 403 nas rotas administrativas; o ensaio do dashboard usa duas sessões independentes do administrador único em banco descartável. O teste de login real com MFA do administrador continua no smoke de autenticação. Nenhuma permissão de produção foi ampliada. CI 000077 pendente. Publicação de sites, RBAC de hospedagem e atualização web assinada ainda pendentes.
 
 Build 000076: fronteira administrativa provisória com recusa de identidades adicionais em todas as rotas administrativas autenticadas e TOTP para ativação Python; política de Super Admin e hospedagem documentada. Teste de unidade da fronteira adicionado. Contas de clientes, autorização por site e executor de atualização assinada continuam pendentes; não habilitar usuários adicionais. Build 000075: quatro suítes CI aprovadas. CI 000076 pendente.
 
