@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Ciclo de vida transacional SFTP - build 000180
+
+Coordenador root confirmado com lock manutencao/conta, manifesto/fingerprint real, historico duravel e commit CAS depois da prova de runtime. Para daemon dedicado, desmonta/reprojeta/inicia apenas binds public, valida chaves e OpenSSH, reverte estado anterior em falha, bloqueia replay se review. CLI limitada QA loopback. Testes sinteticos de commit/rollback/review; falta teste real duplo e integracao UI/TOTP.
+
 ## Adaptadores systemd SFTP exclusivos - build 000179
 
 Build178 instalada automaticamente, SQLite/HTTPS e servicos verificados. Adaptadores root para criar chroot novo, iniciar/parar mount verificado e daemon loopback exclusivo; valida FragmentPath/cgroup/PID/listener, recusa sessoes ativas e desmontagem nao confirmada. So rotina fixa dedicada, nao altera SSH administrativo ou firewall. Sem ativacao real; falta coordenador transacional e prova end-to-end.

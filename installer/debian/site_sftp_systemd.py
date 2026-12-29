@@ -69,7 +69,14 @@ def state(unit):
 def active(unit):return state(unit)=='active'
 
 
-def property_value(name):return ctl('show',SERVICE,'-p',name,'--value').stdout.strip()
+def property_value(name,unit=SERVICE):return ctl('show',unit,'-p',name,'--value').stdout.strip()
+
+
+def verify_mount_unit(site):
+    name,_=mount_unit(site);target=CHROOT/site.user/'public'
+    require(property_value('FragmentPath',name)==str(UNIT_ROOT/name) and not property_value('DropInPaths',name),'unidade mount nao gerenciada')
+    require(property_value('What',name)==site.root and property_value('Where',name)==str(target),'origem/destino mount divergentes')
+    return name
 
 
 def verify_service_identity():
@@ -115,12 +122,12 @@ def ensure_new_chroot(site):
 def start_mount(site):
     require_root();name,_=mount_unit(site);root_dir(CHROOT);root_dir(CHROOT/site.user);target=CHROOT/site.user/'public'
     root_dir(target);require(mount_record(mountinfo(),target) is None,'mount inesperado')
-    ctl('start',name);require(active(name),'mount nao ativo');return check_mount(site)
+    verify_mount_unit(site);ctl('start',name);require(active(name),'mount nao ativo');return check_mount(site)
 
 
 def stop_mount(site,expected):
     require_root();name,_=mount_unit(site);target=CHROOT/site.user/'public'
-    require(check_mount(site)==expected and active(name),'mount divergente antes de parar')
+    verify_mount_unit(site);require(check_mount(site)==expected and active(name),'mount divergente antes de parar')
     ctl('stop',name);require(state(name) in {'inactive','unknown'} and mount_record(mountinfo(),target) is None,'mount nao desmontado')
     root_dir(target);require(not any(target.iterdir()),'chroot contem arquivos inesperados')
     return True
@@ -139,9 +146,9 @@ def reload():require_root();ctl('daemon-reload')
 def verify_runtime(records):
     require_root();records=validate(records)
     if not records:return require_stopped()
-    require(active(SERVICE),'servico SFTP inativo');verify_service_identity()
+    require(active(SERVICE) and ctl('is-enabled',SERVICE).stdout.strip()=='enabled','servico SFTP inativo ou nao persistente');verify_service_identity()
     for site in sites(records):
-        require(active(mount_unit(site)[0]),'mount SFTP inativo');check_mount(site)
+        require(active(verify_mount_unit(site)),'mount SFTP inativo');check_mount(site)
     return True
 
 
@@ -150,5 +157,5 @@ def start_service(records):
     from site_sftp_sshd import verify_live
     verify_live(records)
     for site in sites(records):
-        require(active(mount_unit(site)[0]),'mount SFTP ausente');check_mount(site)
+        require(active(verify_mount_unit(site)),'mount SFTP ausente');check_mount(site)
     ctl('enable','--now',SERVICE);return verify_runtime(records)
