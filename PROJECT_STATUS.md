@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Admissao de novos sites - build 000144
+
+Conta workers dos pools ativos canonicos a partir de SQLite, journal root e bytes exatos, recusando configuracao desconhecida. Novo perfil preferencial 1 worker abaixo de 1 GiB, preflight revalida capacidade sob lock antes da mutacao. Sem reconfigurar pools existentes, swap excluido. Testes Linux CI e homologacao pendentes; falta motivo especifico para UI.
+
 ## Templates PHP leves compativeis - build 000143
 
 Variante 1 worker preserva demais limites e bytes existentes no perfil 2. Reconhece somente journals HTTP completos e hashes canonicos, incluindo recuperacao, inventario, TLS e desativacao. Ainda nao seleciona perfil em producao; proxima etapa contagem verificada de pools e admissao antes de mutacao. QA 141 permanece.

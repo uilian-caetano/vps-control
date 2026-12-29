@@ -99,11 +99,18 @@ def admission_profile(available_kib,existing_workers,*,prefer_light=False):
     raise CapacityError("insufficient memory headroom")
 
 
-def available_memory():
+def memory_value(key):
+    require(key in {"MemTotal","MemAvailable"},"invalid memory field")
     for line in Path("/proc/meminfo").read_text().splitlines():
-        if line.startswith("MemAvailable:"):
+        if line.startswith(key+":"):
             return int(line.split()[1])
     raise RuntimeError("memory data unavailable")
+
+
+def available_memory():return memory_value("MemAvailable")
+
+
+def total_memory():return memory_value("MemTotal")
 
 
 def approved_config(addresses):

@@ -74,6 +74,37 @@ class RuntimeTransactionTests(unittest.TestCase):
             self.mask.symlink_to("/dev/null")
         return Mock(stdout="")
 
+    def test_verified_pool_budget_mixed_and_fail_closed(self):
+        import activate_hosting_site as hosting
+        import site_publication_inventory as snapshot_module
+        import sqlite3
+        from site_specs import SiteSpec
+        from site_publication_plan import PublicationTarget
+        from site_removal_public import expected_dns
+        from site_hosting_plan import plan
+        from site_publication_runner import rollback_record
+        pool=self.pools;state=self.state;state.mkdir(mode=0o700)
+        (pool/runtime.IDLE_NAME).write_bytes(runtime.IDLE);(pool/runtime.IDLE_NAME).chmod(0o644)
+        targets={}
+        for index,slug,count in ((1,"alpha",2),(2,"bravo",1)):
+            site=SiteSpec(slug,slug+".example.net");target=PublicationTarget(index,10,site,(site.domain,))
+            targets[slug]=target
+            ips={"8.8.8.8"};candidate=plan(site,[site.domain],ips,expected_dns(target,ips),set(),workers=count)
+            record=rollback_record(candidate);record["status"]="active"
+            path=state/(slug+".json");path.write_text(json.dumps(record));path.chmod(0o600)
+            file=pool/("vps-site-"+slug+".conf");file.write_text(candidate["files"]["etc/php/8.4/fpm/pool.d/"+file.name]);file.chmod(0o644)
+        def connect(*args):
+            db=sqlite3.connect(":memory:");db.execute("CREATE TABLE sites(slug,state,local_only)")
+            db.executemany("INSERT INTO sites VALUES(?, 'active', 0)",[(name,) for name in targets]);db.commit();return db
+        # Only canonical pools plus the disabled idle fixture participate.
+        self.stock.unlink()
+        with patch.object(hosting.inventory,"safe_database"),patch.object(hosting.inventory,"connect",connect),patch.object(snapshot_module,"snapshot",lambda db,slug:(targets[slug],"active",set())):
+            self.assertEqual(hosting.active_worker_budget(ips,pool_dir=pool,state=state),3)
+            unwanted=pool/"unknown.conf";unwanted.write_text("[unknown]\n")
+            with self.assertRaises(RuntimeError):hosting.active_worker_budget(ips,pool_dir=pool,state=state)
+            unwanted.unlink();(pool/"vps-site-bravo.conf").write_text("[altered]\n")
+            with self.assertRaises(RuntimeError):hosting.active_worker_budget(ips,pool_dir=pool,state=state)
+
     def test_prepare_restore(self):
         runtime.prepare(["1.1.1.1"])
         self.assertTrue(self.active)
