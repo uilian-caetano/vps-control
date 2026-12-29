@@ -116,7 +116,17 @@ def remove_local(slug,fingerprint,job):
     return remove_site(slug,fingerprint,job,public=False)
 
 
-def remove_site(slug,fingerprint,job,*,public=True,expected_domain=None):
+def resumable_checkpoint(value,target,new_job):
+    """Only the legacy failure before renewal source mutation is resumable."""
+    require(isinstance(value,dict) and set(value)=={"slug","domain","fingerprint","job","status","quarantine","runtime","renewal","dns"}
+            and value["slug"]==target.site.slug and value["domain"]==target.site.domain and value["fingerprint"]==target.fingerprint
+            and isinstance(value["job"],str) and JOB.fullmatch(value["job"]) and value["job"]!=new_job
+            and value["status"]=="review" and value["quarantine"] is None and value["runtime"]=="disabled"
+            and value["renewal"]=="none" and value["dns"]=="preserved","remocao nao possui limite seguro de retomada")
+    return value["job"]
+
+
+def remove_site(slug,fingerprint,job,*,public=True,expected_domain=None,resume=False):
     import fcntl,grp
     import activate_hosting_site as hosting
     import bind_site_inventory as inventory
@@ -144,36 +154,55 @@ def remove_site(slug,fingerprint,job,*,public=True,expected_domain=None):
             else:
                 require(not os.path.lexists(record_path) and not os.path.lexists(Path(site.root).parent),"rascunho possui recursos; revisar")
             history=hosting.STATE/"removal";history.mkdir(mode=0o700,exist_ok=True);directory(history,private=True)
-            path=history/(slug+".json");require(not os.path.lexists(path),"remocao anterior exige revisao")
+            path=history/(slug+".json");previous=None;backup=None
+            if resume:
+                from site_hosting_tls_transaction import read_record
+                require(public and not site.local and state=="active" and expected_domain==site.domain,"retomada exige confirmacao do site ativo")
+                previous=read_record(path);prior_job=resumable_checkpoint(previous,target,job)
+                backup=history/(slug+"."+prior_job);directory(backup,private=True)
+            else:require(not os.path.lexists(path),"remocao anterior exige revisao")
             with ExitStack() as locks:
-                runtime=None;dns=None;ips=None
+                runtime=None;dns=None;ips=None;renewal_review=None
                 if site.local:require_no_runtime(target)
                 else:
                     from site_removal_public import resources,deactivate
-                    from site_removal_renewal import certbot_locks,verify_renewal,disable_renewal
+                    from site_removal_renewal import certbot_locks,verify_renewal,disable_renewal,failed_rename_boundary
                     from site_removal_dns import prepare,apply
                     ips=hosting.read_ips()
                     if state=="active":
                         hosting.services();hosting.syntax()
-                        runtime=resources(target,ips,occupied)
+                        runtime=resources(target,ips,occupied,disabled_backup=backup/"http" if resume else None)
                         if runtime["tls"] is not None:
                             locks.enter_context(certbot_locks())
                             from activate_hosting_tls import lineage
                             lineage(runtime["tls"]);verify_renewal(runtime["tls"])
-                        else:absent_certificate(slug)
+                            if resume:renewal_review=failed_rename_boundary(runtime["tls"],backup);wait_idle(record["uid"])
+                        else:
+                            require(not resume,"retomada sem TLS")
+                            absent_certificate(slug)
                     else:absent_public_http(target);absent_certificate(slug)
                     dns=prepare(target,ips)
                 require(load(slug)==(target,state,occupied),"inventario mudou antes de remover")
                 checkpoint={"slug":slug,"domain":site.domain,"fingerprint":fingerprint,"job":job,"status":"preparing","quarantine":None,
                             "runtime":"none","renewal":"none","dns":"preserved"}
-                journal(path,checkpoint,initial=True)
+                if resume:
+                    require(renewal_review is not None,"limite de retomada inconclusivo")
+                    checkpoint.update(runtime="disabled",resumed_from=previous["job"])
+                journal(path,checkpoint,initial=not resume)
                 try:
                     if runtime is not None:
-                        backup=history/(slug+"."+job);backup.mkdir(mode=0o700);directory(backup,private=True)
-                        # Keep certificate and renewal data until HTTP/FPM teardown proves safe.
-                        deactivate(runtime,backup/"http",syntax=hosting.syntax,reload_services=hosting.reload_services,
-                                   require_idle=lambda:wait_idle(record["uid"]))
-                        checkpoint["runtime"]="disabled";journal(path,checkpoint)
+                        if resume:
+                            original,archived=renewal_review
+                            require(not os.path.lexists(archived),"historico de renovacao ocupado")
+                            os.rename(original,archived)
+                            from site_hosting_transaction import sync_directory
+                            sync_directory(backup)
+                        else:
+                            backup=history/(slug+"."+job);backup.mkdir(mode=0o700);directory(backup,private=True)
+                            # Keep certificate and renewal data until HTTP/FPM teardown proves safe.
+                            deactivate(runtime,backup/"http",syntax=hosting.syntax,reload_services=hosting.reload_services,
+                                       require_idle=lambda:wait_idle(record["uid"]))
+                            checkpoint["runtime"]="disabled";journal(path,checkpoint)
                         if runtime["tls"] is not None:
                             disable_renewal(runtime["tls"],backup)
                             checkpoint["renewal"]="disabled";journal(path,checkpoint)
@@ -202,13 +231,13 @@ def remove_site(slug,fingerprint,job,*,public=True,expected_domain=None):
 
 
 def main():
-    parser=argparse.ArgumentParser();parser.add_argument("action",choices=("remove-local","remove","commit"));parser.add_argument("slug")
+    parser=argparse.ArgumentParser();parser.add_argument("action",choices=("remove-local","remove","remove-resume","commit"));parser.add_argument("slug")
     parser.add_argument("fingerprint");parser.add_argument("job_or_state");parser.add_argument("--confirm",action="store_true");parser.add_argument("--domain");args=parser.parse_args()
     try:
         if args.action=="commit":
             require(not args.confirm and args.domain is None,"argumentos invalidos");commit_inventory(args.slug,args.fingerprint,args.job_or_state)
         else:
-            require(args.confirm and (args.action!="remove" or args.domain is not None),"confirmacao administrativa obrigatoria");remove_site(args.slug,args.fingerprint,args.job_or_state,public=args.action=="remove",expected_domain=args.domain)
+            require(args.confirm and (args.action=="remove-local" or args.domain is not None),"confirmacao administrativa obrigatoria");remove_site(args.slug,args.fingerprint,args.job_or_state,public=args.action in {"remove","remove-resume"},expected_domain=args.domain,resume=args.action=="remove-resume")
             print("OK site removido; arquivos mantidos em quarentena privada")
     except (OSError,ValueError,RuntimeError,subprocess.SubprocessError):sys.exit("FALHA: remocao recusada ou inconclusiva; revisar diario")
 

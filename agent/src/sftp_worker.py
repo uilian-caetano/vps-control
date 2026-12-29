@@ -9,7 +9,7 @@ sys.path.insert(0,str(ROOT/'installer/debian'))
 from site_sftp_lifecycle import mutate,histories,Runtime
 from site_sftp_identity import STATE as REGISTRY_STATE
 from site_sftp_store import read_registry
-from site_hosting_transaction import require
+from site_hosting_transaction import require,TransactionError
 
 STATE=SFTP_RESULTS;QUEUE=COMPONENT_QUEUE
 
@@ -31,7 +31,13 @@ def process(path,uid):
         value=mutate(params['slug'],params['fingerprint'],params.get('key'),job,confirm=True)
         require(value.get('status')=='done' and type(value.get('changed')) is bool,'resultado SFTP divergente')
         publish_registry(STATE);value={'status':'done'}
-    except Exception:
+    except Exception as error:
+        # Protected service logs stay useful without recording request data.
+        cause=error
+        for _ in range(4):
+            print("SFTP guard",type(cause).__name__,str(cause) if isinstance(cause,TransactionError) else "",flush=True)
+            if cause.__cause__ is None:break
+            cause=cause.__cause__
         value={'status':'review'}
         try:publish_registry(STATE)
         except Exception:publish(STATE/'registry.json',{'status':'review','records':[]})

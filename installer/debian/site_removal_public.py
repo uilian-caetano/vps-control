@@ -29,7 +29,7 @@ def expected_dns(target,ips):
     return {name:{"domain":name,"A":record(4),"AAAA":record(6)} for name in target.names}
 
 
-def resources(target,ips,occupied,*,base=Path("/"),state=None):
+def resources(target,ips,occupied,*,base=Path("/"),state=None,disabled_backup=None):
     """Verify exact existing HTTP/TLS and pool journals and actual file bytes."""
     base=Path(base);state=Path(state or base/"var/lib/vps-control-hosting");directory(state,private=True)
     site=target.site;names=list(target.names);answers=expected_dns(target,ips)
@@ -49,8 +49,18 @@ def resources(target,ips,occupied,*,base=Path("/"),state=None):
     else:require(not os.path.lexists(backup),"backup TLS sem diario")
     files={base/config_key:config,base/pool_key:candidate["files"][pool_key].encode("ascii")}
     link=base/enabled_key
-    for path,body in files.items():check_file(path,body)
-    check_link(link,base/config_key)
+    if disabled_backup is None:
+        for path,body in files.items():check_file(path,body)
+        check_link(link,base/config_key)
+    else:
+        # Resume only after the prior removal has independently proved that
+        # the exact canonical files and link were disabled, not altered.
+        backup=Path(disabled_backup);directory(backup,private=True)
+        require(all(not os.path.lexists(path) for path in [*files,link]),"configuracao desativada reapareceu")
+        require(read_record(backup/"deactivation.json")=={"slug":site.slug,"status":"disabled",
+                "files":{str(path):digest(body) for path,body in files.items()},"link":str(link)},"diario de desativacao divergente")
+        for path,body in files.items():check_private_backup(backup/("nginx.conf" if path==base/config_key else "fpm.conf"),body)
+        require(not os.path.lexists(site.socket if base==Path("/") else base/site.socket.lstrip("/")),"socket PHP ainda ativo")
     return {"slug":site.slug,"files":files,"link":link,"nginx":base/config_key,"tls":tls}
 
 

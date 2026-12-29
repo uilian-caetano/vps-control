@@ -467,6 +467,7 @@ function authRequest(string $path, string $method): void
                 $configure=in_array($action,['dns-configure','dns-zone-configure','dns-zone-enable'],true);
                 if (!$configure) {
                     if ($action==='remove') $params=\VpsControl\SiteDataJobs::removalParams($connection,$_POST);
+                    elseif ($action==='remove-resume') $params=\VpsControl\SiteDataJobs::removalResumeParams($connection,$_POST);
                     else {
                         if ($action!=='publish'||!is_string($_POST['slug']??null)) throw new DomainException();
                         $params=\VpsControl\SiteDataJobs::publicationParams($connection,$_POST['slug'],false);

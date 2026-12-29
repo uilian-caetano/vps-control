@@ -69,6 +69,10 @@ class HostingWorkerTests(unittest.TestCase):
         args=worker.removal_command(p,job)
         self.assertTrue(args[3].endswith("/site_removal.py"))
         self.assertEqual(args[4:],["remove","sample","a"*64,job,"--confirm","--domain","sample.example.net"])
+        resume={**p,"action":"remove-resume"}
+        self.assertEqual(worker.removal_command(resume,job)[4:],["remove-resume","sample","a"*64,job,"--confirm","--domain","sample.example.net"])
+        with self.assertRaises(ValueError):worker.command(resume)
+        with self.assertRaises(ValueError):worker.removal_command({**resume,"previous_job":job},job)
         for bad in ({**p,"fingerprint":"bad"},{**p,"domain":"../x"},{**p,"retry":True}):
             with self.assertRaises(ValueError):worker.removal_command(bad,job)
 

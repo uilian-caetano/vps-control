@@ -43,7 +43,17 @@ def root_create(path,*,exist_ok=False):
     root_dir(path)
 
 
-def mountinfo():return Path("/proc/self/mountinfo").read_text(encoding="utf-8")
+def mountinfo():
+    """Observe the mount namespace managed by the actual systemd PID 1.
+
+    ProtectSystem/ReadWritePaths can project the same host bind twice inside
+    the worker namespace. Use PID 1's read-only mountinfo to prove exactly
+    one real bind and keep the independent current-path inode plus host flags check.
+    No namespace entry or sandbox permissions are changed.
+    """
+    if Path("/proc/1/comm").read_text().strip()=="systemd":
+        return Path("/proc/1/mountinfo").read_text(encoding="utf-8")
+    return Path("/proc/self/mountinfo").read_text(encoding="utf-8")
 
 
 def run(*args):return subprocess.run(args,check=True,timeout=15,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)

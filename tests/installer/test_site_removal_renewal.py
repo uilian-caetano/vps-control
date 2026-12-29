@@ -48,3 +48,13 @@ class RenewalPolicyTests(unittest.TestCase):
                 with self.assertRaises(OSError):renewal.disable_renewal(self.c,backup,renewal_dir=source)
             self.assertEqual(path.read_bytes(),data);self.assertEqual((backup/'renewal.conf').read_bytes(),data)
             self.assertEqual(json.loads((backup/'renewal.json').read_text())['status'],'review')
+
+    def test_legacy_failed_rename_requires_untouched_source(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);source=root/'renewal';source.mkdir(mode=0o700);backup=root/'history';backup.mkdir(mode=0o700)
+            path=source/'vps-control-alpha.conf';data=b'fixture';path.write_bytes(data);path.chmod(0o600);info=path.stat()
+            marker=backup/'renewal.json';marker.write_text(json.dumps({'slug':'alpha','status':'review','sha256':renewal.digest(data),'inode':info.st_ino}));marker.chmod(0o600)
+            with patch.object(renewal,'verify_renewal',return_value=(path,data,info)):
+                self.assertEqual(renewal.failed_rename_boundary(self.c,backup,renewal_dir=source),(marker,backup/'renewal.failed.json'))
+                (backup/'renewal.conf').write_bytes(data)
+                with self.assertRaises(RuntimeError):renewal.failed_rename_boundary(self.c,backup,renewal_dir=source)

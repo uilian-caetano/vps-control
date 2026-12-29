@@ -4,7 +4,7 @@ import sys
 import tempfile
 import unittest
 sys.path.insert(0,str(Path(__file__).resolve().parents[2]/"installer/debian"))
-from site_removal import inventory_delete,require_idle_uid,publication_removable
+from site_removal import inventory_delete,require_idle_uid,publication_removable,resumable_checkpoint
 from site_publication_inventory import snapshot
 
 class RemovalTests(unittest.TestCase):
@@ -33,3 +33,13 @@ class RemovalTests(unittest.TestCase):
             root=Path(folder);proc=root/"123";proc.mkdir();(proc/"status").write_text("Name: sample\nUid:\t12345\t12345\t12345\t12345\n")
             with self.assertRaises(RuntimeError):require_idle_uid(12345,proc=root)
             require_idle_uid(12346,proc=root)
+
+    def test_resume_only_untouched_renewal_boundary(self):
+        target=snapshot(self.db,"sample")[0]
+        old_job="4a1be4bf-8a33-4511-82fa-e9b6ce567193";new_job="4a1be4bf-8a33-4511-82fa-e9b6ce567194"
+        value={"slug":target.site.slug,"domain":target.site.domain,"fingerprint":target.fingerprint,"job":old_job,
+               "status":"review","quarantine":None,"runtime":"disabled","renewal":"none","dns":"preserved"}
+        self.assertEqual(resumable_checkpoint(value,target,new_job),old_job)
+        for key,bad in [("status","done"),("renewal","disabled"),("dns","removed"),("runtime","none"),("domain","other.test"),("quarantine",{}),("job",new_job)]:
+            with self.assertRaises(RuntimeError):resumable_checkpoint({**value,key:bad},target,new_job)
+        with self.assertRaises(RuntimeError):resumable_checkpoint({**value,"resumed_from":old_job},target,new_job)

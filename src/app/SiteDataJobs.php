@@ -246,6 +246,18 @@ final class SiteDataJobs
         return ['slug'=>$slug,'action'=>'remove','fingerprint'=>$site['fingerprint'],'domain'=>$site['primary_domain']];
     }
 
+    public static function removalResumeParams(\PDO $db,array $post): array
+    {
+        $params=self::removalParams($db,$post);$slug=$params['slug'];
+        $site=SiteInventory::publicationTarget($db,$slug);
+        if ($site['state']!=='active'||(int)$site['local_only']!==0) throw new \DomainException('Remoção requer revisão manual.');
+        $values=self::request('hosting.publication-status',['slugs'=>[$slug]])['sites']??[];
+        $status=self::publicationEntry($values[$slug]??null,$params['fingerprint'],time());
+        if (($status['stage']??null)!=='remove'||($status['status']??null)!=='review') throw new \DomainException('Não existe uma remoção pendente de revisão.');
+        $params['action']='remove-resume';
+        return $params;
+    }
+
     public static function publicationParams(\PDO $db,string $slug,bool $initial): array
     {
         $site=SiteInventory::publicationTarget($db,$slug);$retry=false;

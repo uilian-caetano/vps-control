@@ -39,3 +39,7 @@ class PublicRemovalTests(unittest.TestCase):
             self.assertEqual(deactivate(r,base/"success",syntax=Mock(),reload_services=reload,require_idle=Mock()),"disabled")
             self.assertFalse(conf.exists());self.assertFalse(link.is_symlink())
             self.assertEqual((base/"success/nginx.conf").read_bytes(),r["files"][conf])
+
+            self.assertEqual(resources(target,ips,set(),base=base,state=state,disabled_backup=base/"success"),r)
+            (base/"success/nginx.conf").write_text("tampered")
+            with self.assertRaises(RuntimeError):resources(target,ips,set(),base=base,state=state,disabled_backup=base/"success")

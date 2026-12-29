@@ -102,3 +102,17 @@ def disable_renewal(candidate,backup,*,renewal_dir=Path("/etc/letsencrypt/renewa
     except BaseException:
         journal(record,{**value,"status":"review"});raise
     return "disabled"
+
+
+def failed_rename_boundary(candidate,backup,*,renewal_dir=Path("/etc/letsencrypt/renewal")):
+    """Accept only an untouched legacy rename failure, never uncertain copy."""
+    from site_hosting_tls_transaction import read_record
+    backup=Path(backup);directory(backup,private=True)
+    path,data,info=verify_renewal(candidate,renewal_dir=renewal_dir)
+    record=backup/"renewal.json"
+    require(not os.path.lexists(backup/"renewal.conf") and read_record(record)=={
+        "slug":candidate["slug"],"status":"review","sha256":digest(data),"inode":info.st_ino
+    },"renovacao ja alterada ou incerta")
+    archived=backup/"renewal.failed.json"
+    require(not os.path.lexists(archived),"renovacao ja teve nova tentativa")
+    return record,archived
