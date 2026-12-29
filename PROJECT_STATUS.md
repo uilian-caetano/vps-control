@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Adaptador administrativo root - build 000104
+
+CLI protegida plan/activate, configuracao root 0600, IPs aprovados e DNS independente, inventario de sites/nomes/portas Nginx, recusa de destino ocupado, desafio HTTP-01 e Certbot restrito a hostname, cadeia e fingerprint, probe HTTPS com ACL, transacao reversivel. Ativacao exige confirmacao root e nao adota configuracao externa. Sintaxe Windows validada; homologacao Linux, gancho generico de renovacao e integracao menu ainda pendentes. Nenhuma alteracao remota.
+
 ## Transacao administrativa isolada - build 000103
 
 Biblioteca journalled para ativar primeiro HTTP-01 e depois proxy HTTPS exclusivo, com verificacao de certificado existente antes de qualquer emissao, idempotencia, recusa de destino sem registro e rollback apenas dos arquivos criados e conferidos. Certificado e configuracoes alheias preservados. Cinco testes POSIX preparam verificacao de ativacao, idempotencia, recusa, rollback e alteracoes externas; Windows apenas verifica sintaxe. CI pendente. Proxima etapa: adaptador root de inventario, Certbot, preflight e gancho, separacao da configuracao generica e QA existente. Nenhuma alteracao remota.
