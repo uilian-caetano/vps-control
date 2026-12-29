@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Propriedade DNS verificavel - build 000121
+
+Cloudflare registra somente ID de A/AAAA criado pelo painel e reconsultado com valor exato, vinculando ao inventario e zona em journal root 0600. Registros preexistentes/legados nao sao adotados; alteracao de ID/valor/TTL/proxy invalida remocao automatica. Nenhuma operacao DELETE ainda. Testes sinteticos, sem alteracoes remotas. Antes de PROD, recomendada revisao independente de seguranca pelo Codex com verificacao de isolamento, TOTP, tokens, firewall, exclusao e backups, conforme conversa 12:35.
+
 ## Escopo de zona Cloudflare - build 000120
 
 Renovacao simulada do novo certificado QA cf-teste passou e gancho retornou renewed; timer ativo, site HTTPS preservado. Politica de token por zona distingue explicitamente allowlist legado de modo zona, recusa nomes fora do sufixo exato, zona filha mais especifica prevalece sem fallback apos recusa, rejeita aliases em zonas distintas nesta etapa. Nenhuma credencial existente ampliada; falta registro seguro de varias zonas/configuracao UI, journal de propriedade DNS e integracao fluxo.

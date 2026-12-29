@@ -39,6 +39,16 @@ class CloudflareTests(unittest.TestCase):
             self.assertEqual(self.client.create_missing(self.site, self.ips, confirm=True), [])
         self.assertEqual(self.calls.count(("POST", "/dns_records")), 1)
 
+    def test_ownership_callback_only_new_and_verified(self):
+        proofs=[]
+        with patch.object(self.client,"_request",side_effect=self.fake):
+            self.client.create_missing(self.site,self.ips,confirm=True,on_created=proofs.append)
+            self.client.create_missing(self.site,self.ips,confirm=True,on_created=proofs.append)
+        self.assertEqual(len(proofs),1)
+        self.assertEqual(proofs[0]["id"],"b"*32)
+        self.assertEqual(proofs[0]["zone_id"],"a"*32)
+        self.assertEqual(proofs[0]["name"],self.site.domain)
+
     def test_conflicts_are_never_overwritten(self):
         for record in [
             {"type": "A", "name": self.site.domain, "content": "1.1.1.1", "proxied": False},

@@ -109,9 +109,9 @@ class Cloudflare:
                  "content": ip, "ttl": 300, "proxied": False}
                 for ip, v in sorted(expected - existing)]
 
-    def create_missing(self, site, approved_ips, *, confirm=False):
+    def create_missing(self, site, approved_ips, *, confirm=False, on_created=None):
         """Re-plan on each creation; never retry an inconclusive write automatically."""
-        if confirm is not True:
+        if confirm is not True or (on_created is not None and not callable(on_created)):
             raise ValueError("confirmacao explicita obrigatoria")
         created = []
         for _ in range(4):
@@ -126,6 +126,13 @@ class Cloudflare:
             created.append(result["id"])
             if record in self.plan(site, approved_ips):
                 raise CloudflareError("criacao nao confirmada; revisar manualmente")
+            if on_created is not None:
+                matches=[item for item in self.records(site.domain) if item.get("id")==result["id"]]
+                if len(matches)!=1 or any(matches[0].get(k)!=v for k,v in record.items()):
+                    raise CloudflareError("identidade de DNS criado inconclusiva; revisar")
+                # Only a newly created record with independently verified ID
+                # is eligible for ownership. Preexisting records are never adopted.
+                on_created({**record,"id":result["id"],"zone_id":self._zone_id})
         if self.plan(site, approved_ips):
             raise CloudflareError("inventario DNS alterado durante criacao")
         return created

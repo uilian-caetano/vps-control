@@ -45,7 +45,7 @@ def validate_config(config):
     return set(ZonePolicy.parse(config).allowed_domains)
 
 
-def operation(site, names, ips, config, token, *, apply=False, client_type=Cloudflare):
+def operation(site, names, ips, config, token, *, apply=False, client_type=Cloudflare,on_created=None):
     """Plan all names before any mutation; stop on inconclusive results."""
     policy = ZonePolicy.parse(config)
     if (not isinstance(site, SiteSpec) or site.local or not isinstance(names, list)
@@ -60,7 +60,9 @@ def operation(site, names, ips, config, token, *, apply=False, client_type=Cloud
         return {"domains": sorted(names), "missing": planned, "written": False}
     # Each underlying API creation independently revalidates the exact origin.
     # Partial remote writes must be reviewed; never delete unrelated DNS.
-    created = sum(len(client.create_missing(item, ips, confirm=True)) for item in sites)
+    options={"confirm":True}
+    if on_created is not None:options["on_created"]=on_created
+    created = sum(len(client.create_missing(item, ips, **options)) for item in sites)
     remaining = [record for item in sites for record in client.plan(item, ips)]
     if remaining:
         raise RuntimeError("DNS incompleto apos criacao; revisar manualmente")
@@ -87,7 +89,27 @@ def execute(slug, apply):
             token = secure_read(SECRET, 256).decode("ascii").strip()
         except (ValueError, OSError):
             raise ValueError("configuracao Cloudflare ausente ou invalida") from None
-        return operation(site, names, read_ips(), config, token, apply=apply)
+        ips=read_ips()
+        callback=None
+        if apply:
+            from contextlib import closing
+            import bind_site_inventory as inventory
+            from site_publication_plan import PublicationTarget
+            from site_dns_ownership import DnsOwnership
+            inventory.safe_database(inventory.DATABASE)
+            with closing(inventory.connect(inventory.DATABASE,True)) as db:
+                row=db.execute("SELECT id,created_at,primary_domain,state FROM sites WHERE slug=?",(slug,)).fetchone()
+                if row is None or row[2:]!=(site.domain,"reserved"):
+                    raise ValueError("inventario alterado")
+                current=[v[0] for v in db.execute("SELECT domain FROM site_domains WHERE site_id=? ORDER BY domain",(row[0],))]
+                if current!=sorted(names):raise ValueError("nomes alterados")
+                target=PublicationTarget(row[0],row[1],site,tuple(current))
+            # Only the returned and independently re-queried ID of a new
+            # record is recorded. Legacy/preexisting records remain unowned.
+            ownership=DnsOwnership(target,ZonePolicy.parse(config),ips)
+            ownership.read()  # fail closed before any remote writes
+            callback=ownership.record
+        return operation(site, names, ips, config, token, apply=apply,on_created=callback)
     finally:
         os.close(fd)
 
