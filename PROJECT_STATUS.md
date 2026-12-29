@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Fixture de release alinhada - build 000122
+
+CI Fase04 118/119/120 aprovado; base Fase02 falhou porque fixture explicita de teste de release nao incluia quatro novos modulos obrigatorios. Corrigida fixture preservando exigencia do pacote completo e testes update/rollback. Nenhuma alteracao remota. CI pendente.
+
 ## Propriedade DNS verificavel - build 000121
 
 Cloudflare registra somente ID de A/AAAA criado pelo painel e reconsultado com valor exato, vinculando ao inventario e zona em journal root 0600. Registros preexistentes/legados nao sao adotados; alteracao de ID/valor/TTL/proxy invalida remocao automatica. Nenhuma operacao DELETE ainda. Testes sinteticos, sem alteracoes remotas. Antes de PROD, recomendada revisao independente de seguranca pelo Codex com verificacao de isolamento, TOTP, tokens, firewall, exclusao e backups, conforme conversa 12:35.
