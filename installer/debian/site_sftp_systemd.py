@@ -31,8 +31,17 @@ def require_root():
     require(os.geteuid()==0 and Path('/proc/1/comm').read_text().strip()=='systemd','root/systemd obrigatorio')
 
 
+def checked_records(records):
+    # Legacy key-only lifecycle remains compatible. Mixed entries are already
+    # normalized and must all satisfy the stricter v2 contract.
+    if isinstance(records,list) and any(isinstance(r,dict) and "method" in r for r in records):
+        from site_sftp_mixed_inventory import validate as mixed_validate
+        return mixed_validate(records)
+    return validate(records)
+
+
 def sites(records):
-    return [SiteSpec(r['slug'],r['domain'],local=r['local']) for r in validate(records)]
+    return [SiteSpec(r['slug'],r['domain'],local=r['local']) for r in checked_records(records)]
 
 
 def listener_lines(output):
@@ -109,7 +118,7 @@ def require_stopped():
 
 
 def stopped_service(records,*,disable=False):
-    require_root();records=validate(records)
+    require_root();records=checked_records(records)
     if records:
         require(active(SERVICE),'servico SFTP anterior ausente');assert_idle()
         # Disable before removing the exact managed unit on last revocation.
@@ -152,7 +161,7 @@ def reload():require_root();ctl('daemon-reload')
 
 
 def verify_runtime(records):
-    require_root();records=validate(records)
+    require_root();records=checked_records(records)
     if not records:return require_stopped()
     require(active(SERVICE) and ctl('is-enabled',SERVICE).stdout.strip()=='enabled','servico SFTP inativo ou nao persistente');verify_service_identity()
     for site in sites(records):
@@ -161,8 +170,11 @@ def verify_runtime(records):
 
 
 def start_service(records):
-    require_root();records=validate(records);require(bool(records),'inventario vazio');require_stopped()
-    from site_sftp_sshd import verify_live
+    require_root();records=checked_records(records);require(bool(records),'inventario vazio');require_stopped()
+    if any('method' in r for r in records):
+        from site_sftp_mixed_sshd import verify_live
+    else:
+        from site_sftp_sshd import verify_live
     verify_live(records)
     for site in sites(records):
         require(active(verify_mount_unit(site)),'mount SFTP ausente');check_mount(site)

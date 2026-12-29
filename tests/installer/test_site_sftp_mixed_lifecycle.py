@@ -1,0 +1,73 @@
+import base64,struct,json,sys,tempfile,unittest,shutil
+from pathlib import Path
+from unittest.mock import patch
+sys.path.insert(0,str(Path(__file__).resolve().parents[2]/"installer/debian"))
+from site_specs import SiteSpec
+from site_sftp_mixed_inventory import change
+from site_sftp_mixed_store import commit_registry,read_registry
+from site_sftp_mixed_lifecycle import coordinator
+from site_sftp_mixed_sshd import verify_candidate
+from site_sftp_auth_policy import config
+
+JOB="12345678-1234-1234-1234-123456789012"
+def key(byte):
+    return "ssh-ed25519 "+base64.b64encode(struct.pack(">I",11)+b"ssh-ed25519"+struct.pack(">I",32)+byte*32).decode()
+
+class Runtime:
+    def __init__(self,old,hashes,fail=False,rollback=False):
+        self.records=old;self.hashes=hashes;self.calls=[];self.fail=fail;self.rollback=rollback
+    def verify(self,r,h):
+        self.calls.append("verify")
+        if (r,h)!=(self.records,self.hashes):raise RuntimeError("projection mismatch")
+    def preflight(self,a,b):self.calls.append("preflight")
+    def admin_unchanged(self):self.calls.append("admin")
+    def switch(self,a,b,h1,h2,path):
+        self.calls.append("switch");self.records=b;self.hashes=h2
+        if self.fail:raise RuntimeError("synthetic switch")
+    def restore(self,a,b,h1,h2,path):
+        self.calls.append("restore")
+        if self.rollback:raise RuntimeError("synthetic rollback")
+        self.records=a;self.hashes=h1
+
+class MixedLifecycleTests(unittest.TestCase):
+    def setUp(self):
+        self.a=SiteSpec("alpha","alpha.test",local=True)
+        self.hash="$2y$12$"+"A"*53
+        self.old=change([],self.a,1001,1001,"key",key(b"a"))
+        self.new=change(self.old,self.a,1001,1001,"password",self.hash)
+        self.hashes={self.a.user:self.hash}
+        self.temp=tempfile.TemporaryDirectory();self.addCleanup(self.temp.cleanup)
+        self.state=Path(self.temp.name);self.state.chmod(0o700)
+        commit_registry(self.state,[],self.old)
+    def run_coordinator(self,runtime):
+        with patch("site_sftp_mixed_lifecycle.read_passwords",return_value={}):
+            return coordinator(self.state,self.old,self.new,{},self.hashes,JOB,runtime)
+    def marker(self):return self.state/"transactions"/JOB/"lifecycle.json"
+    def test_commit_order_and_no_hash_in_journal(self):
+        runtime=Runtime(self.old,{})
+        self.assertEqual(self.run_coordinator(runtime),{"status":"done","changed":True})
+        self.assertEqual(runtime.calls,["verify","preflight","switch","verify","admin"])
+        self.assertEqual(read_registry(self.state),self.new)
+        self.assertNotIn(self.hash,self.marker().read_text())
+    def test_failed_switch_restores_registry_and_proves_admin(self):
+        runtime=Runtime(self.old,{},fail=True)
+        with self.assertRaises(RuntimeError):self.run_coordinator(runtime)
+        self.assertEqual(read_registry(self.state),self.old)
+        self.assertEqual(json.loads(self.marker().read_text())["status"],"rolled_back")
+        self.assertEqual(runtime.calls[-3:],["restore","verify","admin"])
+    def test_inconclusive_rollback_blocks_replay(self):
+        runtime=Runtime(self.old,{},fail=True,rollback=True)
+        with self.assertRaises(RuntimeError):self.run_coordinator(runtime)
+        self.assertEqual(json.loads(self.marker().read_text())["status"],"review")
+        with self.assertRaises(RuntimeError):self.run_coordinator(Runtime(self.old,{}))
+    @unittest.skipUnless(shutil.which("sshd"),"OpenSSH unavailable")
+    def test_real_candidate_proof_without_server_hostkey(self):
+        # Dedicated config in disposable temp; no daemon/account mutation.
+        path=self.state/"sshd_config";path.write_text(config([(self.a,"password")]))
+        path.chmod(0o600)
+        # Force a nonexistent dedicated hostkey and use a configured hostkey
+        # line matching that path in the mocked fixed prefix only when absent.
+        import site_sftp_mixed_sshd as adapter
+        if adapter.HOST.exists():self.skipTest("dedicated hostkey exists")
+        self.assertTrue(verify_candidate(path,self.new))
+        self.assertEqual(list(self.state.glob(".syntax-*")),[])

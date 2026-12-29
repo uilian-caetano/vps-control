@@ -9,7 +9,7 @@ Interrupted changes require independent review, never blind replay.
 import os
 from pathlib import Path
 from site_sftp_mixed_inventory import projection
-from site_sftp_auth_policy import PAM_SERVICE
+from site_sftp_auth_policy import PAM_SERVICE,pam_config
 from site_sftp_files import secure_dir,check,replace,manifest
 from site_hosting_transaction import require,directory,create,journal,sync_directory
 from site_sftp_store import read_bytes
@@ -26,7 +26,10 @@ def actual(config,units,pam,files):
         elif part.parts[0]=="keys":
             require(len(part.parts)==2,"chave invalida");path=config/rel
         else:
-            require(rel=="pam/"+PAM_SERVICE,"PAM externo");path=pam/PAM_SERVICE
+            require(rel=="pam/"+PAM_SERVICE,"PAM externo")
+            # Dedicated PAM policy is a separately installed, immutable root
+            # prerequisite. The worker never writes /etc/pam.d.
+            continue
         require(path not in result,"destino duplicado");result[path]=pair
     return result
 
@@ -50,7 +53,10 @@ def verify_actual(config,units,pam,records,hashes):
         else:require(not any(n.startswith("keys/") for n in files),"diretorio de chaves ausente")
     else:require(not files,"configuracao SFTP ausente")
     for path,pair in paths.items():check(path,pair)
-    for path in (config/"passwords",pam/PAM_SERVICE,config/"sshd_config",units/"vps-control-sftp.service"):
+    policy=pam/PAM_SERVICE
+    if "pam/"+PAM_SERVICE in files or os.path.lexists(policy):
+        check(policy,(pam_config().encode("ascii"),0o644))
+    for path in (config/"passwords",config/"sshd_config",units/"vps-control-sftp.service"):
         if path not in paths:check(path,None)
     return True
 
@@ -69,6 +75,7 @@ def apply(old,new,old_hashes,new_hashes,transaction,*,config,units,pam,stopped,v
     verify_actual(config,units,pam,old,old_hashes)
     before=actual(config,units,pam,old_files);after=actual(config,units,pam,new_files)
     for path in after.keys()-before.keys():check(path,None)
+    if "pam/"+PAM_SERVICE in new_files:check(pam/PAM_SERVICE,(pam_config().encode("ascii"),0o644))
     transaction.mkdir(mode=0o700);directory(transaction,private=True)
     # Only the non-secret sshd configuration is staged for sshd -t/-T.
     candidate=transaction/"sshd_config"

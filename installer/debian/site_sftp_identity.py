@@ -76,7 +76,12 @@ def require_revoked(site,*,state=STATE,keys=Path(KEYS),root=Path(ROOT),units=UNI
     """Site removal may not leave a live key, bind, unit or registry record."""
     require(isinstance(site,SiteSpec),'site invalido');state,keys,root,units=map(Path,(state,keys,root,units))
     if os.path.lexists(state):
-        require(not any(record['slug']==site.slug for record in read_registry(state)),'SFTP deve ser revogado antes de excluir o site')
+        from site_sftp_mixed_store import read_registry as read_mixed
+        from site_sftp_password_store import read as read_passwords
+        records=read_mixed(state)
+        require(not any(record['slug']==site.slug for record in records),'SFTP deve ser revogado antes de excluir o site')
+        read_passwords(keys.parent,records)  # refuse orphan/drifted password file
+    else:require(not os.path.lexists(keys.parent/'passwords'),'credencial SFTP orfa')
     name,_=mount_unit(site)
     require(all(not os.path.lexists(path) for path in (keys/site.user,root/site.user,units/name)), 'recursos SFTP ainda presentes; revogacao obrigatoria')
     return True

@@ -5,7 +5,7 @@ sys.path.insert(0,str(Path(__file__).resolve().parents[2]/"installer/debian"))
 from site_specs import SiteSpec
 from site_sftp_mixed_inventory import change,projection
 from site_sftp_mixed_store import commit_registry,read_registry
-from site_sftp_auth_policy import PAM_SERVICE
+from site_sftp_auth_policy import PAM_SERVICE,pam_config
 from site_sftp_files import replace as real_replace
 import site_sftp_mixed_files as files
 
@@ -26,6 +26,7 @@ class MixedFilesTests(unittest.TestCase):
         self.new=change(self.old,self.b,1002,1002,"password",self.hash)
         self.hashes={self.b.user:self.hash}
         self.apply([],self.old,{},{},"initial")
+        self.policy=self.pam/PAM_SERVICE;self.policy.write_text(pam_config());self.policy.chmod(0o644)
     def apply(self,old,new,old_hashes,new_hashes,name,hook=lambda *_:True,stopped=lambda:True):
         return files.apply(old,new,old_hashes,new_hashes,self.history/name,
                            config=self.config,units=self.units,pam=self.pam,
@@ -47,7 +48,7 @@ class MixedFilesTests(unittest.TestCase):
             self.assertNotIn(self.hash.encode(),path.read_bytes())
         self.assertTrue(self.apply(self.new,self.old,self.hashes,{},"key-again"))
         self.assertTrue(self.verify(self.old,{}));self.assertFalse((self.config/"passwords").exists())
-        self.assertFalse((self.pam/PAM_SERVICE).exists())
+        self.assertEqual((self.pam/PAM_SERVICE).read_text(),pam_config())
         self.assertEqual(self.admin.read_text(),"admin SSH unchanged")
     def test_rollback_no_hash_history(self):
         tripped=False
@@ -64,7 +65,7 @@ class MixedFilesTests(unittest.TestCase):
     def test_refuse_unknown_pam_or_unstopped_daemon(self):
         path=self.pam/PAM_SERVICE;path.write_text("external")
         with self.assertRaises(RuntimeError):self.apply(self.old,self.new,{},self.hashes,"collision")
-        self.assertEqual(path.read_text(),"external");path.unlink()
+        self.assertEqual(path.read_text(),"external");path.write_text(pam_config());path.chmod(0o644)
         with self.assertRaises(RuntimeError):self.apply(self.old,self.new,{},self.hashes,"running",stopped=lambda:False)
         self.assertTrue(self.verify(self.old,{}))
     def test_refuse_interrupted_temp_even_without_password_record(self):
@@ -80,3 +81,10 @@ class MixedFilesTests(unittest.TestCase):
         with self.assertRaises(RuntimeError):commit_registry(self.registry,self.old,[])
         commit_registry(self.registry,self.new,self.old)
         self.assertEqual(json.loads((self.registry/"registry.json").read_text())["version"],1)
+
+    def test_missing_pam_prerequisite_refuses_without_worker_writes(self):
+        self.policy.unlink()
+        with self.assertRaises((OSError,RuntimeError)):
+            self.apply(self.old,self.new,{},self.hashes,"no-pam")
+        self.assertFalse(self.policy.exists())
+        self.assertTrue(self.verify(self.old,{}))

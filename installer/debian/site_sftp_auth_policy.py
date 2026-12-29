@@ -80,7 +80,7 @@ def effective(output,entries,user,*,hostkey=HOSTKEY):
               'kbdinteractiveauthentication':'no','pamservicename':PAM_SERVICE if password else 'sshd',
               'permittty':'no','disableforwarding':'yes','allowtcpforwarding':'no','allowagentforwarding':'no',
               'x11forwarding':'no','permittunnel':'no','usepam':'yes','permitemptypasswords':'no',
-              'permituserenvironment':'no','permituserrc':'no','strictmodes':'yes','maxauthtries':'3',
+              'permituserenvironment':'no','permituserrc':'no','strictmodes':'yes','pubkeyacceptedalgorithms':'ssh-ed25519','maxauthtries':'3',
               'maxsessions':'1','authorizedkeysfile':KEYS+'/%u','chrootdirectory':ROOT+'/%u',
               'forcecommand':'internal-sftp -d /public -u 0022 -P symlink,hardlink','subsystem':'sftp internal-sftp'}
     if any(m=='password' for _,m in users.values()):
