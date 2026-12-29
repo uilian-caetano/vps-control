@@ -22,7 +22,7 @@ QUEUE = Path("/var/lib/vps-control-agent-jobs")
 STATE = Path("/var/lib/vps-control-component-worker")
 POLICY = Path("/usr/sbin/policy-rc.d")
 CATALOG = {
-    "python": (("python3-venv",), (), ()),
+    "python": (("python3-venv", "gunicorn", "uvicorn"), ("gunicorn.service", "gunicorn.socket"), ()),
     "certbot": (("certbot",), ("certbot.service", "certbot.timer"), ("/etc/letsencrypt",)),
     "redis": (("redis-server",), ("redis-server.service",), ("/etc/redis", "/var/lib/redis")),
     "mariadb": (("mariadb-server", "php8.4-mysql"), ("mariadb.service", "mariadb.socket"),

@@ -71,7 +71,7 @@ def component_inventory():
     try:
         query = subprocess.run(
             ["/usr/bin/dpkg-query", "-W", "-f=$"+"{Package} "+"$"+"{db:Status-Status}\\n",
-             *(package for package, _ in COMPONENTS.values())],
+             *(package for package, _ in COMPONENTS.values()), "gunicorn", "uvicorn"],
             text=True, capture_output=True, timeout=0.5, env={"LC_ALL": "C"})
         if query.returncode not in (0, 1):
             return result
@@ -79,7 +79,11 @@ def component_inventory():
         if not installed:
             return result
         for name, (package, _) in COMPONENTS.items():
-            result[name] = "installed" if package in installed else "absent"
+            if name=="python":
+                runtime={"python3-venv","gunicorn","uvicorn"}
+                result[name]="installed" if runtime<=installed else "unknown" if installed&runtime else "absent"
+            else:
+                result[name] = "installed" if package in installed else "absent"
         units = {unit: name for name, (_, unit) in COMPONENTS.items() if unit and result[name] == "installed"}
         if units:
             status = subprocess.run(["/usr/bin/systemctl", "show", "--no-pager",

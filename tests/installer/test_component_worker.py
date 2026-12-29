@@ -41,6 +41,8 @@ class ComponentWorkerTests(unittest.TestCase):
 
     def test_catalog_and_existing_paths(self):
         self.assertEqual(worker.CATALOG["mariadb"][0],("mariadb-server","php8.4-mysql"))
+        self.assertEqual(worker.CATALOG["python"][0],("python3-venv","gunicorn","uvicorn"))
+        self.assertEqual(worker.CATALOG["python"][1],("gunicorn.service","gunicorn.socket"))
         with patch.object(worker,"installed",return_value=False), patch.object(worker.os.path,"lexists",return_value=True):
             with self.assertRaises(RuntimeError):
                 worker.check_fresh("mariadb")

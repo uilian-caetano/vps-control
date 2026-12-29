@@ -11,7 +11,7 @@ sys.path.insert(0, str(HERE))
 from prepare_host import APT, ENV, changes, require, run
 
 OPTIONAL = {
-    "python": (("python3-venv", "gunicorn"), ("gunicorn.service", "gunicorn.socket"), ()),
+    "python": (("python3-venv", "gunicorn", "uvicorn"), ("gunicorn.service", "gunicorn.socket"), ()),
     "certbot": (("certbot",), ("certbot.service", "certbot.timer"), ("/etc/letsencrypt",)),
     "mariadb": (("mariadb-server", "php8.4-mysql"), ("mariadb.service", "mariadb.socket"),
                 ("/var/lib/mysql", "/etc/mysql/mariadb.conf.d")),

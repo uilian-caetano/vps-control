@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Componentes WSGI/ASGI - build 000114
+
+Build 000113 quatro suites PR e base push aprovadas (artefato 18156506026), instalada na VPS QA com backup verificado. SSL existente adotado idempotentemente, metadata validada, roundtrip PHP/root e recusa de envelope invalido aprovados, credenciais reais ausentes e nenhum DNS alterado. Navegador autenticado confirmou aba Cloudflare e coluna SSL verificada; mantenedor avisado e aguarda configurar token. Iniciada fase Python: catalogo opcional instala python3-venv, Gunicorn e Uvicorn Debian, bloqueia unidade global Gunicorn, inventario so informa instalado com os tres pacotes; capacidade estima 192 MiB e 350 MiB disco. Doze testes de protocolo e politica de capacidade local aprovados; CI pendente. Nenhum pacote Python instalado nesta build.
+
 ## Reativacao isolada da chave de ingresso - build 000113
 
 Correcao preventiva para reativacao/reparo via Python -I: acrescenta somente diretorio root do proprio instalador ao caminho de importacao antes de inicializar a chave de ingresso, mantendo idempotencia. Nenhuma alteracao remota. Builds 000108/109/110/111 quatro suites PR aprovadas; 000112/113 aguardam CI. Proximo: deploy agrupado, validar chave root, recusa de envelope invalido, interoperabilidade PHP, status SSL e aba autenticada, liberar configuracao ao mantenedor.

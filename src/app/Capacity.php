@@ -9,7 +9,7 @@ final class Capacity
         'painel'=>[100,180,18443,['nginx','php-fpm','sqlite','agente']],
         'nginx'=>[20,30,0,[]], 'php-fpm'=>[80,100,0,[]],
         'sqlite'=>[10,20,0,[]], 'agente'=>[32,30,0,[]],
-        'python'=>[150,300,0,['nginx']], 'mariadb'=>[350,700,3306,[]],
+        'python'=>[192,350,0,['nginx']], 'mariadb'=>[350,700,3306,[]],
         'mysql'=>[600,900,3306,[]], 'redis'=>[128,50,6379,[]],
         'email'=>[512,1024,25,[]], 'certbot'=>[128,180,80,['nginx']]
     ];

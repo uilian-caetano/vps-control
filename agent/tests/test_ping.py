@@ -42,6 +42,15 @@ class ProtocolTests(unittest.TestCase):
             self.assertEqual(states["nginx"], "active")
             self.assertEqual(states["certbot"], "absent")
 
+    def test_python_runtime_requires_all_packages(self):
+        for installed,expected in (("nginx installed\npython3-venv installed\n","unknown"),
+                                   ("nginx installed\n","absent"),
+                                   ("nginx installed\npython3-venv installed\ngunicorn installed\nuvicorn installed\n","installed")):
+            with patch.object(server.subprocess,"run") as run:
+                run.side_effect=[subprocess.CompletedProcess([],1,installed),subprocess.CompletedProcess([],0,"")]
+                self.assertEqual(server.component_inventory()["python"],expected)
+
+
     def test_status(self):
         request=PING | {"operation":"python.status","params":{"id":REQUEST_ID}}
         self.assertEqual(server.parse_request(wire(request)),(REQUEST_ID,"status"))
