@@ -1,6 +1,7 @@
 from pathlib import Path
 import sys
 import unittest
+import time
 sys.path.insert(0,str(Path(__file__).resolve().parents[2]/"installer/debian"))
 from site_publication_runner import step,SafeStageFailure,rollback_record
 from site_publication_journal import start_record,end_record
@@ -23,9 +24,9 @@ class RunnerTests(unittest.TestCase):
         self.t=PublicationTarget(1,100,site,(site.domain,));self.observed="reserve";self.calls=[];self.store=Store(self.t)
     def action(self,target,stage,**kw):
         self.calls.append(stage);self.observed=STAGES[STAGES.index(stage)+1]
-    def run_step(self,job=A,retry=False,action=None):
+    def run_step(self,job=A,retry=False,action=None,wait_check=None):
         return step("sample",self.t.fingerprint,job,retry=retry,inspector=lambda _: (self.t,self.observed),
-                    journal_factory=lambda _:self.store,action=action or self.action)
+                    journal_factory=lambda _:self.store,action=action or self.action,wait_check=wait_check or (lambda _:None))
     def test_one_stage_per_run(self):
         for index,expected in enumerate(("dns","http","ssl","complete")):
             value=self.run_step();self.assertEqual(value["stage"],expected);self.assertEqual(len(self.calls),index+1)
@@ -33,14 +34,26 @@ class RunnerTests(unittest.TestCase):
     def test_dns_preexisting_skips_remote_write(self):
         self.run_step();self.observed="http"
         self.assertEqual(self.run_step()["stage"],"http");self.assertEqual(self.calls,["reserve"])
-    def test_confirmed_dns_lag_can_retry_but_uncertain_cannot(self):
-        self.run_step()
-        lag=self.run_step(action=lambda *a,**k:None);self.assertEqual(lag["status"],"failed")
-        self.observed="http"
-        self.assertEqual(self.run_step(B,retry=True)["stage"],"http")
+    def test_confirmed_dns_lag_waits_without_rewrite(self):
+        self.run_step();mutations=[]
+        lag=self.run_step(action=lambda *a,**k:mutations.append("dns"))
+        self.assertEqual(lag["status"],"pending");deadline=lag["dns_wait_until"]
+        checks=[]
+        again=self.run_step(action=lambda *a,**k:mutations.append("dns"),wait_check=lambda _:checks.append("read"))
+        self.assertEqual(again["dns_wait_until"],deadline);self.assertEqual(mutations,["dns"]);self.assertEqual(checks,["read"])
+        self.observed="http";self.assertEqual(self.run_step()["stage"],"http")
+        self.assertEqual(mutations,["dns"])
         def fail(*a,**k):raise RuntimeError("unknown side effects")
-        self.assertEqual(self.run_step(B,action=fail)["status"],"review")
-        with self.assertRaises(RuntimeError): self.run_step(B,retry=True)
+        self.assertEqual(self.run_step(action=fail)["status"],"review")
+        with self.assertRaises(RuntimeError):self.run_step(B,retry=True)
+
+    def test_dns_wait_deadline_then_explicit_retry(self):
+        self.run_step();self.run_step(action=lambda *a,**k:None)
+        self.store.value["dns_wait_until"]=int(time.time())-1
+        failed=self.run_step();self.assertEqual(failed["status"],"failed")
+        self.assertNotIn("dns_wait_until",failed)
+        self.observed="http";self.assertEqual(self.run_step(B,retry=True)["stage"],"http")
+
     def test_preflight_failure_is_retryable(self):
         self.run_step()
         def fail(*a,**k):raise SafeStageFailure("read-only DNS denied")

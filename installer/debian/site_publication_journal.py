@@ -18,10 +18,11 @@ STATE=Path("/var/lib/vps-control-hosting/publication")
 JOB=re.compile(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\Z")
 STATUS={"running","pending","failed","review","done"}
 KEYS={"fingerprint","stage","status","job","attempts","updated_at"}
+DNS_WAIT_SECONDS=600
 
 
 def validate(value,target):
-    require(isinstance(target,PublicationTarget) and isinstance(value,dict) and set(value)==KEYS
+    require(isinstance(target,PublicationTarget) and isinstance(value,dict) and set(value) in (KEYS,KEYS|{"dns_wait_until"})
             and value["fingerprint"]==target.fingerprint and value["stage"] in STAGES
             and value["status"] in STATUS and isinstance(value["job"],str) and JOB.fullmatch(value["job"])
             and type(value["attempts"]) is int and 1<=value["attempts"]<=1000
@@ -29,6 +30,10 @@ def validate(value,target):
             "diario de publicacao divergente")
     require((value["status"]=="done")==(value["stage"]=="complete" and value["status"]!="running"),
             "estado final divergente")
+    if "dns_wait_until" in value:
+        require(value["stage"]=="dns" and value["status"] in {"pending","running"}
+                and type(value["dns_wait_until"]) is int and 0<value["dns_wait_until"]<=value["updated_at"]+DNS_WAIT_SECONDS,
+                "prazo DNS invalido")
     return value
 
 
@@ -45,16 +50,27 @@ def start_record(target,stage,job,previous=None,*,verified_retry=False,now=None)
         else:
             require(previous["job"]==job,"protocolo de publicacao divergente")
             attempts=previous["attempts"]
-    return validate({"fingerprint":target.fingerprint,"stage":stage,"status":"running","job":job,
-                     "attempts":attempts,"updated_at":int(time.time() if now is None else now)},target)
+    value={"fingerprint":target.fingerprint,"stage":stage,"status":"running","job":job,
+           "attempts":attempts,"updated_at":int(time.time() if now is None else now)}
+    if previous is not None and previous["status"]=="pending" and "dns_wait_until" in previous:
+        value["dns_wait_until"]=previous["dns_wait_until"]
+    return validate(value,target)
 
 
-def end_record(target,previous,job,stage,*,next_stage=None,safe_failure=False,now=None):
+def end_record(target,previous,job,stage,*,next_stage=None,safe_failure=False,wait_dns=False,now=None):
     validate(previous,target)
     require(previous["status"]=="running" and previous["job"]==job and previous["stage"]==stage,
             "execucao de publicacao divergente")
-    require(type(safe_failure) is bool,"falha invalida")
+    require(type(safe_failure) is bool and type(wait_dns) is bool,"falha invalida")
     result=dict(previous,updated_at=int(time.time() if now is None else now))
+    if wait_dns:
+        require(stage=="dns" and next_stage is None and not safe_failure,"espera DNS invalida")
+        deadline=previous.get("dns_wait_until",result["updated_at"]+DNS_WAIT_SECONDS)
+        if result["updated_at"]<deadline:
+            result.update(status="pending",dns_wait_until=deadline)
+            return validate(result,target)
+        safe_failure=True
+    result.pop("dns_wait_until",None)
     if next_stage is None:
         require(stage!="complete","conclusao exige verificacao")
         result["status"]="failed" if safe_failure else "review"
@@ -98,8 +114,8 @@ class PublicationJournal:
             journal(self.path,value,initial=previous is None)
             return value
 
-    def end(self,job,stage,*,next_stage=None,safe_failure=False):
+    def end(self,job,stage,*,next_stage=None,safe_failure=False,wait_dns=False):
         with lock(self.state):
-            value=end_record(self.target,self.read(),job,stage,next_stage=next_stage,safe_failure=safe_failure)
+            value=end_record(self.target,self.read(),job,stage,next_stage=next_stage,safe_failure=safe_failure,wait_dns=wait_dns)
             journal(self.path,value)
             return value

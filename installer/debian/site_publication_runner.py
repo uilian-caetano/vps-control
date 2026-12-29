@@ -37,7 +37,7 @@ def same_target(slug,fingerprint):
 
 
 def step(slug,fingerprint,job,*,retry=False,inspector=inspect,journal_factory=PublicationJournal,action=None,
-         retry_check=None):
+         retry_check=None,wait_check=None):
     """Drive at most one stage. A journal pending checkpoint keeps one job;
     an explicitly authorized retry receives a fresh job and independent proof.
     Unknown side effects are never automatically retried.
@@ -74,17 +74,27 @@ def step(slug,fingerprint,job,*,retry=False,inspector=inspect,journal_factory=Pu
         _,observed=observe()
         require(STAGES.index(observed)>=STAGES.index(stage),"evidencias regrediram")
         if observed==stage and stage!="complete":
-            (action or execute)(target,stage,verified_retry=verified_retry)
+            if stage=="dns" and previous is not None and "dns_wait_until" in previous:
+                (wait_check or verify_dns_wait)(target)
+            else:(action or execute)(target,stage,verified_retry=verified_retry)
             _,observed=observe()
         if STAGES.index(observed)<STAGES.index(nxt):
             # Only DNS propagation lag after the API returned confirmed success
             # is known to be safe; no blind retry of uncertain API writes.
-            return store.end(job,stage,safe_failure=stage=="dns" and observed=="dns")
+            return store.end(job,stage,wait_dns=stage=="dns" and observed=="dns")
         return store.end(job,stage,next_stage=nxt)
     except SafeStageFailure:
         return store.end(job,stage,safe_failure=True)
     except FAILURES:
         return store.end(job,stage,safe_failure=False)
+
+
+def verify_dns_wait(target):
+    """Propagation is read-only after the provider has confirmed creation."""
+    import site_cloudflare_admin as dns
+    value=dns.execute(target.site.slug,False,expected_fingerprint=target.fingerprint)
+    require(value["domains"]==sorted(target.names) and value["missing"]==[] and value["written"] is False,
+            "DNS mudou durante propagacao; revisao")
 
 
 def rollback_record(candidate):
@@ -211,7 +221,7 @@ def main():
         # The protocol returns only a bounded status/step, never adapter output.
         with open(os.devnull,"w") as sink,contextlib.redirect_stdout(sink):
             value=step(args.slug,args.fingerprint,args.job,retry=args.retry)
-        print(json.dumps({"stage":value["stage"],"status":value["status"]},separators=(",",":")))
+        print(json.dumps({"stage":"dns-wait" if "dns_wait_until" in value else value["stage"],"status":value["status"]},separators=(",",":")))
     except FAILURES:
         sys.exit("FALHA: publicacao recusada; revisar estado")
 

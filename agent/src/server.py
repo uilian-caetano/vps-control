@@ -371,7 +371,7 @@ def hosting_tls_status(slugs):
     return {"sites":result}
 
 
-PUBLICATION_STAGES={"starting","reserve","dns","http","ssl","complete"}
+PUBLICATION_STAGES={"starting","reserve","dns","dns-wait","http","ssl","complete"}
 
 
 def publication_metadata(value,slug,now):

@@ -179,7 +179,7 @@ final class SiteDataJobs
     {
         if (!is_array($value)||!is_string($value['fingerprint']??null)||!hash_equals($fingerprint,$value['fingerprint'])
             ||!is_string($value['job']??null)||!preg_match('/\A[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\z/D',$value['job'])
-            ||!in_array($value['stage']??null,['starting','reserve','dns','http','ssl','complete'],true)
+            ||!in_array($value['stage']??null,['starting','reserve','dns','dns-wait','http','ssl','complete'],true)
             ||!in_array($value['status']??null,['running','done','failed','review'],true)
             ||(($value['stage']==='complete')!==($value['status']==='done'))
             ||!is_int($value['updated_at']??null)||$value['updated_at']<1||$value['updated_at']>$now+300) return null;

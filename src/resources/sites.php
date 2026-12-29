@@ -50,7 +50,7 @@ if ($job!==null||$proof!==null) {
         if ($queueBusy) echo '<p><a href="/sites?tab=sites&amp;hosting_job='.html($job).'&amp;hosting_proof='.html($proof).'#hospedagem">Atualizar estado</a></p>';
     } catch(Throwable) { echo '<p role="status">Consulta indisponível.</p>'; }
 }
-$steps=['starting'=>'Preparando','reserve'=>'Criando conta e pasta','dns'=>'Configurando DNS','http'=>'Publicando HTTP','ssl'=>'Ativando SSL','complete'=>'Concluído'];
+$steps=['starting'=>'Preparando','reserve'=>'Criando conta e pasta','dns'=>'Configurando DNS','dns-wait'=>'Aguardando propagação DNS','http'=>'Publicando HTTP','ssl'=>'Ativando SSL','complete'=>'Concluído'];
 ?>
 <p class="muted"><a href="/sites?tab=sites#hospedagem">Atualizar status</a> · A renovação SSL é automática nos sites com certificado verificado.</p>
 <?php if (!$sites): ?><p class="muted">Nenhum site cadastrado.</p><?php else: ?><div class="table-wrap"><table><thead><tr><th>Endereço</th><th>Pasta pública</th><th>Ambiente</th><th>Publicação</th><th>SSL</th><th>Ações</th></tr></thead><tbody>

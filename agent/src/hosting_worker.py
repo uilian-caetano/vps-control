@@ -63,7 +63,7 @@ def execute(params):
             os.close(lock)
 
 
-PUBLICATION_STAGES={"reserve","dns","http","ssl","complete"}
+PUBLICATION_STAGES={"reserve","dns","dns-wait","http","ssl","complete"}
 
 
 def publication_command(params,job,*,continuation=False):
@@ -142,7 +142,7 @@ def process(path, uid):
                     candidate={key:previous.get(key) for key in ("slug","fingerprint","retry","action")}
                     if validate_hosting(candidate):publish_site_status(candidate,job,previous.get("stage","starting"),"review")
                 publish(result,{"status":"review"});path.unlink(missing_ok=True);return
-            params=read_request(path,uid,validate_hosting)
+            params=read_request(path,uid,validate_hosting,ttl=1800)
             stage=previous.get("stage")
             if params["action"]!="publish" or not isinstance(stage,str) or stage not in PUBLICATION_STAGES-{"complete"} or previous!=continuation_value(params,stage):
                 raise ValueError("publication continuation mismatch")

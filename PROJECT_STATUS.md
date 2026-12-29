@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Propagacao DNS automatica - build 000139
+
+Retry real do usuario em uilian.cdns.dev.br criou A autorizado no Cloudflare e comprovou propriedade; plano API missing=[] mas resolver VPS ainda nao propagou e janela anterior marcou falha. Corrigido: checkpoint DNS wait com prazo persistente de 600s, continuacao mesma fila e apenas reconsulta read-only do DNS confirmado (nenhum POST repetido), status Aguardando propagacao, timeout permite retry seguro. Proxima etapa HTTP/SSL somente apos resolver IP exato. Testes de nao repeticao e deadline. Sem nova alteracao remota.
+
 ## Remocao transacional local - build 000138
 
 Root adapter aceita apenas site local draft/reserved, fingerprint e job, locks manutencao/conta, sem runtime ou processos UID ativos; move pasta para quarentena root, marca manifesto retired preservando UID/slug, commit SQLite sob usuario do painel com FK e alvo exato. Journal root preserva estados preparing/quarantined/done/review. Nenhuma remocao publica ou permanente ainda. Testes portateis de identidade/aliases e UID, CI pendente. Uilian autorizou zona cdns.dev.br 13:25, plano uilian agora permitido; ultimo retry anterior falhou, orientado tentar novamente.
