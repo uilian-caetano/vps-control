@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Inventario SFTP e unidade dedicada - build 000169
+
+Identidades canonicas, UID/GID e fingerprints vinculados ao site, rejeicao de duplicatas; rotacao/revogacao sem alterar outro registro, inventario vazio nao inicia daemon. Unidade dedicada somente loopback com dependencia dos binds exatos e validacao sshd -t. Sem gravacao real, host key ou ativacao; falta adaptador root e teste Linux de duas contas.
+
 ## Atualizacao simplificada - build 000168
 
 Busca build posterior aprovada via fila read-only, sem TOTP para consulta; resultado root vinculado a sessao e revisao, botao Atualizar QA com confirmacao e TOTP unico. SHA manual fica em avancado. Pacote sempre revalidado pelo worker. CI e nova tentativa real pendentes.
