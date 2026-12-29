@@ -99,6 +99,16 @@ class RuntimeTransactionTests(unittest.TestCase):
         self.stock.unlink()
         with patch.object(hosting.inventory,"safe_database"),patch.object(hosting.inventory,"connect",connect),patch.object(snapshot_module,"snapshot",lambda db,slug:(targets[slug],"active",set())):
             self.assertEqual(hosting.active_worker_budget(ips,pool_dir=pool,state=state),3)
+            # A verified Python socket has no PHP pool, but consumes its full
+            # configured limit in the shared budget.
+            import site_python_runtime
+            py=SiteSpec("python-site","python.example.net")
+            targets[py.slug]=PublicationTarget(3,10,py,(py.domain,),"python-wsgi")
+            with patch.object(site_python_runtime,"configured_budget",return_value=[192]):
+                self.assertEqual(hosting.hosting_budget(ips,pool_dir=pool,state=state),(3,[192]))
+            with self.assertRaises(RuntimeError):hosting.active_worker_budget(ips,pool_dir=pool,state=state)
+            targets.pop(py.slug)
+
             unwanted=pool/"unknown.conf";unwanted.write_text("[unknown]\n")
             with self.assertRaises(RuntimeError):hosting.active_worker_budget(ips,pool_dir=pool,state=state)
             unwanted.unlink();(pool/"vps-site-bravo.conf").write_text("[altered]\n")

@@ -12,7 +12,7 @@ sys.path.insert(0,str(Path(__file__).resolve().parent))
 import activate_hosting_site as hosting
 import bind_site_inventory as inventory
 from provision_site_account import read_manifest,manifest_path,verify
-from site_hosting_transaction import create,require,sync_directory
+from site_hosting_transaction import create,require,sync_directory,directory,journal
 from site_python import PythonSite
 from site_specs import SiteSpec
 
@@ -60,22 +60,42 @@ def secure_environment():
     require(stat.S_IMODE(ENV_ROOT.lstat().st_mode)==0o700,"ambiente Python nao privado")
 
 
-def prepare(slug,protocol):
+def prepare(slug,protocol,*,expected_fingerprint=None):
     require(os.geteuid()==0,"requer root")
     require(protocol in STARTER,"protocolo invalido")
     fd=os.open(hosting.LOCK,os.O_RDWR|os.O_CREAT|os.O_NOFOLLOW,0o600)
+    account_fd=None;claimed=False
     try:
         info=os.fstat(fd)
         require(stat.S_ISREG(info.st_mode) and info.st_uid==0 and info.st_nlink==1 and not info.st_mode&0o022,"trava insegura")
         fcntl.flock(fd,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        from provision_site_account import state_lock
+        account_fd=state_lock()
         site=site_inventory(slug)
         app=PythonSite(site,protocol,"main:app")
         record=read_manifest(manifest_path(slug));verify(site,record)
         packages()
         root=Path(site.root).parent/"app"
         env=ENV_ROOT/(slug+".env")
+        marker=None;proof=None
+        if expected_fingerprint is not None:
+            from site_publication_inventory import load
+            from site_python_runtime import PREPARATION,app_for,verify_app,preparation_record
+            from site_hosting_tls_transaction import read_record
+            target,state,_=load(slug)
+            require(target.fingerprint==expected_fingerprint and state=="reserved" and target.site==site and app_for(target)==app,
+                    "escolha Python ou inventario divergente")
+            directory(PREPARATION.parent,private=True)
+            if not os.path.lexists(PREPARATION):PREPARATION.mkdir(mode=0o700);sync_directory(PREPARATION.parent)
+            directory(PREPARATION,private=True);marker=PREPARATION/(slug+".json")
+            proof=preparation_record(target,"preparing")
+            if os.path.lexists(marker):
+                require(read_record(marker)=={**proof,"status":"prepared"},"preparo anterior exige revisao")
+                verify_app(app,record["uid"]);return app
         require(not os.path.lexists(root) and not os.path.lexists(env),"aplicacao ou ambiente existente; revisao")
         secure_environment()
+        if marker is not None:
+            journal(marker,proof,initial=True);claimed=True
         # Run every file/venv creation as the assigned site, not as root.
         hosting.run("/usr/sbin/runuser","-u",site.user,"--","/usr/bin/python3","-I","-B","-c",_SCRIPT,
                     str(root),slug,input=STARTER[protocol],timeout=120,
@@ -91,8 +111,18 @@ def prepare(slug,protocol):
         create(env,("VPS_SITE_DATA="+site.data_root+"\n").encode("ascii"),0o600)
         sync_directory(ENV_ROOT)
         # No service, Nginx, DNS, or external pip operation is performed.
+        if marker is not None:
+            verify_app(app,record["uid"]);journal(marker,{**proof,"status":"prepared"})
         return app
-    finally:os.close(fd)
+    except BaseException:
+        # Only a marker created by this operation may be marked review.
+        if claimed and os.path.lexists(marker):
+            from site_hosting_tls_transaction import read_record
+            if read_record(marker)==proof:journal(marker,{**proof,"status":"review"})
+        raise
+    finally:
+        if account_fd is not None:os.close(account_fd)
+        os.close(fd)
 
 
 def main():

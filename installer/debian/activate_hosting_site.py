@@ -16,7 +16,7 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import bind_site_inventory as inventory
 from provision_site_account import manifest_path, read_manifest, state_lock, verify
-from hosting_runtime import admission_profile, worker_capacity, available_memory, total_memory, IDLE, IDLE_NAME
+from hosting_runtime import admission_profile, mixed_capacity, available_memory, total_memory, IDLE, IDLE_NAME
 from site_dns import lookup_public
 from site_hosting_guard import occupied_nginx_names, safe_pool_inventory, wait_http_probe
 from site_hosting_plan import plan,match_http_plan
@@ -188,41 +188,56 @@ def probe(site, candidate):
         run(*args, "remove")
 
 
-def active_worker_budget(ips,*,pool_dir=Path("/etc/php/8.4/fpm/pool.d"),state=STATE):
-    """Count configured maxima only for verified, managed active public pools.
-
-    Unknown pools, divergent inventory/journal or noncanonical bytes close
-    admission. Rebuild the old plans from approved IPs, not live DNS: DNS
-    outage does not free any allocated worker budget. Caller holds LOCK.
-    """
+def pool_budget(db,ips,*,pool_dir, state, python_verified=False):
+    """Count canonical PHP pools in one verified inventory snapshot."""
     from site_publication_inventory import snapshot as publication_snapshot
     from site_removal_public import expected_dns
     from site_hosting_tls_transaction import read_record
     directory(pool_dir);directory(state,private=True)
     check_file(pool_dir/IDLE_NAME,IDLE)
     expected={pool_dir/IDLE_NAME};workers=0
-    inventory.safe_database(inventory.DATABASE)
-    with closing(inventory.connect(inventory.DATABASE,True)) as db:
-        db.execute("BEGIN")
-        rows=db.execute("SELECT slug FROM sites WHERE state='active' AND local_only=0 ORDER BY slug LIMIT 101").fetchall()
-        require(len(rows)<=100,"limite de pools")
-        for (slug,) in rows:
-            target,site_state,occupied=publication_snapshot(db,slug)
-            require(site_state=="active" and not target.site.local and target.runtime=="php","inventario de pools divergente ou Python requer adaptador")
-            answers=expected_dns(target,ips)
-            record=read_record(state/(slug+".json"))
-            candidate,count=match_http_plan(target.site,list(target.names),ips,answers,occupied,record,status="active")
-            key="etc/php/8.4/fpm/pool.d/vps-site-"+slug+".conf"
-            path=pool_dir/("vps-site-"+slug+".conf")
-            check_file(path,candidate["files"][key].encode("ascii"))
-            require(path not in expected,"pool duplicado")
-            expected.add(path);workers+=count
+    rows=db.execute("SELECT slug FROM sites WHERE state='active' AND local_only=0 ORDER BY slug LIMIT 101").fetchall()
+    require(len(rows)<=100,"limite de pools")
+    for (slug,) in rows:
+        target,site_state,occupied=publication_snapshot(db,slug)
+        require(site_state=="active" and not target.site.local,"inventario de pools divergente")
+        if target.runtime!="php":
+            require(python_verified,"Python requer inventario independente")
+            continue
+        answers=expected_dns(target,ips)
+        record=read_record(state/(slug+".json"))
+        candidate,count=match_http_plan(target.site,list(target.names),ips,answers,occupied,record,status="active")
+        key="etc/php/8.4/fpm/pool.d/vps-site-"+slug+".conf"
+        path=pool_dir/("vps-site-"+slug+".conf")
+        check_file(path,candidate["files"][key].encode("ascii"))
+        require(path not in expected,"pool duplicado")
+        expected.add(path);workers+=count
     require(set(pool_dir.glob("*.conf"))==expected,"pool PHP externo ou ausente; revisao necessaria")
     return workers
 
 
+def active_worker_budget(ips,*,pool_dir=Path("/etc/php/8.4/fpm/pool.d"),state=STATE):
+    """Legacy PHP-only proof; reject Python sites rather than undercount."""
+    inventory.safe_database(inventory.DATABASE)
+    with closing(inventory.connect(inventory.DATABASE,True)) as db:
+        db.execute("BEGIN")
+        return pool_budget(db,ips,pool_dir=pool_dir,state=state)
+
+
+def hosting_budget(ips,*,pool_dir=Path("/etc/php/8.4/fpm/pool.d"),state=STATE):
+    """One snapshot for PHP and independently verified Python memory maxima."""
+    from site_python_runtime import configured_budget
+    inventory.safe_database(inventory.DATABASE)
+    with closing(inventory.connect(inventory.DATABASE,True)) as db:
+        db.execute("BEGIN")
+        python_limits=configured_budget(db)
+        php_workers=pool_budget(db,ips,pool_dir=pool_dir,state=state,python_verified=True)
+        return php_workers,python_limits
+
+
 def select_workers(ips):
-    return admission_profile(available_memory(),active_worker_budget(ips),prefer_light=total_memory()<=1024*1024)
+    workers,limits=hosting_budget(ips)
+    return admission_profile(available_memory(),workers,prefer_light=total_memory()<=1024*1024,python_limits=limits)
 
 
 def enable(slug,*,expected_fingerprint=None):
@@ -250,7 +265,8 @@ def enable(slug,*,expected_fingerprint=None):
             services()
             syntax()
             runtime_conflicts(site, names)
-            worker_capacity(available_memory(),active_worker_budget(ips)+workers)
+            current,python_limits=hosting_budget(ips)
+            mixed_capacity(available_memory(),current+workers,python_limits)
             require(plan(site, names, read_ips(), dns_answers(site, names), occupied,workers=workers) == candidate,
                     "DNS ou IP aprovado alterado")
 

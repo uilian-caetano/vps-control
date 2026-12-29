@@ -94,7 +94,7 @@ def capacity(available_kib,pools):
     worker_capacity(available_kib,2*pools)
 
 
-def admission_profile(available_kib,existing_workers,*,prefer_light=False):
+def admission_profile(available_kib,existing_workers,*,prefer_light=False,python_limits=()):
     """Pure recommendation; never changes existing pools or admits on swap.
 
     The caller must count independently verified, configured worker maxima,
@@ -104,7 +104,7 @@ def admission_profile(available_kib,existing_workers,*,prefer_light=False):
     require(type(existing_workers) is int and 0<=existing_workers<=198
             and type(prefer_light) is bool,"invalid worker inventory")
     for workers in ((1,) if prefer_light else (2,1)):
-        try:worker_capacity(available_kib,existing_workers+workers)
+        try:mixed_capacity(available_kib,existing_workers+workers,python_limits)
         except CapacityError:continue
         return workers
     raise CapacityError("insufficient memory headroom")
