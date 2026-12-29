@@ -85,6 +85,55 @@ class InstallationTests(unittest.TestCase):
         self.assertFalse((self.root / manager.RUN_DIRECTORY).exists())
         self.assertEqual(self.operation("install")["accounts"], first["accounts"])
 
+    def test_refresh_code_and_restore(self):
+        self.operation("install")
+        target=self.root/manager.SERVER_CODE
+        original=target.read_bytes()
+        source=self.root/"candidate"/manager.FILES[manager.SERVER_CODE]
+        source.parent.mkdir(parents=True)
+        source.write_bytes(original+b"\n# revised fixture\n")
+        with patch.object(manager,"REPO",self.root/"candidate"):
+            state=self.operation("refresh_code")
+        self.assertEqual(state["code_refresh"]["phase"],"complete")
+        self.assertEqual(target.read_bytes(),source.read_bytes())
+        self.operation("verify")
+        restored=self.operation("restore_code")
+        self.assertNotIn("code_refresh",restored)
+        self.assertEqual(target.read_bytes(),original)
+        self.operation("verify")
+
+    def test_restore_interrupted_before_journal_update(self):
+        import hashlib
+        self.operation("install")
+        target=self.root/manager.SERVER_CODE
+        original=target.read_bytes()
+        updated=original+b"\n# interrupted fixture\n"
+        installation=manager.Installation(self.root,self.system)
+        with installation.locked():
+            backup=installation.state_dir/"server-test.py"
+            backup.write_bytes(original)
+            backup.chmod(0o600)
+            installation.state["code_refresh"]={"backup":backup.name,
+                "old":hashlib.sha256(original).hexdigest(),"new":hashlib.sha256(updated).hexdigest(),
+                "phase":"prepared"}
+            installation.save()
+            candidate=target.with_name("new.py")
+            candidate.write_bytes(updated)
+            candidate.chmod(0o644)
+            os.replace(candidate,target)
+        self.operation("restore_code")
+        self.assertEqual(target.read_bytes(),original)
+        self.operation("verify")
+
+    def test_refresh_code_rejects_drift(self):
+        self.operation("install")
+        target=self.root/manager.SERVER_CODE
+        target.write_text("# administrator change\n")
+        with self.assertRaisesRegex(RuntimeError,"alterado"):
+            self.operation("refresh_code")
+        self.assertEqual(target.read_text(),"# administrator change\n")
+        self.assertIsNotNone(self.system.started)
+
     def test_preexisting_config_blocks_before_writes(self):
         config = self.root / "etc/sysusers.d/vps-control.conf"
         config.parent.mkdir(parents=True)

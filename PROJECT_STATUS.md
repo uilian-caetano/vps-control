@@ -1,6 +1,8 @@
 # Estado do projeto
 
-## Etapa 1 retomada para entrega agrupada · 0.4.0-alpha.1 · build 000084
+## Etapa 1 retomada para entrega agrupada · 0.4.0-alpha.1 · build 000085
+
+Build 000085: atualização isolada do código do agente gerenciado, com backup privado, verificação de identidade/digest, socket e journal de interrupção; restauração explícita ou automática em falha. A VPS QA confirmou por leitura build 000074, manifesto íntegro do agente, Nginx ativo, PHP-FPM padrão mascarado e 691 MiB de RAM disponíveis. Nenhuma alteração remota. CI e ensaio do upgrade pendentes.
 
 Build 000084: unidade/timer de hospedagem, integração na instalação limpa e atualização que adiciona o par ausente, preservando o conjunto anterior e revertendo em falha/rollback explícito. CI Debian e ensaio de atualização ainda pendentes; agente separado e ativação FPM ainda não integrados. Nenhuma mudança na VPS.
 
