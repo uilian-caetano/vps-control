@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Remocao DNS por propriedade - build 000148
+
+Preflight read-only valida todos registros privados exatos e zona, conta registros externos preservados, nao adota registros com ID diferente e recusa divergencia antes de DELETE. Sem journal nao consulta Cloudflare. Mutacao so explicitamente confirmada dentro da futura transacao root. Testes sinteticos; nenhuma remocao real.
+
 ## Renovacao TLS e remocao protegida - build 000147
 
 Modulo verifica linhagem Certbot gerenciada, webroot exato e ausencia de hooks externos; travas nativas do Certbot nos tres diretorios, move apenas metadata 0600 para backup root privado mesmo filesystem, journal e prova de inode. Certificados e chaves permanecem, nenhuma desativacao real; falta integracao na transacao de remocao. Testes sinteticos. QA 141 enquanto CI 146 pendente.
