@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Diario privado da publicacao - build 000119
+
+Build 000117 homologada na VPS QA apos todas as suites CI passarem; rollback HTTP preservado, nova ativacao pelo agente aprovada. PHP/SQLite do subdominio de teste servidos apos corrigir grupo do unico fixture index.php. DNS Cloudflare e SSL real validaram cf-teste.cdns.dev.br ate 29/03/2027, timer Certbot ativo. Credencial existente preservada sem leitura. Build 119 adiciona journal atomico root vinculado ao fingerprint e job, etapas pending/running/done/failed/review; falha incerta nao repete e apenas nova tentativa verificada retoma etapa. Falta ligar adaptador/worker/status/UI/remocao.
+
 ## Publicacao automatica por dominio - build 000118
 
 Pedido 12:25: cadastro de dominio/subdominio cria conta/pasta, DNS Cloudflare, HTTP, SSL e renovacao automaticamente; botao unica tentativa se falha e exclusao segura de hospedagem/arquivos. Politica inicial de identidade vinculada ao inventario e sequenciamento fail-closed (local apenas reserva) adicionada, testes portateis. Decisao 014 define fluxo, token por zona, status persistente, retry e fronteiras de remocao. Ainda falta integrar adaptadores/worker, UI, remocao e homologacao; nao excluir sites atuais.
