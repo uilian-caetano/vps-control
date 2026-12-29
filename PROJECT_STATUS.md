@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Status ao vivo - build 000171
+
+Usuario solicitou atualizacao automatica do status. Sites e atualizacoes QA consultam GET autenticado a cada 5s enquanto pendente e 30s em repouso, pausam aba oculta/edicao/submissao e preservam formularios. Sem repetir POST, CSP nonce e connect self, resposta vinculada a aba. Teste JS local de GET, preservacao de formularios, aba oculta, foco e submissao passou; CI PHP pendente.
+
 ## Politica de atualizacao automatica QA - build 000170
 
 Usuario solicitou modo automatico depois do sucesso real da build168 e relato de sucesso da selecao169. Politica opt-in, intervalo minimo 15 minutos, margem disco, estado duravel antes da mutacao, pausa apos falha/interrupcao e impede repeticao da mesma revisao. Sem ativacao ou agendador real ainda; falta worker independente e tela TOTP. Incluidos modulos de inventario SFTP e politica auto no pacote.

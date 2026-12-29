@@ -40,7 +40,7 @@ main a:not([aria-current]){color:#174a78}main a:visited:not([aria-current]){colo
 <label><input type="checkbox" name="confirm" value="yes" required> Confirmo a criação e publicação deste endereço.</label>
 <label>Código do autenticador <input name="code" inputmode="numeric" required maxlength="6" pattern="[0-9]{6}" autocomplete="one-time-code"></label>
 <button>Adicionar site</button></form><p class="muted">A conta isolada e a pasta serão criadas automaticamente. Para sites públicos, o painel configura o DNS, publica HTTP e ativa SSL quando a zona e os componentes estiverem disponíveis. O teste local não altera DNS.</p></article>
-<article id="hospedagem"><h2>Meus sites</h2>
+<article id="hospedagem" data-live-panel="sites"><h2>Meus sites</h2>
 <?php
 $job=$_GET['hosting_job']??null;$proof=$_GET['hosting_proof']??null;$queueBusy=false;
 if ($job!==null||$proof!==null) {
@@ -54,6 +54,8 @@ if ($job!==null||$proof!==null) {
 }
 $steps=['starting'=>'Preparando','reserve'=>'Criando conta e pasta','dns'=>'Configurando DNS','dns-wait'=>'Aguardando propagação DNS','http'=>'Publicando HTTP','http-capacity'=>'Memória insuficiente para publicar; preserve a margem de segurança','ssl'=>'Ativando SSL','remove'=>'Removendo site','complete'=>'Concluído'];
 ?>
+<span hidden data-live-pending="<?= $queueBusy||array_filter($publicationStatus,static fn($item)=>($item['status']??null)==='running')?'1':'0' ?>"></span>
+<p class="muted" data-live-notice aria-live="polite">O status é atualizado automaticamente.</p>
 <p class="muted"><a href="/sites?tab=sites#hospedagem">Atualizar status</a> · A renovação SSL é automática nos sites com certificado verificado.</p>
 <?php if (!$sites): ?><p class="muted">Nenhum site cadastrado.</p><?php else: ?><div class="table-wrap"><table><thead><tr><th>Endereço</th><th>Pasta pública</th><th>Ambiente</th><th>Publicação</th><th>SSL</th><th>Ações</th></tr></thead><tbody>
 <?php foreach($sites as $s):
@@ -97,7 +99,7 @@ if ($job!==null||$proof!==null) {
 <p class="muted">A credencial é cifrada e armazenada no servidor. O cadastro verifica a zona, sem criar ou alterar DNS até publicar um novo site.</p>
 <label><input type="checkbox" name="confirm" value="yes" required> Autorizo a publicação automática de novos endereços cadastrados nesta zona.</label><label>Código do autenticador <input name="code" inputmode="numeric" required maxlength="6" pattern="[0-9]{6}" autocomplete="one-time-code"></label><button>Salvar zona</button></form><?php endif ?></article>
 <?php elseif($tab==='updates'): ?>
-<article><h2>Atualizações de código (QA)</h2><p class="muted">Canal de homologação GitHub. O servidor baixa apenas a revisão exata com testes aprovados, verifica o pacote, preserva dados e permite restauração do código se houver falha. Não atualiza produção.</p>
+<article data-live-panel="updates"><h2>Atualizações de código (QA)</h2><p class="muted">Canal de homologação GitHub. O servidor baixa apenas a revisão exata com testes aprovados, verifica o pacote, preserva dados e permite restauração do código se houver falha. Não atualiza produção.</p>
 <?php $qa=\VpsControl\SiteDataJobs::qaInfo();$qaBusy=false;$qaState=[];
 if (isset($_GET['qa_job'])) {
     try {$qaState=\VpsControl\SiteDataJobs::qaStatus($_GET['qa_job'],$_GET['qa_proof']??null,$session);$qaBusy=in_array($qaState['status'],['queued','running'],true);
@@ -107,6 +109,7 @@ if (isset($_GET['qa_job'])) {
     } catch(Throwable) {echo '<p role="status">Consulta indisponível.</p>';}
 }
 ?>
+<span hidden data-live-pending="<?= $qaBusy?'1':'0' ?>"></span><p class="muted" data-live-notice aria-live="polite">O status é atualizado automaticamente.</p>
 <?php if(!$qa['enabled']): ?><p role="status">Atualizador protegido ainda não instalado. Nenhum acesso externo é aberto.</p>
 <?php elseif(!$qa['configured']): ?>
 <p>Configure uma credencial <strong>fine-grained</strong> exclusiva do repositório <code>uilian-caetano/vps-control</code>, com Actions: leitura e Metadata: leitura. Não use chave global ou permissões de escrita. A credencial é cifrada e armazenada no servidor.</p>
@@ -137,4 +140,6 @@ if (isset($_GET['qa_job'])) {
 <label><input type="checkbox" name="confirm" value="yes" required> Confirmo esta operação.</label><label>Código do autenticador <input name="code" inputmode="numeric" required maxlength="6" pattern="[0-9]{6}" autocomplete="one-time-code"></label><button>Ativar aplicação</button></form><?php endif ?>
 <details><summary>Consultar ativação</summary><form method="post" action="/sites?tab=python"><input type="hidden" name="csrf" value="<?= $token ?>"><input type="hidden" name="operation" value="python.status"><label>Protocolo <input name="job" required maxlength="36"></label><button>Consultar</button></form></details></article>
 <?php endif ?>
-<footer><?= $release ?></footer></main></body></html>
+<footer><?= $release ?></footer></main>
+<?php if(in_array($tab,['sites','updates'],true)): ?><script nonce="<?= $nonce ?>"><?php readfile(__DIR__.'/site_status_poll.js'); ?></script><?php endif ?>
+</body></html>

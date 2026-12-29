@@ -110,7 +110,7 @@ function sitesPage(PDO $database, array $session, ?string $message = null, int $
     http_response_code($status);
     header('Content-Type: text/html; charset=UTF-8');
     $nonce=base64_encode(random_bytes(18));
-    header("Content-Security-Policy: default-src 'none'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'; style-src 'nonce-$nonce'");
+    header("Content-Security-Policy: default-src 'none'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'; style-src 'nonce-$nonce'; script-src 'nonce-$nonce'; connect-src 'self'");
     $navigation=panelNavigation('sites');
     header('Cache-Control: no-store');
     $tab=$_GET['tab']??'sites';
@@ -122,6 +122,7 @@ function sitesPage(PDO $database, array $session, ?string $message = null, int $
     elseif ($operation==='data.submit') $tab=($_POST['kind']??null)==='sqlite'?'sqlite':'files';
     elseif ($operation==='hosting.submit'&&in_array($_POST['action']??null,['dns-configure','dns-zone-configure','dns-zone-enable'],true)) $tab='cloudflare';
     elseif ($operation==='hosting.submit'||$operation==='site.add'||(isset($_GET['hosting_job'])&&$tab!=='cloudflare')) $tab='sites';
+    header('X-Sites-Panel: '.$tab);
     require_once __DIR__.'/../app/SiteDataJobs.php';
     require_once __DIR__.'/../resources/site_data.php';
     require __DIR__.'/../resources/sites.php';
