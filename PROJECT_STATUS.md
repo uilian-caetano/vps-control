@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Tentativa segura de SSL - build 000130
+
+TLS diferencia rollback anterior a emissao (retry autorizado pode emitir), rollback apos certificado verificado (reusar a linhagem sem nova emissao) e ACME incerto (review, nunca repetir automaticamente). Verifica backup HTTP privado, journal, hashes e certificado antes de retomar, arquiva evidencia root. Inventario e orquestrador reconhecem apenas esses dois limites comprovados. Journal TLS ativo existente preservado no formato anterior. Testes POSIX especificos adicionados; sintaxe e testes portateis, CI Debian pendente.
+
 ## Tentativa segura de DNS e HTTP - build 000129
 
 DNS executa plano API somente leitura antes de mutacao; erro de preflight ou propagacao confirmada permite retry expresso, erro apos chamada de escrita permanece review. HTTP recupera apenas quando inventario reservado e journal rolled_back canonico, arquivos/symlink/socket comprovadamente ausentes, servicos e DNS saudaveis. Historico movido atomicamente sob trava para pasta root privada antes de nova tentativa, sem apagar evidencia. Testes portateis, CI pendente. TLS retry ainda exige distinguir rollback e emissao incerta.

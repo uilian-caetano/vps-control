@@ -8,7 +8,7 @@ import time
 from site_publication_plan import PublicationTarget,next_stage
 from site_specs import SiteSpec
 from site_hosting_transaction import check_file,check_link,digest,require
-from site_hosting_tls_transaction import read_record
+from site_hosting_tls_transaction import read_record,check_private_backup,tls_record_for
 from site_public_policy import eligible
 
 
@@ -68,14 +68,18 @@ def hosting_facts(target,state,occupied,ips,answers,*,base=Path("/"),journal_dir
     check_file(base/pool_key,candidate["files"][pool_key].encode("ascii"))
     check_link(base/enabled_key,base/config_key)
     tls_record=journal_dir/("tls-"+site.slug+".json")
+    backup=journal_dir/("tls-"+site.slug+"-http.conf")
     if not os.path.lexists(tls_record):
+        require(not os.path.lexists(backup),"backup TLS sem diario; revisar")
         check_file(base/config_key,candidate["files"][config_key].encode("ascii"))
         return ready,True,False
     tls=tls_plan(site,names,ips,answers,occupied,contact=contact())
     record=read_record(tls_record)
-    expected={"slug":site.slug,"domains":tls["domains"],"status":"active",
-              "http_sha256":digest(tls["original"].encode("ascii")),"https_sha256":digest(tls["https"].encode("ascii"))}
-    require(record==expected,"diario TLS anterior exige revisao")
+    if record in (tls_record_for(tls,"rolled_back"),tls_record_for(tls,"rolled_back_certificate")):
+        check_file(base/config_key,tls["original"].encode("ascii"));check_private_backup(backup,tls["original"].encode("ascii"))
+        if record["status"]=="rolled_back_certificate":verify_certificate(tls)
+        return ready,True,False
+    require(record==tls_record_for(tls,"active"),"diario TLS anterior exige revisao")
     check_file(base/config_key,tls["https"].encode("ascii"))
     from site_tls_status import STATE as metadata_state
     metadata_path=metadata_state/(site.slug+".json")

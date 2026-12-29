@@ -177,7 +177,7 @@ def reload_nginx():
     time.sleep(1)
 
 
-def activate(slug,*,expected_fingerprint=None):
+def activate(slug,*,expected_fingerprint=None,retry=False):
     require(os.geteuid() == 0, "requer root")
     SiteSpec(slug,"probe.example.net")
     fd = os.open(hosting.LOCK, os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600)
@@ -212,7 +212,7 @@ def activate(slug,*,expected_fingerprint=None):
         result=enable(candidate,base=Path("/"),state=hosting.STATE,preflight=preflight,
                       prepare_challenge=prepare_challenge,syntax=hosting.syntax,reload_nginx=reload_nginx,
                       probe_http=probe_http,issue=issue,verify_certificate=verify_certificate,
-                      probe_https=lambda c: probe_https(c,site))
+                      probe_https=lambda c: probe_https(c,site),retry=retry)
         from site_tls_renew_hook import install_hook
         install_hook()
         from site_tls_status import publish

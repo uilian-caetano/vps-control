@@ -41,8 +41,8 @@ class HostingTlsTransactionTests(unittest.TestCase):
         self.hooks={name:Mock() for name in ("preflight","prepare_challenge","syntax","reload_nginx",
                     "probe_http","issue","verify_certificate","probe_https")}
 
-    def invoke(self):
-        return enable(self.c,base=self.root,state=self.state,**self.hooks)
+    def invoke(self,**kw):
+        return enable(self.c,base=self.root,state=self.state,**self.hooks,**kw)
 
     def test_activate_and_idempotent(self):
         self.assertEqual(self.invoke(),"activated")
@@ -65,6 +65,26 @@ class HostingTlsTransactionTests(unittest.TestCase):
         self.assertEqual(json.loads((self.state/"tls-demo.json").read_text())["status"],"review")
         with self.assertRaises(TransactionError):
             self.invoke()
+        with self.assertRaises(TransactionError):self.invoke(retry=True)
+        self.hooks["issue"].assert_called_once()
+
+    def test_preissue_failure_explicit_retry(self):
+        self.hooks["probe_http"].side_effect=RuntimeError("failed")
+        with self.assertRaises(TransactionError):self.invoke()
+        self.assertEqual(json.loads((self.state/"tls-demo.json").read_text())["status"],"rolled_back")
+        self.hooks["issue"].assert_not_called()
+        self.hooks["probe_http"].side_effect=None
+        with self.assertRaises(TransactionError):self.invoke()
+        self.assertEqual(self.invoke(retry=True),"activated")
+        self.hooks["issue"].assert_called_once()
+        self.assertEqual(len(list((self.state/"rollback-history").glob("*.json"))),1)
+
+    def test_verified_certificate_retry_never_reissues(self):
+        self.hooks["probe_https"].side_effect=RuntimeError("failed")
+        with self.assertRaises(TransactionError):self.invoke()
+        self.assertEqual(json.loads((self.state/"tls-demo.json").read_text())["status"],"rolled_back_certificate")
+        self.hooks["probe_https"].side_effect=None
+        self.assertEqual(self.invoke(retry=True),"activated")
         self.hooks["issue"].assert_called_once()
 
     def test_changed_http_refused_before_write(self):

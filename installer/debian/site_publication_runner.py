@@ -134,11 +134,26 @@ def http_rollback(target,*,archive=False):
     finally:os.close(fd)
 
 
+def tls_retry_boundary(target):
+    """Inspect validates old HTTP configuration and exact rollback/backup.
+    An active TLS journal with an expired certificate is not a new issuance.
+    """
+    import activate_hosting_site as hosting
+    from site_hosting_tls_transaction import read_record
+    current,observed=inspect(target.site.slug)
+    require(current==target and observed=="ssl","limite TLS de tentativa nao comprovado")
+    path=hosting.STATE/("tls-"+target.site.slug+".json")
+    if os.path.lexists(path):
+        require(read_record(path).get("status") in {"rolled_back","rolled_back_certificate"},"emissao TLS incerta")
+    return True
+
+
 def safe_retry(target,stage):
     # DNS only becomes failed after a read-only preflight or confirmed API
     # response with resolver lag. HTTP requires exact clean rollback proof.
     if stage=="dns":return True
     if stage=="http":return http_rollback(target)
+    if stage=="ssl":return tls_retry_boundary(target)
     return False
 
 
@@ -177,7 +192,12 @@ def execute(target,stage,*,verified_retry=False):
             raise
     elif stage=="ssl":
         from activate_hosting_tls import activate
-        activate(slug,expected_fingerprint=target.fingerprint)
+        try:activate(slug,expected_fingerprint=target.fingerprint,retry=verified_retry)
+        except FAILURES as error:
+            try:verified=tls_retry_boundary(target)
+            except FAILURES:raise error
+            if verified:raise SafeStageFailure("rollback TLS comprovado") from None
+            raise
     else:raise ValueError("etapa desconhecida")
 
 
