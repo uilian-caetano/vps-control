@@ -1,4 +1,5 @@
 import os
+import shutil
 import sys
 from pathlib import Path
 import tempfile
@@ -30,6 +31,32 @@ class PrepareTests(unittest.TestCase):
                      "Inst openssh-server (1.0 Debian)", "Inst apache2 (1.0 Debian)"):
             with self.assertRaises(RuntimeError):
                 changes(line)
+
+    @unittest.skipUnless(shutil.which("dpkg"), "comparação de versões Debian")
+    def test_sqlite_dependency_upgrade(self):
+        output = """Inst libsqlite3-0 [3.46.1-7] (3.46.1-7+deb13u2 Debian:13.8/stable [amd64])
+Inst nginx-common (1.26.3-3+deb13u12 Debian-Security:13/stable-security [all])
+Inst nginx (1.26.3-3+deb13u12 Debian-Security:13/stable-security [amd64])
+Inst php8.4-fpm (8.4.29-1~deb13u1 Debian-Security:13/stable-security [amd64])
+Inst sqlite3 (3.46.1-7+deb13u2 Debian:13.8/stable [amd64])"""
+        with self.assertRaises(RuntimeError):
+            changes(output)
+        self.assertEqual(changes(output, allow_sqlite_upgrade=True), [
+            ("libsqlite3-0", "3.46.1-7+deb13u2"),
+            ("nginx", "1.26.3-3+deb13u12"),
+            ("nginx-common", "1.26.3-3+deb13u12"),
+            ("php8.4-fpm", "8.4.29-1~deb13u1"),
+            ("sqlite3", "3.46.1-7+deb13u2"),
+        ])
+        for bad in (
+            output.splitlines()[0],
+            output.replace("Inst sqlite3 (3.46.1-7+deb13u2", "Inst sqlite3 (3.46.1-7"),
+            output.replace("[3.46.1-7]", "[3.46.1-7+deb13u3]"),
+            output + "\nInst openssl [3.0.1] (3.0.2 Debian [amd64])",
+            output + "\nRemv nginx",
+        ):
+            with self.assertRaises(RuntimeError):
+                changes(bad, allow_sqlite_upgrade=True)
 
     @unittest.skipUnless(os.name == "posix", "máscaras Debian")
     def test_masks(self):

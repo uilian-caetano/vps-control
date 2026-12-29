@@ -1,5 +1,10 @@
 # Histórico de alterações
 
+## 0.4.0-alpha.1 · build 000072
+
+- Corrige bloqueio da dependência libsqlite3-0 na preparação da base Debian 13. Permite somente upgrade necessário junto a sqlite3 da mesma versão, após confirmação; fixa versões aprovadas e mantém demais bloqueios.
+- Adiciona teste de regressão com plano APT observado na homologação.
+
 ## 0.4.0-alpha.1 · build 000071
 
 - Entrada de instalação via Git com diagnóstico inicial, ferramentas APT, empacotamento Composer e setup interativo em servidor limpo.

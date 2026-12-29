@@ -1,6 +1,8 @@
 # Estado do projeto
 
-## Entrega experimental da Etapa 1 encerrada para QA · 0.4.0-alpha.1 · build 000071
+## Entrega experimental da Etapa 1 encerrada para QA · 0.4.0-alpha.1 · build 000072
+
+Build 000072: correção da instalação QA observada em Debian 13. A preparação da base permite exclusivamente a atualização necessária de libsqlite3-0 junto ao cliente sqlite3 da mesma versão, sem downgrade, com simulação, confirmação e versões fixadas. Outros upgrades e remoções permanecem bloqueados; componentes opcionais mantêm a política estrita. Teste de regressão adicionado. Build 000071 teve quatro suítes CI aprovadas, mas a instalação real parou antes da preparação do agente. CI 000072 e nova tentativa em QA pendentes.
 
 Build 000071: entrada install-from-git.sh para diagnóstico sem mudanças e instalação interativa em Debian 13 limpo. Usa o pacote criado de HEAD com Composer, scripts/plugins desativados, checksum e REVISION. Recusa instalações anteriores, exige snapshot e confirmação antes do APT. Guia INSTALL_GIT.md. As quatro suítes do build 000070 passaram; novos testes e validação com systemd real pendentes. Não altera escopo dos módulos.
 
