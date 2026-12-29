@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Tela de zonas Cloudflare - build 000134
+
+Aba integra zona sem exigir site, token cifrado/TOTP, lista modo scope e botao explicito para autorizar novos sites da zona legada reutilizando token existente. Nao cria DNS ao cadastrar zona. Uilian cadastrou uilian.cdns.dev.br na QA 131: conta/pasta isolada criada, status dns failed e plano read-only recusado devido escopo legado; site reservado preservado para retry apos autorizar zona. Nenhuma permissao real ampliada. Testes PHP locais e CI pendente.
+
 ## Fila e status das zonas DNS - build 000133
 
 Registro de zona sem slug por envelope cifrado; promocao explicita do token legado por acao fixa sem transmitir credencial. Worker root verifica/escreve registry e projeta somente nome, ID, modo e legado (consulta paginada max15 por agente), sem ler tokens de outras zonas. Testes de protocolo; falta UI/rota TOTP, e homologacao sem ampliar legado QA automaticamente. Sem alteracao real.

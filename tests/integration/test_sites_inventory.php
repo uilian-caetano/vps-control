@@ -60,6 +60,10 @@ try {
     $envelope=\VpsControl\SiteDataJobs::encryptCloudflareToken('synthetic_token_000000',$testPublic);
     ensure(strlen($envelope)===512 && openssl_private_decrypt(base64_decode($envelope,true),$decoded,$testKey,OPENSSL_PKCS1_OAEP_PADDING)
         && $decoded==='synthetic_token_000000','Envelope Cloudflare nao interopera.');
+    $zoneEnvelope=\VpsControl\SiteDataJobs::zoneEnvelope('example.net',str_repeat('a',32),'synthetic_token_000000',$testPublic);
+    ensure(array_keys($zoneEnvelope)===['action','zone_name','zone_id','ciphertext']&&$zoneEnvelope['action']==='dns-zone-configure'
+        &&strlen($zoneEnvelope['ciphertext'])===512,'Contrato cifrado de zona inválido.');
+    ensure(\VpsControl\SiteDataJobs::zoneParams(['action'=>'dns-zone-enable'])===['action'=>'dns-zone-enable'],'Autorização de zona legada inválida.');
     try { \VpsControl\SiteDataJobs::encryptCloudflareToken('short',$testPublic);throw new RuntimeException('Token invalido aceito.'); }
     catch (DomainException) {}
     $job='4a1be4bf-8a33-4511-82fa-e9b6ce567193';
@@ -97,6 +101,7 @@ try {
         ob_start();
         sitesPage($db,['username'=>'admin-test','csrf_token'=>'synthetic-csrf']);
         $view=ob_get_clean();
+        if ($tab==='cloudflare') ensure(str_contains($view,'Adicionar zona')&&!str_contains($view,'Site autorizado'),'Zona deve ser independente do site.');
         ensure(str_contains($view,$title)&&str_contains($view,'tab='.$tab.'" aria-current="page"')
             &&!str_contains($view,'name="site_type"'),'Aba incorreta.');
     }

@@ -60,10 +60,9 @@ $retry=!$queueBusy&&($status==='failed'||($status===null&&($s['state']==='draft'
 <?php if($retry): ?><details><summary>Tentar novamente</summary><form method="post" action="/sites?tab=sites"><input type="hidden" name="csrf" value="<?= $token ?>"><input type="hidden" name="operation" value="hosting.submit"><input type="hidden" name="action" value="publish"><input type="hidden" name="slug" value="<?= html($s['slug']) ?>"><label><input type="checkbox" name="confirm" value="yes" required> Confirmo a tentativa</label><label>Código 2FA <input name="code" inputmode="numeric" required maxlength="6" pattern="[0-9]{6}" autocomplete="one-time-code"></label><button>Tentar novamente</button></form></details><?php elseif($status==='review'): ?><small>Confira a revisão antes de repetir.</small><?php else: ?>-<?php endif ?></td></tr><?php endforeach ?></tbody></table></div><?php endif ?></article>
 <?php elseif($tab==='cloudflare'): ?>
 <article id="hospedagem"><h2>Integração Cloudflare</h2>
-<p class="muted">Configure somente a zona do site de teste ou hospedagem aprovado. Use um token de API limitado à zona, com DNS Edit e Zone Read. Nunca use a chave global.</p>
+<p class="muted">Cadastre uma zona uma única vez. Os novos domínios ou subdomínios dessa zona poderão configurar DNS automaticamente. Use um token de API restrito à zona com DNS Edit e Zone Read; nunca a chave global.</p>
 <?php
-$cfState=\VpsControl\SiteDataJobs::cloudflareState();
-$cfSites=array_filter($sites,static fn($s)=>$s['state']==='reserved'&&(int)$s['local_only']===0);
+$zones=\VpsControl\SiteDataJobs::cloudflareZones();$cfState=\VpsControl\SiteDataJobs::cloudflareState();
 $job=$_GET['hosting_job']??null;$proof=$_GET['hosting_proof']??null;
 if ($job!==null||$proof!==null) {
     try {
@@ -74,23 +73,21 @@ if ($job!==null||$proof!==null) {
     } catch(Throwable) { echo '<p role="status">Consulta indisponível.</p>'; }
 }
 ?>
-<?php if($cfState==='configured'): ?><p><span class="badge active">Credencial armazenada</span> O token não pode ser visualizado. A criação DNS é uma operação separada.</p>
-<p><a href="/sites?tab=sites#hospedagem">Configurar DNS na Cloudflare para o site reservado</a></p>
-<?php elseif($cfState==='review'): ?><p role="status">Configuração existente precisa de revisão administrativa. Nenhuma credencial será substituída.</p>
-<?php elseif($cfState!=='ready'): ?><p role="status">A chave pública de configuração ainda não está disponível no servidor.</p>
-<?php elseif(!$cfSites): ?><p>Crie a conta de um site público antes de configurar a integração.</p>
-<?php else: ?>
+<?php if ($zones===null): ?>
+<p role="status">Consulta de zonas indisponível. Nenhuma credencial é exibida ou substituída.</p><?php if($cfState==='configured'): ?><p>Uma credencial legada está armazenada; aguarde a atualização do serviço para autorizar a zona.</p><?php endif ?>
+<?php elseif(!$zones): ?><p class="muted">Nenhuma zona configurada.</p>
+<?php else: ?><div class="table-wrap"><table><thead><tr><th>Zona</th><th>Escopo</th><th>Ações</th></tr></thead><tbody>
+<?php foreach($zones as $zone): ?><tr><td><?= html($zone['zone_name']) ?><br><small><?= html($zone['zone_id']) ?></small></td><td><span class="badge <?= $zone['mode']==='zone'?'active':'reserved' ?>"><?= $zone['mode']==='zone'?'Automático por zona':'Limitado aos sites anteriores' ?></span></td><td>
+<?php if($zone['legacy']&&$zone['mode']==='allowlist'): ?><details><summary>Autorizar novos sites da zona</summary><form method="post" action="/sites?tab=cloudflare" autocomplete="off"><input type="hidden" name="csrf" value="<?= $token ?>"><input type="hidden" name="operation" value="hosting.submit"><input type="hidden" name="action" value="dns-zone-enable"><p>Reutiliza a credencial existente, sem solicitar outro token. Autoriza somente futuros endereços cadastrados desta zona. Não altera DNS existente.</p><label><input type="checkbox" name="confirm" value="yes" required> Confirmo a autorização desta zona</label><label>Código 2FA <input name="code" inputmode="numeric" required maxlength="6" pattern="[0-9]{6}" autocomplete="one-time-code"></label><button>Autorizar zona</button></form></details><?php else: ?>Configurada<?php endif ?></td></tr><?php endforeach ?></tbody></table></div><?php endif ?></article>
+<article><h2>Adicionar zona</h2>
+<?php if(!\VpsControl\SiteDataJobs::cloudflareIngressReady()): ?><p role="status">Chave pública de configuração ainda indisponível.</p><?php else: ?>
 <form method="post" action="/sites?tab=cloudflare" autocomplete="off">
-<input type="hidden" name="csrf" value="<?= $token ?>"><input type="hidden" name="operation" value="hosting.submit"><input type="hidden" name="action" value="dns-configure">
-<label>Site autorizado <select name="slug" required><?php foreach($cfSites as $s): ?><option value="<?= html($s['slug']) ?>"><?= html($s['primary_domain']) ?></option><?php endforeach ?></select></label>
+<input type="hidden" name="csrf" value="<?= $token ?>"><input type="hidden" name="operation" value="hosting.submit"><input type="hidden" name="action" value="dns-zone-configure">
 <label>Zona Cloudflare <input name="zone_name" required maxlength="253" placeholder="exemplo.com.br"></label>
 <label>ID da zona (Zone ID) <input name="zone_id" required maxlength="32" pattern="[a-f0-9]{32}" autocomplete="off"></label>
 <label>Token de API <input type="password" name="api_token" required minlength="20" maxlength="200" autocomplete="new-password" spellcheck="false"></label>
-<p class="muted">A credencial é protegida e armazenada no servidor. Esta etapa somente valida acesso de leitura e salva a configuração, sem criar registros DNS.</p>
-<label><input type="checkbox" name="confirm" value="yes" required> Confirmo a zona e o site selecionados.</label>
-<label>Código do autenticador <input name="code" inputmode="numeric" required maxlength="6" pattern="[0-9]{6}" autocomplete="one-time-code"></label>
-<button>Salvar integração</button></form><?php endif ?>
-</article>
+<p class="muted">A credencial é cifrada e armazenada no servidor. O cadastro verifica a zona, sem criar ou alterar DNS até publicar um novo site.</p>
+<label><input type="checkbox" name="confirm" value="yes" required> Autorizo a publicação automática de novos endereços cadastrados nesta zona.</label><label>Código do autenticador <input name="code" inputmode="numeric" required maxlength="6" pattern="[0-9]{6}" autocomplete="one-time-code"></label><button>Salvar zona</button></form><?php endif ?></article>
 <?php elseif($tab==='domains'): ?>
 <article><h2>Domínios e subdomínios</h2><div class="table-wrap"><table><thead><tr><th>Endereço</th><th>Site</th><th>Tipo</th></tr></thead><tbody>
 <?php foreach($sites as $s): foreach(SiteInventory::domains($database,(int)$s['id']) as $e): ?><tr><td><?= html($e['domain']) ?></td><td><?= html($s['primary_domain']) ?></td><td><?= $e['domain']===$s['primary_domain']?'Principal':'Adicional' ?></td></tr><?php endforeach; endforeach ?></tbody></table></div></article>

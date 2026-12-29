@@ -94,6 +94,55 @@ final class SiteDataJobs
         return base64_encode($ciphertext);
     }
 
+    public static function cloudflareIngressReady(): bool
+    {
+        $path='/etc/vps-control-panel/cloudflare-ingress.pub.pem';$info=@lstat($path);
+        return is_array($info)&&($info['mode']&0170000)===0100000&&($info['mode']&0777)===0644
+            &&$info['uid']===0&&$info['nlink']===1&&is_readable($path);
+    }
+
+    public static function zoneEnvelope(string $zone,string $id,string $secret,string $publicKey): array
+    {
+        SiteInventory::domain($zone,false);
+        if (!preg_match('/\A[a-f0-9]{32}\z/D',$id)) throw new \DomainException('ID de zona inválido.');
+        return ['action'=>'dns-zone-configure','zone_name'=>$zone,'zone_id'=>$id,
+                'ciphertext'=>self::encryptCloudflareToken($secret,$publicKey)];
+    }
+
+    public static function zoneParams(array $post): array
+    {
+        $action=$post['action']??null;
+        if ($action==='dns-zone-enable') return ['action'=>'dns-zone-enable'];
+        if ($action!=='dns-zone-configure'||!is_string($post['zone_name']??null)||!is_string($post['zone_id']??null)
+            ||!is_string($post['api_token']??null)||!self::cloudflareIngressReady()) throw new \DomainException('Configuração indisponível.');
+        $key=@file_get_contents('/etc/vps-control-panel/cloudflare-ingress.pub.pem',false,null,0,8192);
+        if (!is_string($key)) throw new \RuntimeException();
+        return self::zoneEnvelope(strtolower(trim($post['zone_name'])),trim($post['zone_id']),$post['api_token'],$key);
+    }
+
+    public static function cloudflareZones(): ?array
+    {
+        $zones=[];$offset=0;
+        for ($page=0;$page<4;++$page) {
+            try {$result=self::request('hosting.zones',['offset'=>$offset]);}
+            catch (\Throwable) {return null;}
+            if (($result['available']??null)!==true||!is_array($result['zones']??null)||count($result['zones'])>15) return null;
+            foreach ($result['zones'] as $zone) {
+                if (!is_array($zone)||!is_string($zone['zone_id']??null)||!preg_match('/\A[a-f0-9]{32}\z/D',$zone['zone_id'])
+                    ||!is_string($zone['zone_name']??null)||!in_array($zone['mode']??null,['zone','allowlist'],true)
+                    ||!is_bool($zone['legacy']??null)) return null;
+                try {SiteInventory::domain($zone['zone_name'],false);} catch (\Throwable) {return null;}
+                if (isset($zones[$zone['zone_id']])) return null;
+                $zones[$zone['zone_id']]=array_intersect_key($zone,array_flip(['zone_id','zone_name','mode','legacy']));
+            }
+            $next=$result['next']??null;
+            if ($next===null) return array_values($zones);
+            if (!is_int($next)||$next<=$offset||$next>50) return null;
+            $offset=$next;
+        }
+        return null;
+    }
+
     public static function hostingParams(\PDO $db,array $post): array
     {
         $slug=$post['slug']??null;
