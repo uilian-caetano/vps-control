@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Ingresso criptografado Cloudflare - build 000109
+
+Em 29/12 11:45 o mantenedor solicitou configurar token Cloudflare via painel em vez de terminal. Novo modulo root para gerar par RSA 3072 (privada 0600, publica 0644), conferir par existente, recusar arquivos inseguros e decifrar envelope OAEP de 384 bytes por stdin OpenSSL, sem token em argumentos/log. Teste portavel do formato de envelope; falta interop PHP/Linux, integracao fila, worker e UI TOTP/CSRF. Token real nao solicitado no chat. Conta de teste cf-teste.cdns.dev.br reservada e nome aprovado para DNS automatico pelo mantenedor; nenhuma alteracao DNS. Proxima etapa: root configure a partir de envelope, operacao agente e formulario autenticado. Nenhuma alteracao de chave real nesta build.
+
 ## Status SSL no painel - build 000108
 
 Operacao estruturada somente leitura hosting.tls-status, lotes de ate 40 slugs validados e arquivos root 0640; retorna hash de nomes, instante de verificacao e validade. PHP compara inventario de dominios e exibe verificado/expirado/nao verificado, sem afirmar disponibilidade continua. Nao le chave nem certificado privado. Dez testes de protocolo e PHP sites-only aprovados; dashboard completo depende de PHP 8.4 Linux (Windows 8.0 sem array_is_list); CI pendente. Implantar de forma agrupada (agente mudou); executar nova adocao idempotente QA para publicar metadados sem reemissao. Cloudflare depende autorizacao de nome e token via configurador seguro. Nenhuma alteracao remota.
