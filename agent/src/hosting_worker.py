@@ -98,8 +98,19 @@ def removal_command(params,job):
 
 
 def execute_removal(params,job):
-    subprocess.run(removal_command(params,job),stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,
-                   stderr=subprocess.DEVNULL,check=True,timeout=180,env=ENV)
+    result=subprocess.run(removal_command(params,job),stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,
+                          stderr=subprocess.DEVNULL,check=False,timeout=180,env=ENV)
+    if len(result.stdout)<=4096:
+        try:value=json.loads(result.stdout.splitlines()[-1])
+        except (ValueError,IndexError,TypeError):value=None
+        if result.returncode==0 and value=={"status":"done"}:
+            return {"status":"done","stage":"complete"}
+        reasons={"inventory","sftp","account","checkpoint","http","renewal","dns","deactivate","quarantine","commit"}
+        if (result.returncode!=0 and isinstance(value,dict) and set(value)=={"status","reason"}
+                and value["status"]=="review" and isinstance(value["reason"],str) and value["reason"] in reasons):
+            return {"status":"review","stage":"remove","reason":value["reason"]}
+    # A missing/unknown result never proves completion.
+    return {"status":"review","stage":"remove","reason":"unknown"}
 
 
 def schema_result(value,action):
@@ -208,7 +219,7 @@ def process(path, uid):
             stage="remove"
             publish(result,{"status":"running",**params})
             publish_site_status(params,job,stage,"running")
-            execute_removal(params,job);value={"status":"done","stage":"complete"}
+            value=execute_removal(params,job)
         elif params["action"] in {"schema-plan","schema-apply"}:
             publish(result,{"status":"running"});value=execute_schema(params,job)
         else:

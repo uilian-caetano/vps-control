@@ -69,10 +69,12 @@ class ProtocolTests(unittest.TestCase):
     def test_dependency_maintenance_contract(self):
         plan={"action":"plan","component":"python"}
         apply={"action":"apply","component":"sftp-password","approval":"a"*64,"snapshot":True}
+        smoke={"action":"sftp-smoke","component":"sftp-password","snapshot":True}
         request=PING|{"operation":"components.maintenance","params":plan}
-        for valid in (plan,apply):
+        for valid in (plan,apply,smoke):
             self.assertEqual(server.parse_request(wire(request|{"params":valid})),(REQUEST_ID,"component_maintenance"))
-        for bad in (plan|{"command":"id"},plan|{"component":"redis"},apply|{"snapshot":1},apply|{"approval":"bad"},apply|{"package":"curl"}):
+        for bad in (plan|{"command":"id"},plan|{"component":"redis"},apply|{"snapshot":1},apply|{"approval":"bad"},apply|{"package":"curl"},
+                    smoke|{"component":"python"},smoke|{"snapshot":False},smoke|{"external":True}):
             self.assertEqual(server.parse_request(wire(request|{"params":bad})),(REQUEST_ID,"invalid_request"))
         value={"component":"python","upgrades":[],"installations":[{"name":"gunicorn","to":"23.0.0-1"}],
                "active_build":197,"rollback_build":196,"approval":"a"*64}

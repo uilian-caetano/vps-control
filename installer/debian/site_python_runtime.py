@@ -51,6 +51,18 @@ def app_paths(app):
     return root,root/'.venv',root/'.venv/bin',root/'.venv/bin/python3',ENV_ROOT/(app.site.slug+'.env')
 
 
+def verify_data(path,uid):
+    """The mandatory systemd ReadWritePaths directory must already exist.
+
+    Preserve an existing private SQLite data directory; never follow a link
+    or chmod/chown tenant data as root to force a match.
+    """
+    path=Path(path);info=path.lstat()
+    require(path.resolve()==path and stat.S_ISDIR(info.st_mode) and info.st_uid==uid
+            and stat.S_IMODE(info.st_mode)==0o700,'diretorio privado de dados Python divergente')
+    return True
+
+
 def verify_app(app,uid):
     """Verify app boundary, never execute site files with root privileges."""
     root,venv,binary_dir,interpreter,environment=app_paths(app)
@@ -58,6 +70,7 @@ def verify_app(app,uid):
         info=path.lstat()
         require(path.resolve()==path and stat.S_ISDIR(info.st_mode) and info.st_uid==uid and not info.st_mode&0o022,
                 'diretorio de app Python divergente')
+    verify_data(root.parent/'data',uid)
     info=interpreter.lstat()
     require(interpreter.resolve()==interpreter and stat.S_ISREG(info.st_mode) and info.st_uid==uid and info.st_nlink==1
             and not info.st_mode&0o022 and bool(info.st_mode&0o100),'interpretador do site divergente')

@@ -76,6 +76,18 @@ class HostingWorkerTests(unittest.TestCase):
         for bad in ({**p,"fingerprint":"bad"},{**p,"domain":"../x"},{**p,"retry":True}):
             with self.assertRaises(ValueError):worker.removal_command(bad,job)
 
+    def test_removal_diagnostic_is_bounded_and_no_unknown_success(self):
+        job="4a1be4bf-8a33-4511-82fa-e9b6ce567193"
+        p={"slug":"sample","action":"remove","fingerprint":"a"*64,"domain":"sample.example.net"}
+        for code,stdout,expected in (
+            (0,b'{"status":"done"}\n',{"status":"done","stage":"complete"}),
+            (1,b'{"status":"review","reason":"renewal"}\n',{"status":"review","stage":"remove","reason":"renewal"}),
+            (1,b'{"status":"review","reason":"private provider body"}',{"status":"review","stage":"remove","reason":"unknown"}),
+            (0,b'garbage',{"status":"review","stage":"remove","reason":"unknown"}),
+            (1,b'{"status":"done"}',{"status":"review","stage":"remove","reason":"unknown"})):
+            with patch.object(worker.subprocess,"run",return_value=subprocess.CompletedProcess([],code,stdout=stdout)):
+                self.assertEqual(worker.execute_removal(p,job),expected)
+
     @unittest.skipUnless(sys.platform.startswith("linux"), "POSIX queue")
     def test_removal_interrupted_never_repeats(self):
         job="4a1be4bf-8a33-4511-82fa-e9b6ce567193"

@@ -59,6 +59,32 @@ final class SiteInventory
         return self::slug($base);
     }
 
+    /** Only already-authorized Cloudflare zones permit prefix-only publishing. */
+    public static function subdomainBases(?array $zones): array
+    {
+        $result=[];
+        foreach ($zones??[] as $zone) {
+            if (!is_array($zone)||($zone['mode']??null)!=='zone'||!is_string($zone['zone_name']??null)) continue;
+            try {$name=self::domain($zone['zone_name'],false);}
+            catch (DomainException) {continue;}
+            $result[$name]=true;
+        }
+        $names=array_keys($result);sort($names,SORT_STRING);
+        return $names;
+    }
+
+    public static function subdomain(mixed $prefix,mixed $base,array $allowed): string
+    {
+        if (!is_string($prefix)||!is_string($base)||!in_array($base,$allowed,true)) {
+            throw new DomainException('Zona Cloudflare não autorizada.');
+        }
+        $prefix=strtolower(trim($prefix));
+        if (!preg_match('/\A[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\z/D',$prefix)) {
+            throw new DomainException('Use um único nome de subdomínio.');
+        }
+        return self::domain($prefix.'.'.self::domain($base,false),false);
+    }
+
     public static function runtime(mixed $runtime): string
     {
         if (!is_string($runtime)||!in_array($runtime,['php','python-wsgi','python-asgi'],true)) {

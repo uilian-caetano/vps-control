@@ -116,3 +116,28 @@ def failed_rename_boundary(candidate,backup,*,renewal_dir=Path("/etc/letsencrypt
     archived=backup/"renewal.failed.json"
     require(not os.path.lexists(archived),"renovacao ja teve nova tentativa")
     return record,archived
+
+
+def verified_renewal_retry_boundary(candidate,backup,*,renewal_dir=Path("/etc/letsencrypt/renewal")):
+    """Resume only when the original renewal source is demonstrably intact.
+
+    The older rename attempt saved no copy; newer attempts may have made an
+    exact durable copy but failed before unlink. Both require the same
+    original inode/digest. A missing source or altered backup is refused.
+    """
+    from site_hosting_tls_transaction import read_record
+    backup=Path(backup);directory(backup,private=True)
+    _,data,info=verify_renewal(candidate,renewal_dir=renewal_dir)
+    record=backup/"renewal.json";saved=backup/"renewal.conf"
+    archived=backup/"renewal.failed.json";archived_copy=backup/"renewal.failed.conf"
+    require(not os.path.lexists(archived) and not os.path.lexists(archived_copy),"renovacao ja teve nova tentativa")
+    if not os.path.lexists(record):
+        require(not os.path.lexists(saved),"backup sem diario de renovacao")
+        return None,None,None
+    require(read_record(record)=={"slug":candidate["slug"],"status":"review","sha256":digest(data),"inode":info.st_ino},
+            "renovacao ja alterada ou incerta")
+    if not os.path.lexists(saved):return record,archived,None
+    copied,copied_info=read_renewal(saved)
+    require(copied==data and (copied_info.st_dev,copied_info.st_ino)!=(info.st_dev,info.st_ino),
+            "backup renovacao anterior divergente")
+    return record,archived,(saved,archived_copy)

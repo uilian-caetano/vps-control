@@ -140,6 +140,8 @@ DEPENDENCY_ALLOWED = ("python", "sftp-password")
 def validate_dependency_request(params):
     if not isinstance(params,dict) or params.get("component") not in DEPENDENCY_ALLOWED:return False
     if params.get("action")=="plan":return set(params)=={"component","action"}
+    if params.get("action")=="sftp-smoke":
+        return set(params)=={"component","action","snapshot"} and params["component"]=="sftp-password" and params["snapshot"] is True
     return (params.get("action")=="apply" and set(params)=={"component","action","approval","snapshot"}
             and params.get("snapshot") is True and isinstance(params.get("approval"),str)
             and re.fullmatch(r"[a-f0-9]{64}",params["approval"]) is not None)
@@ -206,7 +208,7 @@ def component_status(job):
                 return {"status": "unknown"}
             value = json.load(source)
         status = value.get("status") if isinstance(value, dict) else None
-        if status in ("running", "prepared", "refused", "review") and set(value)=={"status"}:
+        if status in ("running", "prepared", "sftp-ready", "refused", "review") and set(value)=={"status"}:
             return {"status": status}
         if status=="plan" and set(value)=={"status","plan"}:
             return {"status":"plan","plan":dependency_plan(value["plan"])}

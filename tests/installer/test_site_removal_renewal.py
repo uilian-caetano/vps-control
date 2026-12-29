@@ -58,3 +58,17 @@ class RenewalPolicyTests(unittest.TestCase):
                 self.assertEqual(renewal.failed_rename_boundary(self.c,backup,renewal_dir=source),(marker,backup/'renewal.failed.json'))
                 (backup/'renewal.conf').write_bytes(data)
                 with self.assertRaises(RuntimeError):renewal.failed_rename_boundary(self.c,backup,renewal_dir=source)
+
+    def test_modern_copy_retry_requires_exact_source_and_copy(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);source=root/'renewal';source.mkdir(mode=0o700);backup=root/'history';backup.mkdir(mode=0o700)
+            path=source/'vps-control-alpha.conf';data=b'fixture only';path.write_bytes(data);path.chmod(0o600);info=path.stat()
+            marker=backup/'renewal.json';saved=backup/'renewal.conf'
+            with patch.object(renewal,'verify_renewal',return_value=(path,data,info)),patch.object(renewal,'read_renewal',side_effect=lambda p:(p.read_bytes(),p.stat())):
+                self.assertEqual(renewal.verified_renewal_retry_boundary(self.c,backup,renewal_dir=source),(None,None,None))
+                marker.write_text(json.dumps({'slug':'alpha','status':'review','sha256':renewal.digest(data),'inode':info.st_ino}));marker.chmod(0o600)
+                saved.write_bytes(data);saved.chmod(0o600)
+                self.assertEqual(renewal.verified_renewal_retry_boundary(self.c,backup,renewal_dir=source),
+                                 (marker,backup/'renewal.failed.json',(saved,backup/'renewal.failed.conf')))
+                saved.write_bytes(b'wrong')
+                with self.assertRaises(RuntimeError):renewal.verified_renewal_retry_boundary(self.c,backup,renewal_dir=source)

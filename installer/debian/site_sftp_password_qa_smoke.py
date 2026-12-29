@@ -77,16 +77,35 @@ def grant(target,method,credential):
     require(result.get("status")=="done","operacao fixture nao concluida")
 
 
-def execute(confirm):
+def execute(confirm,*,report_id=None,own_job=None,already_locked=False):
     qa_boundary(confirm)
+    from site_publication_journal import JOB
+    require((not already_locked and report_id is None and own_job is None)
+            or (already_locked and isinstance(own_job,str) and JOB.fullmatch(own_job) and report_id==own_job),
+            "protocolo de ensaio invalido")
+    def quiet():
+        if own_job is None:require(not pending_jobs(),"fila QA ocupada")
+        else:
+            from site_dependency_maintenance import queue_idle
+            queue_idle(own_job)
     def run_locked():
         # No existing tenant access may be interrupted by this test.
-        qa_boundary(confirm);require(not pending_jobs(),"fila QA ocupada")
+        quiet()
         pair=prerequisites();histories(STATE);require(read_registry(STATE)==[],"ensaio exige SFTP vazio")
         Runtime().verify([],{})
         directory(REPORTS.parent)
         if not os.path.lexists(REPORTS):REPORTS.mkdir(mode=0o700)
-        directory(REPORTS,private=True);report_id=job();folder=REPORTS/report_id
+        directory(REPORTS,private=True)
+        # An interrupted earlier smoke is not safe to replay, even if it
+        # failed before its first SFTP lifecycle mutation.
+        from site_sftp_password_ready import smoke_report
+        previous_reports=list(REPORTS.iterdir())
+        require(len(previous_reports)<100,"retencao de ensaios exige revisao")
+        for prior in previous_reports:
+            require(JOB.fullmatch(prior.name),"historico de ensaio divergente")
+            smoke_report(prior.name)
+        identity=report_id if report_id is not None else job()
+        folder=REPORTS/identity
         folder.mkdir(mode=0o700);directory(folder,private=True)
         database=folder/"fixture.sqlite3";report=folder/"report.json"
         sites=[SiteSpec("sftpmix"+secrets.token_hex(4),"sftpmix"+secrets.token_hex(6)+".test",local=True) for _ in range(2)]
@@ -155,14 +174,14 @@ def execute(confirm):
             value["flags"]["fixtures_retired"]=True
             require(set(value["flags"])==FLAGS,"evidencias QA incompletas")
             journal(report,{**value,"status":"done"})
-            return report_id
+            return identity
         except BaseException:
             # Keep any partial fixture and lifecycle evidence for review.
             # Never attempt cleanup/revoke through a failed mutation.
             journal(report,{**value,"status":"review"})
             raise
         finally:inventory.DATABASE=previous
-    return locked(run_locked)
+    return run_locked() if already_locked else locked(run_locked)
 
 
 if __name__=="__main__":

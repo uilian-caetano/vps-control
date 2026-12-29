@@ -37,11 +37,16 @@ async def asgi(scope,receive,send):
 
 verify(site, read_manifest(manifest_path(site.slug)))
 app_root = Path(site.root).parent / "app"
+data_root=Path(site.data_root)
 if os.path.lexists(app_root):
     raise RuntimeError("fixture privada ja existe")
+if os.path.lexists(data_root):
+    raise RuntimeError("fixture de dados ja existe")
 try:
     subprocess.run(["/usr/sbin/runuser", "-u", site.user, "--", "/usr/bin/python3", "-I", "-B", "-c", _SCRIPT,
                     str(app_root), site.slug], input=fixture.encode(), check=True, timeout=120)
+    from site_python_runtime import verify_data
+    verify_data(data_root,user.pw_uid)
     with tempfile.TemporaryDirectory(dir="/run") as directory:
         root = Path(directory)
         root.chmod(0o755)
@@ -80,3 +85,5 @@ finally:
     # can be rolled back by the existing disposable account smoke test.
     if app_root.is_dir() and not app_root.is_symlink():
         shutil.rmtree(app_root)
+    if data_root.is_dir() and not data_root.is_symlink():
+        data_root.rmdir()

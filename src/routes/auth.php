@@ -584,7 +584,8 @@ function authRequest(string $path, string $method): void
         if (!in_array($_POST['operation']??null,[null,'site.add'],true)) { http_response_code(400); return; }
         $slug = $_POST['slug'] ?? '';
         $domain = $_POST['domain'] ?? null;
-        if (!is_string($slug) || !is_string($domain)) {
+        $prefixMode=array_key_exists('prefix',$_POST)||array_key_exists('parent_domain',$_POST);
+        if (!is_string($slug) || (!$prefixMode&&!is_string($domain))) {
             sitesPage($connection, $session, 'Dados inválidos.', 400);
             return;
         }
@@ -592,8 +593,14 @@ function authRequest(string $path, string $method): void
             $visibility=$_POST['visibility']??'local';
             $type=$_POST['site_type']??'domain';
             if (!in_array($visibility,['local','public'],true)||!in_array($type,['domain','subdomain'],true)) throw new DomainException();
-            $domain=strtolower(trim($domain));
-            if ($type==='subdomain' && count(explode('.',$domain))<3) throw new DomainException();
+            if ($prefixMode) {
+                if ($type!=='subdomain'||$visibility!=='public'||($domain!==null&&$domain!=='')) throw new DomainException();
+                $bases=SiteInventory::subdomainBases(\VpsControl\SiteDataJobs::cloudflareZones());
+                $domain=SiteInventory::subdomain($_POST['prefix']??null,$_POST['parent_domain']??null,$bases);
+            } else {
+                $domain=strtolower(trim($domain));
+                if ($type==='subdomain' && count(explode('.',$domain))<3) throw new DomainException();
+            }
             if (trim($slug)==='') $slug=SiteInventory::suggestSlug($connection,$domain,$visibility==='local');
             SiteInventory::slug($slug);SiteInventory::domain($domain,$visibility==='local');
             if (($_POST['confirm']??null)!=='yes') {
@@ -606,7 +613,7 @@ function authRequest(string $path, string $method): void
             }
             SiteInventory::register($connection, $slug, $domain, $visibility==='local', (int) $session['administrator_id'], $now);
         } catch (DomainException) {
-            sitesPage($connection, $session, 'Endereço ou nome interno inválido. Informe o domínio completo, sem https://.', 400);
+            sitesPage($connection, $session, $prefixMode?'Subdomínio inválido ou zona Cloudflare não autorizada. Verifique o nome e a zona.':'Endereço ou nome interno inválido. Informe o domínio completo, sem https://.', 400);
             return;
         } catch (PDOException $error) {
             if (($error->errorInfo[0] ?? '') !== '23000') {
@@ -641,11 +648,11 @@ function authRequest(string $path, string $method): void
     if ($path==='/admin' && $method==='POST') {
         require_once __DIR__.'/../app/ComponentJobs.php';
         $operation=$_POST['operation']??null;
-        if ($operation==='components.maintenance-plan' || $operation==='components.maintenance-apply') {
+        if (in_array($operation,['components.maintenance-plan','components.maintenance-apply','components.sftp-smoke'],true)) {
             try {
                 if ($operation==='components.maintenance-plan') {
                     $job=\VpsControl\ComponentJobs::maintenancePlan($_POST['component']??null);
-                } else {
+                } elseif ($operation==='components.maintenance-apply') {
                     $value=\VpsControl\ComponentJobs::maintenanceStatus($_POST['plan_job']??null,$_POST['plan_proof']??null,$session);
                     $plan=$value['plan']??null;$approval=$_POST['approval']??null;
                     if (($value['status']??null)!=='plan'||!\VpsControl\ComponentJobs::validPlan($plan)
@@ -659,6 +666,15 @@ function authRequest(string $path, string $method): void
                     }
                     $job=\VpsControl\ComponentJobs::maintenanceApply($plan,$approval,$_POST['snapshot']);
                     error_log('VPS Control: dependency maintenance administrator='.(int)$session['administrator_id'].' job='.$job);
+                } else {
+                    if (($_POST['snapshot']??null)!=='yes'||($_POST['confirm']??null)!=='yes') throw new DomainException();
+                    if (temporarilyLimited($limits->factor($session['username'],$origin,$now,(int)$session['administrator_id']))) return;
+                    $code=$_POST['code']??null;
+                    if (!is_string($code)||!preg_match('/\A[0-9]{6}\z/D',$code)||!$mfa->authorizeComponent($session,$code,$now)) {
+                        http_response_code(401);echo '{"status":"invalid_factor"}';return;
+                    }
+                    $job=\VpsControl\ComponentJobs::sftpSmoke($_POST['snapshot'],$_POST['confirm']);
+                    error_log('VPS Control: SFTP loopback smoke administrator='.(int)$session['administrator_id'].' job='.$job);
                 }
                 redirectTo('/admin?maintenance_job='.$job.'&proof='.\VpsControl\ComponentJobs::proof($job,$session).'#componentes');
             } catch (Throwable) {

@@ -20,6 +20,12 @@ function ensure(bool $ok, string $message): void
 }
 
 ensure(\VpsControl\DisplayTime::format('Y-m-d H:i', strtotime('2026-12-29T17:03:00Z'))==='2026-12-29 14:03','Fuso de Brasilia invalido.');
+$bases=SiteInventory::subdomainBases([['zone_name'=>'cdns.dev.br','mode'=>'zone'],['zone_name'=>'other.test','mode'=>'zone'],
+    ['zone_name'=>'example.com','mode'=>'allowlist'],['zone_name'=>'cdns.dev.br','mode'=>'zone']]);
+ensure($bases===['cdns.dev.br']&&SiteInventory::subdomain(' Loja-2 ','cdns.dev.br',$bases)==='loja-2.cdns.dev.br','Prefixo de subdominio invalido.');
+foreach ([['loja.outro','cdns.dev.br'],['-loja','cdns.dev.br'],['loja','example.com'],['loja','CDNS.DEV.BR']] as [$prefix,$base]) {
+    try {SiteInventory::subdomain($prefix,$base,$bases);throw new RuntimeException('Zona ou prefixo indevido aceito.');}catch(DomainException){}
+}
 $dependencyPlan=['component'=>'python','upgrades'=>[['name'=>'python3.13','from'=>'3.13.5-2','to'=>'3.13.5-2+deb13u5']],
     'installations'=>[['name'=>'gunicorn','to'=>'23.0.0-1']],'active_build'=>197,'rollback_build'=>196,'approval'=>str_repeat('a',64)];
 ensure(\VpsControl\ComponentJobs::validPlan($dependencyPlan),'Plano de dependencias invalido.');
@@ -27,6 +33,7 @@ ensure(!\VpsControl\ComponentJobs::validPlan($dependencyPlan+['ssh'=>'private'])
 ensure(!\VpsControl\ComponentJobs::validPlan(array_replace($dependencyPlan,['rollback_build'=>195])),'Rollback sem suporte aceito.');
 try {\VpsControl\ComponentJobs::maintenanceApply($dependencyPlan,str_repeat('b',64),'yes');throw new RuntimeException('Aprovacao divergente aceito.');}catch(DomainException){}
 try {\VpsControl\ComponentJobs::maintenanceApply($dependencyPlan,$dependencyPlan['approval'],'no');throw new RuntimeException('Snapshot ausente aceito.');}catch(DomainException){}
+try {\VpsControl\ComponentJobs::sftpSmoke('yes','no');throw new RuntimeException('Ensaio SFTP sem confirmacao aceito.');}catch(DomainException){}
 
 function dashboardContent(string $range): void
 {
@@ -258,6 +265,7 @@ try {
         str_contains($dashboard, 'href="/sites"'), 'Menu da visão geral não renderizou.');
     ensure(str_contains($dashboard,'components.maintenance-plan')&&str_contains($dashboard,'Verificar plano de pacotes')
         &&str_contains($dashboard,'maintenancePoll'), 'Manutencao revisada ou polling ausente.');
+    ensure(str_contains($dashboard,'components.sftp-smoke')&&str_contains($dashboard,'Homologar SFTP (local)'), 'Ensaio SFTP separado ausente.');
     echo "OK inventário, unicidade, transação, migração e autenticação preservados.\n";
 } finally {
     unset($db);

@@ -168,11 +168,15 @@ def process(path, uid):
                 status = "review"
                 raise RuntimeError("instalação anterior requer revisão")
             if maintenance:
-                from site_dependency_maintenance import root_plan
                 # A stale plan is rejected before creating a review marker
                 # or touching packages. The executor revalidates it again.
-                require(root_plan(component["component"],job)["approval"]==component["approval"],
-                        "plano aprovado mudou")
+                if component["action"]=="sftp-smoke":
+                    from site_sftp_password_maintenance import preflight
+                    preflight(job,confirm=True,snapshot_confirmed=component["snapshot"])
+                else:
+                    from site_dependency_maintenance import root_plan
+                    require(root_plan(component["component"],job)["approval"]==component["approval"],
+                            "plano aprovado mudou")
             if not maintenance:capacity(component)
             # Bound retained jobs. Never overwrite or delete diagnostic evidence.
             require(len(list(STATE.glob("*.json"))) < 100, "retenção requer revisão")
@@ -185,16 +189,23 @@ def process(path, uid):
             sync_dir(STATE)
             publish(result, "running")
             status = "review"
+            success="prepared"
             if maintenance:
-                from site_dependency_maintenance import apply
-                value=apply(component["component"],component["approval"],snapshot_confirmed=component["snapshot"],
-                            confirm=True,job=job,already_locked=True)
-                require(value.get("status")=="done","manutencao nao confirmada")
+                if component["action"]=="sftp-smoke":
+                    from site_sftp_password_maintenance import verify_and_enable
+                    value=verify_and_enable(job,confirm=True,snapshot_confirmed=component["snapshot"])
+                    require(value=={"status":"done","password_ready":True},"ensaio SFTP nao confirmado")
+                    success="sftp-ready"
+                else:
+                    from site_dependency_maintenance import apply
+                    value=apply(component["component"],component["approval"],snapshot_confirmed=component["snapshot"],
+                                confirm=True,job=job,already_locked=True)
+                    require(value.get("status")=="done","manutencao nao confirmada")
             else:prepare(logdir, component)
-            publish(result, "prepared")
+            publish(result, success)
             blocked.unlink()
             sync_dir(STATE)
-            status = "prepared"
+            status = success
         except (OSError, RuntimeError, ValueError, subprocess.SubprocessError) as exc:
             print("component prepare", job, type(exc).__name__, flush=True)
     publish(result, status)

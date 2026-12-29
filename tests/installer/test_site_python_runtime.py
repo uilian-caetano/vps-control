@@ -1,7 +1,7 @@
-import sys,json,sqlite3,tempfile,unittest
+import sys,json,os,sqlite3,tempfile,unittest
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[2]/'installer/debian'))
-from site_python_runtime import record_for,check_record,configured_budget
+from site_python_runtime import record_for,check_record,configured_budget,verify_data
 from site_publication_inventory import snapshot
 
 class PythonRuntimeInventoryTests(unittest.TestCase):
@@ -37,6 +37,19 @@ class PythonRuntimeInventoryTests(unittest.TestCase):
         target,record=self.save('one')
         self.db.execute("UPDATE sites SET runtime='python-asgi' WHERE slug='one'")
         with self.assertRaises(RuntimeError):self.budget()
+    def test_python_data_directory_must_exist_and_remain_private(self):
+        data=self.registry/'data'
+        with self.assertRaises(OSError):verify_data(data,os.geteuid())
+        data.mkdir(mode=0o700)
+        self.assertTrue(verify_data(data,os.geteuid()))
+        evidence=data/'existing.sqlite3';evidence.write_bytes(b'synthetic data')
+        self.assertTrue(verify_data(data,os.geteuid()))
+        self.assertEqual(evidence.read_bytes(),b'synthetic data')
+        data.chmod(0o750)
+        with self.assertRaises(RuntimeError):verify_data(data,os.geteuid())
+        data.chmod(0o700)
+        link=self.registry/'link';link.symlink_to(data)
+        with self.assertRaises(RuntimeError):verify_data(link,os.geteuid())
 
 class SocketFixture:
     def __init__(self,fail=False,rollback_fail=False):self.fail=fail;self.rollback_fail=rollback_fail;self.events=[]

@@ -227,6 +227,14 @@ final class SiteDataJobs
                 try {
                     $site=SiteInventory::publicationTarget($db,$slug);
                     $value=self::publicationEntry($values[$slug]??null,$site['fingerprint'],time());
+                    if ($value!==null&&$value['stage']==='remove'&&$value['status']==='review') {
+                        try {
+                            $detail=self::request('hosting.status',['id'=>$value['job']]);
+                            if (($detail['status']??null)==='review'&&($detail['stage']??null)==='remove'
+                                &&in_array($detail['reason']??null,['inventory','sftp','account','checkpoint','http','renewal','dns','deactivate','quarantine','commit','unknown'],true))
+                                $value['removal_reason']=$detail['reason'];
+                        } catch (\Throwable) { /* the original root status is preserved */ }
+                    }
                     if ($value!==null) $found[$slug]=$value;
                 } catch (\Throwable) {continue;}
             }
@@ -249,8 +257,9 @@ final class SiteDataJobs
     public static function removalResumeParams(\PDO $db,array $post): array
     {
         $params=self::removalParams($db,$post);$slug=$params['slug'];
-        $site=SiteInventory::publicationTarget($db,$slug);
-        if ($site['runtime']!=='php'||$site['state']!=='active'||(int)$site['local_only']!==0) throw new \DomainException('Remoção requer revisão manual.');
+        // The root transaction distinguishes a preflight refusal (without
+        // any removal journal or backup) from an independently proved
+        // resumable checkpoint. The panel never decides that a mutation is safe.
         $values=self::request('hosting.publication-status',['slugs'=>[$slug]])['sites']??[];
         $status=self::publicationEntry($values[$slug]??null,$params['fingerprint'],time());
         if (($status['stage']??null)!=='remove'||($status['status']??null)!=='review') throw new \DomainException('Não existe uma remoção pendente de revisão.');

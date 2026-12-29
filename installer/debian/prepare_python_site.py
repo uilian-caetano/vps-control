@@ -22,9 +22,16 @@ STARTER={
     "wsgi":b"def app(environ, start_response):\n    body = b'VPS Control Python WSGI OK'\n    start_response('200 OK', [('Content-Type', 'text/plain'), ('Content-Length', str(len(body)))])\n    return [body]\n",
     "asgi":b"async def app(scope, receive, send):\n    if scope['type'] != 'http': return\n    await send({'type': 'http.response.start', 'status': 200, 'headers': [(b'content-type', b'text/plain')]})\n    await send({'type': 'http.response.body', 'body': b'VPS Control Python ASGI OK'})\n",
 }
-_SCRIPT="""import os,pathlib,sys,subprocess
+_SCRIPT="""import os,pathlib,stat,sys,subprocess
 root=pathlib.Path(sys.argv[1])
 assert root.name=="app" and root.parent.name==sys.argv[2]
+data=root.parent/"data"
+try:
+    data.mkdir(mode=0o700)
+except FileExistsError:
+    pass
+info=data.lstat()
+assert data.resolve()==data and stat.S_ISDIR(info.st_mode) and info.st_uid==os.geteuid() and stat.S_IMODE(info.st_mode)==0o700, "site data directory"
 root.mkdir(mode=0o700)
 root.chmod(0o700)
 with (root/"main.py").open("xb") as stream:
@@ -114,6 +121,8 @@ def prepare(slug,protocol,*,expected_fingerprint=None):
         i=interpreter.lstat()
         require(stat.S_ISREG(i.st_mode) and i.st_uid==record["uid"] and i.st_nlink==1 and not i.st_mode&0o022,
                 "interpretador preparado divergente")
+        from site_python_runtime import verify_data
+        verify_data(root.parent/"data",record["uid"])
         create(env,("VPS_SITE_DATA="+site.data_root+"\n").encode("ascii"),0o600)
         sync_directory(ENV_ROOT)
         # No service, Nginx, DNS, or external pip operation is performed.

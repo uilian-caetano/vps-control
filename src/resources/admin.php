@@ -94,12 +94,20 @@ if ($job!==null):
 <label>Componente <select name="component"><option value="python">Python (venv, Gunicorn, Uvicorn)</option><option value="sftp-password">SFTP por senha (PAM dedicado)</option></select></label>
 <button>Verificar plano de pacotes</button>
 </form>
+<h4>Homologar SFTP por senha na VPS de teste</h4>
+<p>Depois de preparar o pacote PAM, confirme este ensaio. Ele usa duas contas fictícias, testa chave e senha, isolamento, transferência e revogação. Exige nenhuma conta SFTP ativa; se tudo passar, libera o método por senha no painel, somente em loopback. Não abre acesso externo nem modifica SSH administrativo.</p>
+<form method="post" action="/admin">
+<input type="hidden" name="csrf" value="<?= $token ?>"><input type="hidden" name="operation" value="components.sftp-smoke">
+<p><label><input type="checkbox" name="snapshot" value="yes" required> Possuo snapshot de recuperação.</label></p>
+<p><label><input type="checkbox" name="confirm" value="yes" required> Autorizo o ensaio isolado e a liberação por senha apenas se todos os testes passarem.</label></p>
+<p><label>Código TOTP atual <input name="code" inputmode="numeric" required maxlength="6" pattern="[0-9]{6}" autocomplete="one-time-code"></label></p><button>Homologar SFTP (local)</button>
+</form>
 <?php
 $maintenanceJob=$_GET['maintenance_job']??null;$maintenanceProof=$_GET['proof']??null;
 if ($maintenanceJob!==null):
     try {$maintenance=\VpsControl\ComponentJobs::maintenanceStatus($maintenanceJob,$maintenanceProof,$session);}
     catch (Throwable) {$maintenance=['status'=>'unknown'];}
-    $maintenanceLabel=['queued'=>'Na fila','running'=>'Em manutenção','plan'=>'Plano pronto para revisar','prepared'=>'Pacotes preparados, sem ativação','refused'=>'Plano recusado: capacidade, dependências ou fila exigem revisão','review'=>'Revisão administrativa necessária; não repita a instalação','unknown'=>'Indisponível'][$maintenance['status']];
+    $maintenanceLabel=['queued'=>'Na fila','running'=>'Em manutenção','plan'=>'Plano pronto para revisar','prepared'=>'Pacotes preparados, sem ativação','sftp-ready'=>'SFTP por senha homologado e disponível em loopback','refused'=>'Operação recusada: capacidade, dependências ou fila exigem revisão','review'=>'Revisão administrativa necessária; não repita a operação','unknown'=>'Indisponível'][$maintenance['status']];
 ?>
 <p role="status" id="maintenance-state"<?= in_array($maintenance['status'],['queued','running'],true) ? ' data-poll="1" data-job="'.html($maintenanceJob).'" data-proof="'.html($maintenanceProof).'"' : '' ?>><?= html($maintenanceLabel) ?></p>
 <?php if ($maintenance['status']==='plan'):
@@ -159,7 +167,7 @@ async function maintenancePoll(){
         const value=await response.json();
         if(value.status==='queued'||value.status==='running'){
             node.textContent=value.status==='queued'?'Na fila':'Em manutenção';
-        }else if(['plan','prepared','refused','review'].includes(value.status)){location.reload();return;}
+        }else if(['plan','prepared','sftp-ready','refused','review'].includes(value.status)){location.reload();return;}
     }catch{node.textContent='Não foi possível consultar o status; tentando novamente.';}
     setTimeout(maintenancePoll,3000);
 }

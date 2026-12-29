@@ -99,15 +99,38 @@ def publish_empty_ready(path=METADATA):
     return True
 
 
+def approve_locked(report_id,*,confirm=False,own_job=None):
+    """Internal root maintenance adapter; caller holds both lifecycle locks."""
+    require(confirm is True and os.geteuid()==0,"confirmacao root obrigatoria")
+    from site_sftp_mixed_store import read_registry
+    from site_sftp_mixed_lifecycle import Runtime
+    from site_sftp_lifecycle import histories
+    from github_qa_deploy import pending_jobs
+    def quiet():
+        if own_job is None:require(not pending_jobs(),"operacoes pendentes")
+        else:
+            from site_dependency_maintenance import queue_idle
+            require(own_job==report_id,"protocolo de aprovacao divergente")
+            queue_idle(own_job)
+    quiet()
+    histories(STATE);require(read_registry(STATE)==[],"ensaio exige acessos retirados")
+    Runtime().verify([],{});pair=prerequisites()
+    result,digest=smoke_report(report_id)
+    require(int(result["build"])==pair["active"],"ensaio deve usar release ativa")
+    quiet()
+    value={"version":1,"report":report_id,"sha256":digest,"build":result["build"]}
+    if os.path.lexists(READY):
+        require(json.loads(read_bytes(READY,0o600,4096))==value,"aprovacao existente divergente")
+    else:journal(READY,value,initial=True)
+    require(check(),"aprovacao SFTP divergente")
+    return publish_empty_ready()
+
+
 def approve(report_id,*,confirm=False):
     """Root confirms the completed actual QA smoke; no routine worker access."""
     require(confirm is True and os.geteuid()==0,"confirmacao root obrigatoria")
     from site_sftp_qa_smoke import qa_boundary
     qa_boundary(confirm)
-    from site_sftp_mixed_store import read_registry
-    from site_sftp_mixed_lifecycle import Runtime
-    from site_sftp_lifecycle import histories
-    from github_qa_deploy import pending_jobs
     from activate_hosting_site import LOCK
     from provision_site_account import state_lock
     fd=os.open(LOCK,os.O_RDWR|os.O_CREAT|os.O_NOFOLLOW,0o600)
@@ -116,19 +139,7 @@ def approve(report_id,*,confirm=False):
         info=os.fstat(fd)
         require(stat.S_ISREG(info.st_mode) and info.st_uid==0 and info.st_nlink==1 and not info.st_mode&0o022,"trava insegura")
         fcntl.flock(fd,fcntl.LOCK_EX|fcntl.LOCK_NB);account=state_lock()
-        require(not pending_jobs(),"operacoes pendentes")
-        histories(STATE);require(read_registry(STATE)==[],"ensaio exige acessos retirados")
-        Runtime().verify([],{});pair=prerequisites()
-        result,digest=smoke_report(report_id)
-        require(int(result["build"])==pair["active"],"ensaio deve usar release ativa")
-        require(not pending_jobs(),"operacao pendente")
-        value={"version":1,"report":report_id,"sha256":digest,"build":result["build"]}
-        if os.path.lexists(READY):
-            # Idempotently republish only the exact previously approved report.
-            require(json.loads(read_bytes(READY,0o600,4096))==value,"aprovacao existente divergente")
-        else:journal(READY,value,initial=True)
-        require(check(),"aprovacao SFTP divergente")
-        return publish_empty_ready()
+        return approve_locked(report_id,confirm=True)
     finally:
         if account is not None:os.close(account)
         os.close(fd)

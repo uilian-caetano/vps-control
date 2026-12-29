@@ -60,10 +60,12 @@ class ComponentWorkerTests(unittest.TestCase):
             path=Path(tmp)/"request";path.touch(mode=0o600)
             plan={"component":"python","action":"plan"}
             apply={"component":"sftp-password","action":"apply","approval":"a"*64,"snapshot":True}
-            for valid in (plan,apply):
+            smoke={"component":"sftp-password","action":"sftp-smoke","snapshot":True}
+            for valid in (plan,apply,smoke):
                 path.write_text(json.dumps(valid))
                 self.assertEqual(worker.read_request(path,os.geteuid()),valid)
-            for bad in (plan|{"package":"curl"},apply|{"snapshot":False},apply|{"approval":"bad"},apply|{"component":"redis"}):
+            for bad in (plan|{"package":"curl"},apply|{"snapshot":False},apply|{"approval":"bad"},apply|{"component":"redis"},
+                        smoke|{"external":True},smoke|{"snapshot":False}):
                 path.write_text(json.dumps(bad))
                 with self.assertRaises(RuntimeError):worker.read_request(path,os.geteuid())
 
@@ -79,6 +81,22 @@ class ComponentWorkerTests(unittest.TestCase):
                 root_plan.assert_called_once_with("python",job);prepare.assert_not_called()
             self.assertFalse(path.exists());self.assertFalse((state/"needs-review").exists())
             self.assertEqual(json.loads((state/(job+".json")).read_text()),{"status":"plan","plan":plan})
+
+    def test_sftp_smoke_worker_requires_fixed_guard_and_never_replays(self):
+        job="12345678-1234-1234-1234-123456789012"
+        with tempfile.TemporaryDirectory() as tmp:
+            state=Path(tmp);path=state/(job+".component-request")
+            request=json.dumps({"component":"sftp-password","action":"sftp-smoke","snapshot":True})
+            path.write_text(request);path.chmod(0o600)
+            with patch.object(worker,"STATE",state),patch("site_sftp_password_maintenance.preflight") as preflight,patch("site_sftp_password_maintenance.verify_and_enable",return_value={"status":"done","password_ready":True}) as verify:
+                worker.process(path,os.geteuid())
+                preflight.assert_called_once_with(job,confirm=True,snapshot_confirmed=True)
+                verify.assert_called_once_with(job,confirm=True,snapshot_confirmed=True)
+                path.write_text(request);path.chmod(0o600)
+                worker.process(path,os.geteuid())
+                verify.assert_called_once()
+            self.assertFalse(path.exists());self.assertFalse((state/"needs-review").exists())
+            self.assertEqual(json.loads((state/(job+".json")).read_text()),{"status":"sftp-ready"})
 
 
 if __name__=="__main__":
