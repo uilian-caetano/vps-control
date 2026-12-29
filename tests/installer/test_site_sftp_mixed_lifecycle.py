@@ -1,4 +1,4 @@
-import base64,struct,json,sys,tempfile,unittest,shutil
+import base64,struct,json,sys,tempfile,unittest,shutil,subprocess
 from pathlib import Path
 from unittest.mock import patch
 sys.path.insert(0,str(Path(__file__).resolve().parents[2]/"installer/debian"))
@@ -69,5 +69,11 @@ class MixedLifecycleTests(unittest.TestCase):
         # line matching that path in the mocked fixed prefix only when absent.
         import site_sftp_mixed_sshd as adapter
         if adapter.HOST.exists():self.skipTest("dedicated hostkey exists")
-        self.assertTrue(verify_candidate(path,self.new))
+        try:self.assertTrue(verify_candidate(path,self.new))
+        except subprocess.CalledProcessError as error:
+            diagnostic=error.stderr or ""
+            unsupported=("PAMServiceName" in diagnostic or "PerSourcePenalties" in diagnostic) and ("Bad configuration" in diagnostic or "not allowed" in diagnostic)
+            if unsupported and 'VERSION_ID="13"' not in Path("/etc/os-release").read_text():
+                self.skipTest("older OpenSSH without dedicated PAM policy; Debian 13 CI remains mandatory")
+            self.fail("candidate sshd validation failed: "+diagnostic[:500])
         self.assertEqual(list(self.state.glob(".syntax-*")),[])
