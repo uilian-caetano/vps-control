@@ -10,6 +10,7 @@ from site_hosting_transaction import directory,require
 from github_qa_deploy import deploy
 from github_qa_credential import save,read_token
 from github_qa_client import GithubQA
+from github_qa_auto_runtime import configure_runtime,install_dropin,auto_tick,read,marker,RUNNING_NAME
 
 STATE=QA_RESULTS;QUEUE=COMPONENT_QUEUE
 
@@ -38,6 +39,10 @@ def process(path,uid):
             save(params["ciphertext"],confirm=True);value={"status":"done"}
         elif params["action"]=="check":
             value={"status":"done",**GithubQA(read_token()).latest((ROOT/"BUILD").read_text().strip())}
+        elif params["action"] in {"auto-enable","auto-disable"}:
+            configure_runtime(STATE,params["action"]=="auto-enable",publish,
+                lambda:install_dropin(ROOT),lambda:GithubQA(read_token()).verify_access(),lambda:review_block(history))
+            value={"status":"done"}
         else:
             review_block(history)
             approved=deploy(params["sha"],jobdir);value={"status":"done",**approved}
@@ -64,7 +69,11 @@ def main():
         i=path.lstat()
         if JOB_ID.fullmatch(path.stem) and stat.S_ISREG(i.st_mode) and i.st_uid==0 and time.time()-i.st_mtime>86400 and not (QUEUE/(path.stem+".qa-request")).exists() and json.loads(path.read_text()).get("status") in {"done","failed"}:path.unlink()
     requests=sorted(path for path in QUEUE.glob("*.qa-request") if JOB_ID.fullmatch(path.name.removesuffix(".qa-request")))
+    if read(STATE)["status"]=="installing" or marker(STATE/RUNNING_NAME):
+        auto_tick(STATE,history,QUEUE,ROOT,publish,lambda:review_block(history))
+        return
     if requests:process(requests[0],agent.pw_uid)
+    else:auto_tick(STATE,history,QUEUE,ROOT,publish,lambda:review_block(history))
 
 
 if __name__=="__main__":main()

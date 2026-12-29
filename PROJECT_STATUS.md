@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Worker automatico QA - build 000172
+
+Mesmo servico systemd independente, condicao OR via drop-in exato somente apos opt-in, sem daemon adicional. Estado root 0640, marcadores de habilitacao e bloqueio durante operacao, fila manual prioritaria, check 15 min, protecao de disco e tentativa duravel antes de deploy. Falha ou interrupcao bloqueia repeticao. UI distingue busca de instalacao e destaca build ativa. Painel oferece ativar/desativar via TOTP, status de busca/instalacao/pausa e proxima checagem. 5 testes runtime locais passaram; CI PHP/root e ativacao real pendentes.
+
 ## Status ao vivo - build 000171
 
 Usuario solicitou atualizacao automatica do status. Sites e atualizacoes QA consultam GET autenticado a cada 5s enquanto pendente e 30s em repouso, pausam aba oculta/edicao/submissao e preservam formularios. Sem repetir POST, CSP nonce e connect self, resposta vinculada a aba. Teste JS local de GET, preservacao de formularios, aba oculta, foco e submissao passou; CI PHP pendente.

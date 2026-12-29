@@ -16,7 +16,7 @@ def validate(state):
     if not isinstance(state, dict) or set(state) != FIELDS:
         raise ValueError("estado automatico invalido")
     enabled, status, due, sha, build = (state[k] for k in ("enabled", "status", "next_check", "last_sha", "last_build"))
-    if type(enabled) is not bool or status not in STATES or type(due) is not int or not 0 <= due < 2**63:
+    if type(enabled) is not bool or not isinstance(status,str) or status not in STATES or type(due) is not int or not 0 <= due < 2**63:
         raise ValueError("estado automatico invalido")
     if (sha is None) != (build is None) or (sha is not None and (not isinstance(sha, str) or not SHA.fullmatch(sha) or not isinstance(build, str) or not BUILD.fullmatch(build))):
         raise ValueError("revisao automatica invalida")
@@ -65,3 +65,9 @@ def finish(state, success, now):
     if state["status"] != "installing" or type(success) is not bool or type(now) is not int or now < 0:
         raise ValueError("resultado automatico invalido")
     return validate({**state, "enabled": success, "status": "waiting" if success else "blocked", "next_check": now + INTERVAL if success else 0})
+
+
+def pause(state):
+    """Fail closed after a review barrier, including before deployment."""
+    state=validate(state)
+    return validate({**state,"enabled":False,"status":"blocked","next_check":0})

@@ -281,8 +281,13 @@ final class SiteDataJobs
 
     public static function qaInfo(): array
     {
-        try {$value=self::request('qa.info',[]);return ['enabled'=>($value['enabled']??false)===true,'configured'=>($value['configured']??false)===true];}
-        catch (\Throwable) {return ['enabled'=>false,'configured'=>false];}
+        try {$value=self::request('qa.info',[]);$auto=$value['auto']??'unavailable';
+            $result=['enabled'=>($value['enabled']??false)===true,'configured'=>($value['configured']??false)===true,
+                'auto'=>in_array($auto,['disabled','waiting','checking','installing','blocked','unavailable'],true)?$auto:'unavailable'];
+            if (is_int($value['auto_next_check']??null)&&$value['auto_next_check']>=0) $result['auto_next_check']=$value['auto_next_check'];
+            if (is_string($value['auto_build']??null)&&preg_match('/\A[0-9]{6}\z/D',$value['auto_build'])) $result['auto_build']=$value['auto_build'];
+            return $result;}
+        catch (\Throwable) {return ['enabled'=>false,'configured'=>false,'auto'=>'unavailable'];}
     }
 
     public static function qaEnvelope(string $secret,string $publicKey): array

@@ -414,7 +414,7 @@ function authRequest(string $path, string $method): void
         if (($_POST['operation']??null)==='qa.submit') {
             try {
                 $action=$_POST['action']??null;$info=\VpsControl\SiteDataJobs::qaInfo();
-                if (!$info['enabled']||!in_array($action,['configure','deploy','check'],true)||(in_array($action,['deploy','check'],true)&&!$info['configured'])||($action==='configure'&&$info['configured'])) throw new DomainException();
+                if (!$info['enabled']||!in_array($action,['configure','deploy','check','auto-enable','auto-disable'],true)||(in_array($action,['deploy','check','auto-enable'],true)&&!$info['configured'])||($action==='configure'&&$info['configured'])) throw new DomainException();
                 if ($action==='check') {
                     $job=\VpsControl\SiteDataJobs::qaSubmit(['action'=>'check']);
                     redirectTo('/sites?tab=updates&qa_job='.$job.'&qa_proof='.\VpsControl\SiteDataJobs::qaProof($job,$session));return;
@@ -431,7 +431,7 @@ function authRequest(string $path, string $method): void
                         if (($selection['latest']??false)!==true||!is_string($_POST['sha']??null)||!hash_equals($selection['sha'],$_POST['sha'])) throw new DomainException();
                         $_POST['sha_confirm']=$selection['sha'];
                     }
-                    $params=$action==='configure'?\VpsControl\SiteDataJobs::qaConfigureParams($_POST):\VpsControl\SiteDataJobs::qaDeployParams($_POST);
+                    $params=match($action){'configure'=>\VpsControl\SiteDataJobs::qaConfigureParams($_POST),'auto-enable','auto-disable'=>['action'=>$action],default=>\VpsControl\SiteDataJobs::qaDeployParams($_POST)};
                 }
                 finally {unset($_POST['github_token']);}
                 $job=\VpsControl\SiteDataJobs::qaSubmit($params);

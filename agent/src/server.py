@@ -107,7 +107,7 @@ def queue_python(frame, request_id):
     slug=request["params"]["slug"]
     queue=Path("/var/lib/vps-control-agent-jobs")
     with COMPONENT_LOCK:
-        if any(queue.glob("*.qa-request")) or len(list(queue.glob("*.request")))>=10:
+        if os.path.lexists(QA_RESULTS/"auto-running") or any(queue.glob("*.qa-request")) or len(list(queue.glob("*.request")))>=10:
             raise OSError("fila cheia ou atualizacao pendente")
         with (queue/(request_id+".request")).open("x") as output:
             output.write(slug)
@@ -144,7 +144,7 @@ def queue_component(request_id, component):
         raise OSError("component worker unavailable")
     with COMPONENT_LOCK:
         target = COMPONENT_QUEUE / (request_id + ".component-request")
-        if (any(COMPONENT_QUEUE.glob("*.qa-request")) or len(list(COMPONENT_QUEUE.glob("*.component-request"))) >= 1 or
+        if (os.path.lexists(QA_RESULTS/"auto-running") or any(COMPONENT_QUEUE.glob("*.qa-request")) or len(list(COMPONENT_QUEUE.glob("*.component-request"))) >= 1 or
                 len(list(COMPONENT_RESULTS.glob("*.json"))) >= 100 or
                 os.path.lexists(target) or (COMPONENT_RESULTS / (request_id + ".json")).exists()):
             raise OSError("component job already pending")
@@ -275,7 +275,7 @@ QA_RESULTS=Path("/var/lib/vps-control-qa-updater")
 
 def validate_qa(params):
     if not isinstance(params,dict):return False
-    if params.get("action")=="check":return set(params)=={"action"}
+    if params.get("action") in ("check","auto-enable","auto-disable"):return set(params)=={"action"}
     if params.get("action")=="configure":
         return set(params)=={"action","ciphertext"} and isinstance(params["ciphertext"],str) and re.fullmatch(r"[A-Za-z0-9+/]{512}",params["ciphertext"]) is not None
     if params.get("action")=="deploy":
@@ -288,6 +288,28 @@ def queue_qa(request_id,params):
     return queue_site_job(request_id,params,QA_RESULTS,"qa",1)
 
 
+def qa_auto_info():
+    try:
+        path=QA_RESULTS/"auto.json"
+        if not os.path.lexists(path):return {"auto":"disabled"}
+        def protected(file):
+            i=file.lstat();return stat.S_ISREG(i.st_mode) and i.st_uid==0 and i.st_gid==os.getegid() and i.st_nlink==1 and stat.S_IMODE(i.st_mode)==0o640 and i.st_size<=4096
+        if not protected(path):return {"auto":"unavailable"}
+        value=json.loads(path.read_text());status=value.get("status") if isinstance(value,dict) else None
+        if status not in ("disabled","waiting","installing","blocked"):return {"auto":"unavailable"}
+        enabled=value.get("enabled");due=value.get("next_check");build=value.get("last_build")
+        if type(enabled) is not bool or enabled!=(status in ("waiting","installing")) or type(due) is not int or due<0:return {"auto":"unavailable"}
+        flag=QA_RESULTS/"auto-enabled";running=QA_RESULTS/"auto-running"
+        if enabled and (not protected(flag) or flag.read_bytes()!=b"qa-only\n"):return {"auto":"unavailable"}
+        if os.path.lexists(running):
+            if not protected(running) or running.read_bytes()!=b"qa-only\n":return {"auto":"unavailable"}
+            if status=="waiting":status="checking"
+        result={"auto":status,"auto_next_check":due}
+        if isinstance(build,str) and re.fullmatch(r"[0-9]{6}",build):result["auto_build"]=build
+        return result
+    except (OSError,ValueError,TypeError):return {"auto":"unavailable"}
+
+
 def qa_info():
     try:
         info=QA_RESULTS.lstat()
@@ -295,9 +317,9 @@ def qa_info():
         public=Path("/etc/vps-control-panel/github-qa-ingress.pub.pem").lstat()
         if not stat.S_ISREG(public.st_mode) or public.st_uid!=0 or public.st_nlink!=1 or stat.S_IMODE(public.st_mode)!=0o644:return {"enabled":False,"configured":False}
         token=Path("/etc/vps-control-panel/github-qa-read.token")
-        if not os.path.lexists(token):return {"enabled":True,"configured":False}
+        if not os.path.lexists(token):return {"enabled":True,"configured":False,**qa_auto_info()}
         info=token.lstat()
-        return {"enabled":True,"configured":bool(stat.S_ISREG(info.st_mode) and info.st_uid==0 and info.st_nlink==1 and stat.S_IMODE(info.st_mode)==0o600)}
+        return {"enabled":True,"configured":bool(stat.S_ISREG(info.st_mode) and info.st_uid==0 and info.st_nlink==1 and stat.S_IMODE(info.st_mode)==0o600),**qa_auto_info()}
     except OSError:return {"enabled":False,"configured":False}
 
 
@@ -320,6 +342,7 @@ def queue_site_job(request_id, params, results, suffix, limit):
     if not stat.S_ISDIR(info.st_mode) or info.st_uid!=0 or info.st_gid!=os.getegid() or info.st_mode & 0o027:
         raise OSError("site data worker unavailable")
     with COMPONENT_LOCK:
+        if os.path.lexists(QA_RESULTS/"auto-running"):raise OSError("QA automatic update pending")
         if suffix=="qa":
             if any(any(COMPONENT_QUEUE.glob(pattern)) for pattern in ("*.hosting-request","*.data-request","*.component-request","*.request","*.qa-request")):raise OSError("operations pending")
         elif any(COMPONENT_QUEUE.glob("*.qa-request")):raise OSError("QA update pending")

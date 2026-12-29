@@ -99,23 +99,31 @@ if ($job!==null||$proof!==null) {
 <p class="muted">A credencial é cifrada e armazenada no servidor. O cadastro verifica a zona, sem criar ou alterar DNS até publicar um novo site.</p>
 <label><input type="checkbox" name="confirm" value="yes" required> Autorizo a publicação automática de novos endereços cadastrados nesta zona.</label><label>Código do autenticador <input name="code" inputmode="numeric" required maxlength="6" pattern="[0-9]{6}" autocomplete="one-time-code"></label><button>Salvar zona</button></form><?php endif ?></article>
 <?php elseif($tab==='updates'): ?>
-<article data-live-panel="updates"><h2>Atualizações de código (QA)</h2><p class="muted">Canal de homologação GitHub. O servidor baixa apenas a revisão exata com testes aprovados, verifica o pacote, preserva dados e permite restauração do código se houver falha. Não atualiza produção.</p>
-<?php $qa=\VpsControl\SiteDataJobs::qaInfo();$qaBusy=false;$qaState=[];
+<article data-live-panel="updates"><h2>Atualizações de código (QA)</h2><p><strong>Versão instalada: <?= $release ?></strong></p><p class="muted">Canal de homologação GitHub. O servidor baixa apenas a revisão exata com testes aprovados, verifica o pacote, preserva dados e permite restauração do código se houver falha. Não atualiza produção.</p>
+<?php $qa=\VpsControl\SiteDataJobs::qaInfo();$qaAuto=$qa['auto']??'unavailable';$qaBusy=false;$qaState=[];
 if (isset($_GET['qa_job'])) {
     try {$qaState=\VpsControl\SiteDataJobs::qaStatus($_GET['qa_job'],$_GET['qa_proof']??null,$session);$qaBusy=in_array($qaState['status'],['queued','running'],true);
         $qaLabels=['queued'=>'Na fila','running'=>'Em atualização','done'=>'Concluído','failed'=>'Recusado ou código restaurado','review'=>'Revisão necessária','unknown'=>'Indisponível'];
-        echo '<p role="status">'.html($qaLabels[$qaState['status']]).(isset($qaState['build'])?' · Build '.html($qaState['build']):'').'</p>';
+        $caption=$qaLabels[$qaState['status']];
+        if ($qaState['status']==='done') $caption=array_key_exists('latest',$qaState)?'Busca concluída':(isset($qaState['build'])?'Instalação concluída':'Configuração concluída');
+        echo '<p role="status">'.html($caption).(isset($qaState['build'])?' · Build '.html($qaState['build']):'').'</p>';
         if ($qaBusy) echo '<p><a href="/sites?tab=updates&amp;qa_job='.html($_GET['qa_job']).'&amp;qa_proof='.html($_GET['qa_proof']).'">Atualizar status</a></p>';
     } catch(Throwable) {echo '<p role="status">Consulta indisponível.</p>';}
 }
 ?>
-<span hidden data-live-pending="<?= $qaBusy?'1':'0' ?>"></span><p class="muted" data-live-notice aria-live="polite">O status é atualizado automaticamente.</p>
+<span hidden data-live-pending="<?= $qaBusy||in_array($qaAuto,['checking','installing'],true)?'1':'0' ?>"></span><p class="muted" data-live-notice aria-live="polite">O status é atualizado automaticamente.</p>
 <?php if(!$qa['enabled']): ?><p role="status">Atualizador protegido ainda não instalado. Nenhum acesso externo é aberto.</p>
 <?php elseif(!$qa['configured']): ?>
 <p>Configure uma credencial <strong>fine-grained</strong> exclusiva do repositório <code>uilian-caetano/vps-control</code>, com Actions: leitura e Metadata: leitura. Não use chave global ou permissões de escrita. A credencial é cifrada e armazenada no servidor.</p>
 <?php if(!$qaBusy): ?><form method="post" action="/sites?tab=updates" autocomplete="off"><input type="hidden" name="csrf" value="<?= $token ?>"><input type="hidden" name="operation" value="qa.submit"><input type="hidden" name="action" value="configure"><label>Token de leitura GitHub <input name="github_token" type="password" required maxlength="252" autocomplete="new-password" spellcheck="false"></label><label><input type="checkbox" name="confirm" value="yes" required> Autorizo armazenar a credencial de leitura</label><label>Código TOTP <input name="code" required maxlength="6" pattern="[0-9]{6}" inputmode="numeric" autocomplete="one-time-code"></label><button>Configurar acesso</button></form><?php endif ?>
 <?php else: ?><p><span class="badge active">Credencial configurada</span> · Nenhuma credencial exibida.</p>
-<?php if(!$qaBusy): ?>
+<section aria-label="Atualização automática"><h3>Atualização automática QA</h3>
+<?php $autoLabels=['disabled'=>'Desativada','waiting'=>'Ativada · aguardando busca','checking'=>'Procurando versão aprovada','installing'=>'Instalando automaticamente','blocked'=>'Pausada · revisão necessária','unavailable'=>'Indisponível']; ?>
+<p><span class="badge <?= $qaAuto==='waiting'?'active':'reserved' ?>"><?= html($autoLabels[$qaAuto]??'Indisponível') ?></span><?php if(isset($qa['auto_build'])): ?> · Última tentativa: build <?= html($qa['auto_build']) ?><?php endif ?><?php if($qaAuto==='waiting'&&($qa['auto_next_check']??0)>0): ?> · Próxima busca: <?= html(\VpsControl\DisplayTime::format('d/m H:i',$qa['auto_next_check'])) ?> (Brasília)<?php endif ?></p>
+<p class="muted">Somente QA. A cada 15 minutos, procura um pacote aprovado; faz backup, verifica a instalação e pausa após falha ou restauração. Não repete a mesma revisão automaticamente.</p>
+<?php if(!$qaBusy&&in_array($qaAuto,['disabled','blocked','waiting'],true)): $turnOff=$qaAuto==='waiting'; ?>
+<form method="post" action="/sites?tab=updates"><input type="hidden" name="csrf" value="<?= $token ?>"><input type="hidden" name="operation" value="qa.submit"><input type="hidden" name="action" value="<?= $turnOff?'auto-disable':'auto-enable' ?>"><label><input type="checkbox" name="confirm" value="yes" required> <?= $turnOff?'Confirmo desativar as atualizações automáticas.':'Autorizo instalar automaticamente futuras builds QA aprovadas, sem novo TOTP a cada atualização.' ?></label><label>Código TOTP <input name="code" required maxlength="6" pattern="[0-9]{6}" inputmode="numeric" autocomplete="one-time-code"></label><button><?= $turnOff?'Desativar atualização automática':'Ativar atualização automática' ?></button></form><?php endif ?></section>
+<?php if(!$qaBusy&&!in_array($qaAuto,['checking','installing'],true)): ?>
 <form method="post" action="/sites?tab=updates"><input type="hidden" name="csrf" value="<?= $token ?>"><input type="hidden" name="operation" value="qa.submit"><input type="hidden" name="action" value="check"><button>Buscar atualização aprovada</button></form>
 <?php if(($qaState['latest']??null)===false): ?><p>Nenhuma build posterior confirmada neste momento.</p><?php endif ?>
 <?php if(($qaState['latest']??false)===true): ?><p><span class="badge active">Build <?= html($qaState['build']) ?> aprovada</span></p>

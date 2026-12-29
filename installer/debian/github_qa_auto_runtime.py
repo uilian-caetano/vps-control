@@ -1,0 +1,128 @@
+"""Root-only scheduling state for the same independent QA queue worker.
+
+The service is serialized by systemd; the auto-running marker rejects new
+agent jobs during unattended checks/deployments. No new daemon or listener.
+"""
+import json,os,shutil,stat,subprocess,time,uuid
+from pathlib import Path
+from github_qa_auto import default,validate,configure,due,defer,begin,finish,pause
+from github_qa_client import GithubQA
+from github_qa_credential import read_token
+from github_qa_deploy import deploy,pending_jobs
+from site_hosting_transaction import create,directory,require,sync_directory,check_file
+
+STATE_NAME="auto.json"
+ENABLE_NAME="auto-enabled"
+RUNNING_NAME="auto-running"
+MARKER=b"qa-only\n"
+DROPIN="vps-control-qa-updater.service.d"
+DROPIN_FILE="50-vps-control-auto.conf"
+
+
+def metadata(path,mode):
+    info=path.lstat()
+    require(stat.S_ISREG(info.st_mode) and info.st_uid==os.geteuid() and info.st_gid==os.getegid() and info.st_nlink==1 and stat.S_IMODE(info.st_mode)==mode,"estado automatico inseguro")
+    return info
+
+
+def read(state):
+    path=Path(state)/STATE_NAME
+    if not os.path.lexists(path):return default()
+    info=metadata(path,0o640);require(info.st_size<=4096,"estado automatico grande")
+    return validate(json.loads(path.read_text()))
+
+
+def marker(path):
+    if not os.path.lexists(path):return False
+    info=metadata(path,0o640);require(info.st_size==len(MARKER) and path.read_bytes()==MARKER,"marcador automatico divergente")
+    return True
+
+
+def remove_marker(path):
+    if marker(path):path.unlink();sync_directory(path.parent)
+
+
+def add_marker(path):
+    create(path,MARKER,0o640);sync_directory(path.parent)
+
+
+def save(state,value,publish):
+    validate(value);path=Path(state)/STATE_NAME
+    if os.path.lexists(path):metadata(path,0o640)
+    publish(path,value);require(read(state)==value,"estado automatico divergente")
+
+
+def configure_runtime(state,enabled,publish,ensure_dropin,verify_token,review,*,now=None):
+    state=Path(state);old=read(state);flag=state/ENABLE_NAME;running=state/RUNNING_NAME
+    require(type(enabled) is bool and not marker(running),"operacao automatica em curso")
+    value=configure(old,enabled,int(time.time()) if now is None else now)
+    if enabled:
+        review();verify_token();ensure_dropin()
+        if marker(flag):remove_marker(flag)
+        save(state,value,publish)
+        try:add_marker(flag)
+        except BaseException:
+            save(state,configure(value,False,int(time.time()) if now is None else now),publish);raise
+    else:
+        remove_marker(flag);save(state,value,publish)
+    return value
+
+
+def install_dropin(app,*,unit_root=Path('/etc/systemd/system'),run=None):
+    """Never replace an unknown admin unit; only install the exact optional condition."""
+    app=Path(app);unit_root=Path(unit_root);directory(unit_root)
+    base=unit_root/'vps-control-qa-updater.service'
+    expected=(app/'installer/templates/vps-control-qa-updater.service').read_bytes()
+    check_file(base,expected)
+    body=(app/'installer/templates'/DROPIN_FILE).read_bytes()
+    folder=unit_root/DROPIN
+    if not os.path.lexists(folder):folder.mkdir(mode=0o755);folder.chmod(0o755);sync_directory(unit_root)
+    directory(folder);require(stat.S_IMODE(folder.stat().st_mode)==0o755,"drop-in inseguro")
+    target=folder/DROPIN_FILE;created=False
+    if os.path.lexists(target):check_file(target,body)
+    else:create(target,body,0o644);created=True;sync_directory(folder)
+    runner=run or (lambda:subprocess.run(['/usr/bin/systemctl','daemon-reload'],check=True,timeout=30,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL))
+    try:runner();check_file(target,body)
+    except BaseException:
+        if created:check_file(target,body);target.unlink();sync_directory(folder);runner()
+        raise
+
+
+def auto_tick(state,history,queue,app,publish,review,*,now=None,free=None,latest=None,apply=None,busy=None):
+    """One bounded check, with durable attempt state before any installation."""
+    state,history,queue,app=map(Path,(state,history,queue,app));now=int(time.time()) if now is None else now
+    flag=state/ENABLE_NAME;running=state/RUNNING_NAME;value=read(state)
+    if value['status']=='installing' or marker(running):
+        # Service restart/interruption: never replay a mutation or stale job.
+        if value['status']=='installing':save(state,finish(value,False,now),publish)
+        elif value['enabled']:save(state,pause(value),publish)
+        remove_marker(flag);remove_marker(running);return 'blocked'
+    if not marker(flag):return 'disabled'
+    if not value['enabled']:remove_marker(flag);return 'disabled'
+    free=shutil.disk_usage(state).free if free is None else free
+    # Both state and installed application filesystem must have margin.
+    if not due(value,now,min(free,shutil.disk_usage(app).free)):return 'waiting'
+    busy=busy or pending_jobs
+    if busy() or any(queue.glob('*.qa-request')):return 'busy'
+    try:review()
+    except Exception:save(state,pause(value),publish);remove_marker(flag);return 'blocked'
+    add_marker(running)
+    try:
+        # Close the enqueue race: after the marker no other agent mutation may enter.
+        if busy() or any(queue.glob('*.qa-request')):return 'busy'
+        current=(app/'BUILD').read_text().strip()
+        try:candidate=(latest or (lambda build:GithubQA(read_token()).latest(build)))(current)
+        except Exception:save(state,defer(value,now),publish);return 'check_failed'
+        if not isinstance(candidate,dict) or candidate.get('latest') is not True or candidate.get('sha')==value['last_sha'] or (value['last_build'] is not None and isinstance(candidate.get('build'),str) and candidate['build']<=value['last_build']):
+            save(state,defer(value,now),publish);return 'waiting'
+        try:attempt=begin(value,candidate,current,now)
+        except (TypeError,ValueError):save(state,defer(value,now),publish);return 'check_failed'
+        save(state,attempt,publish)
+        job=history/str(uuid.uuid4());job.mkdir(mode=0o700);directory(job,private=True)
+        try:
+            result=(apply or deploy)(candidate['sha'],job)
+            require(result=={'sha':candidate['sha'],'build':candidate['build']},'resultado automatico divergente')
+        except Exception:
+            save(state,finish(attempt,False,now),publish);remove_marker(flag);return 'blocked'
+        save(state,finish(attempt,True,now),publish);return 'done'
+    finally:remove_marker(running)
