@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Bootstrap independente QA - build 000160
+
+Instalador root explicitamente confirmado, verifica manifesto ativo, cria estado root:agent e par de ingresso dedicado, unidades exclusivas e timer condicionado a fila. Reversao de unidades novas em erro. Nenhum token real ou SSH aberto. Falta UI TOTP e homologacao. Usuario pediu redesign visual final com kit CDNS e referencia DialHost (categorias/atalhos e resumo de conta; paginas separadas).
+
 ## Fila de atualizacao QA independente - build 000159
 
 Protocolo estrito qa.submit/info/status, exclusao mutua com outras filas, service/timer independente fora do stop_panel, journal e resultado root, envelope cifrado e SHA exato, sem replay. Unidade condicionada a pedido para evitar consumo ocioso. Falta bootstrap, UI TOTP e homologacao.
