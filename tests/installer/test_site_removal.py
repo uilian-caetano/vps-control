@@ -4,7 +4,7 @@ import sys
 import tempfile
 import unittest
 sys.path.insert(0,str(Path(__file__).resolve().parents[2]/"installer/debian"))
-from site_removal import inventory_delete,require_idle_uid
+from site_removal import inventory_delete,require_idle_uid,publication_removable
 from site_publication_inventory import snapshot
 
 class RemovalTests(unittest.TestCase):
@@ -19,6 +19,14 @@ class RemovalTests(unittest.TestCase):
         inventory_delete(self.db,"sample",target.fingerprint,"reserved")
         self.assertEqual(self.db.execute("SELECT slug FROM sites").fetchall(),[("other",)])
         self.assertEqual(self.db.execute("SELECT domain FROM site_domains").fetchall(),[("other.test",)])
+
+    def test_publication_gate(self):
+        self.assertTrue(publication_removable(None,"active",False))
+        self.assertTrue(publication_removable({"status":"done","stage":"complete"},"active",False))
+        self.assertTrue(publication_removable({"status":"failed","stage":"http"},"reserved",False))
+        for status in ("review","pending","running"):
+            self.assertFalse(publication_removable({"status":status,"stage":"http"},"reserved",False))
+        self.assertFalse(publication_removable({"status":"failed","stage":"dns"},"active",False))
 
     def test_uid_running_refuses(self):
         with tempfile.TemporaryDirectory() as folder:

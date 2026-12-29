@@ -1,10 +1,10 @@
-"""Conservative removal transaction for local, unpublished sites.
+"""Conservative removal transaction for exact managed sites.
 
-Public site teardown requires verified resource/DNS/SSL adapters before this
-entry point can accept it. No permanent file deletion is performed here.
+Public resources are deactivated only after independent proofs of ownership.
+No permanent file or certificate deletion is performed here.
 """
 import argparse
-from contextlib import closing
+from contextlib import closing,ExitStack
 import json
 import os
 from pathlib import Path
@@ -12,6 +12,7 @@ import re
 import stat
 import subprocess
 import sys
+import time
 
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 from site_publication_inventory import snapshot,load
@@ -69,7 +70,51 @@ def require_idle_uid(uid,*,proc=Path("/proc")):
         require(uid not in [int(v) for v in values[0]],"processo ativo do site; desativacao obrigatoria")
 
 
+def optional_runtime_absent(target):
+    slug=target.site.slug
+    paths=["/etc/systemd/system/vps-python-"+slug+".service","/etc/systemd/system/vps-python-"+slug+".socket",
+           "/run/vps-python-"+slug+".sock","/etc/vps-control-sites/python/"+slug+".env",
+           "/var/lib/vps-control-python/"+slug+".json","/var/lib/vps-control-sftp/"+slug,
+           "/var/lib/vps-control-sftp/"+slug+".json"]
+    require(all(not os.path.lexists(path) for path in paths),"runtime opcional exige adaptador de remocao")
+
+
+def publication_removable(pub,state,local):
+    if pub is None:return True
+    if local:return state=="reserved" and pub["status"]=="done"
+    if state=="active":return pub["status"]=="done" or (pub["status"]=="failed" and pub["stage"]=="ssl")
+    return pub["status"]=="failed" and pub["stage"] in {"reserve","dns","http"}
+
+
+def absent_public_http(target):
+    slug=target.site.slug
+    paths=["/etc/nginx/sites-available/vps-site-"+slug+".conf","/etc/nginx/sites-enabled/vps-site-"+slug+".conf",
+           "/etc/php/8.4/fpm/pool.d/vps-site-"+slug+".conf",target.site.socket,
+           "/var/lib/vps-control-hosting/"+slug+".json","/var/lib/vps-control-hosting/tls-"+slug+".json",
+           "/var/lib/vps-control-hosting/tls-"+slug+"-http.conf"]
+    require(all(not os.path.lexists(path) for path in paths),"HTTP/TLS requer revisao")
+
+
+def absent_certificate(slug):
+    name="vps-control-"+slug
+    require(all(not os.path.lexists(path) for path in ("/etc/letsencrypt/live/"+name,"/etc/letsencrypt/archive/"+name,
+            "/etc/letsencrypt/renewal/"+name+".conf")),"certificado sem diario gerenciado")
+
+
+def wait_idle(uid,*,timeout=20):
+    deadline=time.monotonic()+timeout
+    while True:
+        try:require_idle_uid(uid);return
+        except RuntimeError as error:
+            if str(error)!="processo ativo do site; desativacao obrigatoria" or time.monotonic()>=deadline:raise
+            time.sleep(0.5)
+
+
 def remove_local(slug,fingerprint,job):
+    return remove_site(slug,fingerprint,job,public=False)
+
+
+def remove_site(slug,fingerprint,job,*,public=True):
     import fcntl,grp
     import activate_hosting_site as hosting
     import bind_site_inventory as inventory
@@ -81,51 +126,87 @@ def remove_local(slug,fingerprint,job):
         fcntl.flock(fd,fcntl.LOCK_EX|fcntl.LOCK_NB)
         account_fd=state_lock()
         try:
-            target,state,_=load(slug)
-            require(target.fingerprint==fingerprint and target.site.local and state in {"draft","reserved"},"somente site local nao publicado nesta etapa")
-            require_no_runtime(target)
+            target,state,occupied=load(slug);site=target.site
+            require(target.fingerprint==fingerprint and (public or site.local) and (not site.local or state in {"draft","reserved"}),"identidade ou estado divergente")
             pub=PublicationJournal(target).read()
-            require(pub is None or (pub["status"]=="done" and state=="reserved"),"publicacao pendente ou incerta")
-            record_path=manifest_path(slug);site=target.site;record=None
-            if state=="reserved":
-                record=read_manifest(record_path);verify(site,record);require_idle_uid(record["uid"])
+            require(publication_removable(pub,state,site.local),"publicacao pendente ou incerta")
+            optional_runtime_absent(target)
+            record_path=manifest_path(slug);record=None;gid=grp.getgrnam("www-data").gr_gid
+            if state in {"reserved","active"}:
+                record=read_manifest(record_path);verify(site,record)
+                from site_removal_quarantine import expected_directory,no_nested_mounts
+                source=Path(site.root).parent;expected_directory(source,record["uid"],gid);expected_directory(Path(site.root),record["uid"],gid)
+                no_nested_mounts(source,Path("/proc/self/mountinfo").read_text(encoding="utf-8"))
+                if state!="active":require_idle_uid(record["uid"])
             else:
                 require(not os.path.lexists(record_path) and not os.path.lexists(Path(site.root).parent),"rascunho possui recursos; revisar")
             history=hosting.STATE/"removal";history.mkdir(mode=0o700,exist_ok=True);directory(history,private=True)
             path=history/(slug+".json");require(not os.path.lexists(path),"remocao anterior exige revisao")
-            checkpoint={"slug":slug,"domain":site.domain,"fingerprint":fingerprint,"job":job,"status":"preparing","quarantine":None}
-            journal(path,checkpoint,initial=True)
-            try:
-                if record is not None:
-                    require_idle_uid(record["uid"])
-                    result=quarantine(target,record["uid"],grp.getgrnam("www-data").gr_gid,job)
-                    checkpoint.update(status="quarantined",quarantine=result);journal(path,checkpoint)
-                    require(read_manifest(record_path)==record and not os.path.lexists(Path(site.root).parent),"conta mudou")
-                    identity(site,record)
-                    write_manifest(record_path,{**record,"status":"retired"})
-                subprocess.run(["/usr/sbin/runuser","-u",inventory.PANEL,"--","/usr/bin/python3","-I","-B",
-                                str(Path(__file__).resolve()),"commit",slug,fingerprint,state],check=True,timeout=30,
-                               stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
-                inventory.safe_database(inventory.DATABASE)
-                with closing(inventory.connect(inventory.DATABASE,True)) as db:
-                    require(db.execute("SELECT count(*) FROM sites WHERE slug=?",(slug,)).fetchone()[0]==0,"inventario ainda presente")
-                checkpoint["status"]="done";journal(path,checkpoint)
-                return checkpoint
-            except BaseException:
-                checkpoint["status"]="review";journal(path,checkpoint);raise
+            with ExitStack() as locks:
+                runtime=None;dns=None;ips=None
+                if site.local:require_no_runtime(target)
+                else:
+                    from site_removal_public import resources,deactivate
+                    from site_removal_renewal import certbot_locks,verify_renewal,disable_renewal
+                    from site_removal_dns import prepare,apply
+                    ips=hosting.read_ips()
+                    if state=="active":
+                        hosting.services();hosting.syntax()
+                        runtime=resources(target,ips,occupied)
+                        if runtime["tls"] is not None:
+                            locks.enter_context(certbot_locks())
+                            from activate_hosting_tls import lineage
+                            lineage(runtime["tls"]);verify_renewal(runtime["tls"])
+                        else:absent_certificate(slug)
+                    else:absent_public_http(target);absent_certificate(slug)
+                    dns=prepare(target,ips)
+                require(load(slug)==(target,state,occupied),"inventario mudou antes de remover")
+                checkpoint={"slug":slug,"domain":site.domain,"fingerprint":fingerprint,"job":job,"status":"preparing","quarantine":None,
+                            "runtime":"none","renewal":"none","dns":"preserved"}
+                journal(path,checkpoint,initial=True)
+                try:
+                    if runtime is not None:
+                        backup=history/(slug+"."+job);backup.mkdir(mode=0o700);directory(backup,private=True)
+                        # Keep certificate and renewal data until HTTP/FPM teardown proves safe.
+                        deactivate(runtime,backup/"http",syntax=hosting.syntax,reload_services=hosting.reload_services,
+                                   require_idle=lambda:wait_idle(record["uid"]))
+                        checkpoint["runtime"]="disabled";journal(path,checkpoint)
+                        if runtime["tls"] is not None:
+                            disable_renewal(runtime["tls"],backup)
+                            checkpoint["renewal"]="disabled";journal(path,checkpoint)
+                    if dns is not None:
+                        require(load(slug)==(target,state,occupied),"inventario mudou antes do DNS")
+                        client,planned=dns;checkpoint["dns"]=apply(target,ips,client,planned,confirm=True);journal(path,checkpoint)
+                    if record is not None:
+                        require_idle_uid(record["uid"])
+                        result=quarantine(target,record["uid"],gid,job)
+                        checkpoint.update(status="quarantined",quarantine=result);journal(path,checkpoint)
+                        require(read_manifest(record_path)==record and not os.path.lexists(Path(site.root).parent),"conta mudou")
+                        identity(site,record)
+                        write_manifest(record_path,{**record,"status":"retired"})
+                    subprocess.run(["/usr/sbin/runuser","-u",inventory.PANEL,"--","/usr/bin/python3","-I","-B",
+                                    str(Path(__file__).resolve()),"commit",slug,fingerprint,state],check=True,timeout=30,
+                                   stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+                    inventory.safe_database(inventory.DATABASE)
+                    with closing(inventory.connect(inventory.DATABASE,True)) as db:
+                        require(db.execute("SELECT count(*) FROM sites WHERE slug=?",(slug,)).fetchone()[0]==0,"inventario ainda presente")
+                    checkpoint["status"]="done";journal(path,checkpoint)
+                    return checkpoint
+                except BaseException:
+                    checkpoint["status"]="review";journal(path,checkpoint);raise
         finally:os.close(account_fd)
     finally:os.close(fd)
 
 
 def main():
-    parser=argparse.ArgumentParser();parser.add_argument("action",choices=("remove-local","commit"));parser.add_argument("slug")
+    parser=argparse.ArgumentParser();parser.add_argument("action",choices=("remove-local","remove","commit"));parser.add_argument("slug")
     parser.add_argument("fingerprint");parser.add_argument("job_or_state");parser.add_argument("--confirm",action="store_true");args=parser.parse_args()
     try:
         if args.action=="commit":
             require(not args.confirm,"argumentos invalidos");commit_inventory(args.slug,args.fingerprint,args.job_or_state)
         else:
-            require(args.confirm,"confirmacao administrativa obrigatoria");remove_local(args.slug,args.fingerprint,args.job_or_state)
-            print("OK site local removido; arquivos mantidos em quarentena privada")
+            require(args.confirm,"confirmacao administrativa obrigatoria");remove_site(args.slug,args.fingerprint,args.job_or_state,public=args.action=="remove")
+            print("OK site removido; arquivos mantidos em quarentena privada")
     except (OSError,ValueError,RuntimeError,subprocess.SubprocessError):sys.exit("FALHA: remocao recusada ou inconclusiva; revisar diario")
 
 

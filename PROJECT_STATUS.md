@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Transacao de remocao publica - build 000150
+
+Integra prova dos recursos HTTP/TLS, trava Certbot, DNS ownership, desativacao reversivel, espera UID, quarentena privada, aposentadoria da conta, commit exato SQLite e journal review em erro. Bloqueia runtime opcional e publicacao incerta, nao remove certificados, nao exclui DNS externo. CLI root apenas, sem UI nem teste real. Validacao local e CI Linux.
+
 ## Horario do painel - build 000149
 
 VPS QA timezone America/Sao_Paulo e NTP sincronizado comprovados as 14:03. Usuario pediu ajuste; UI converte horarios de painel/saude/sites para Brasilia, mantendo UTC no armazenamento, auditoria, backup e calculo de expiracao. QA 146 homologada 14:02; margem RAM oscilante em torno de 640 MiB impede retry prematuro.
