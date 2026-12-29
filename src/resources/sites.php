@@ -153,5 +153,5 @@ if (isset($_GET['qa_job'])) {
 <details><summary>Consultar ativação</summary><form method="post" action="/sites?tab=python"><input type="hidden" name="csrf" value="<?= $token ?>"><input type="hidden" name="operation" value="python.status"><label>Protocolo <input name="job" required maxlength="36"></label><button>Consultar</button></form></details></article>
 <?php endif ?>
 <footer><?= $release ?></footer></main>
-<?php if(in_array($tab,['sites','updates'],true)): ?><script nonce="<?= $nonce ?>"><?php readfile(__DIR__.'/site_status_poll.js'); ?></script><?php endif ?>
+<?php if(in_array($tab,['sites','updates','files','sqlite'],true)): ?><script nonce="<?= $nonce ?>"><?php readfile(__DIR__.'/site_status_poll.js'); ?></script><?php endif ?>
 </body></html>

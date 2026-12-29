@@ -224,6 +224,16 @@ class ConnectionTests(unittest.TestCase):
         self.assertIn("outcome=unauthorized_peer", logs.output[0])
         self.assertNotIn(REQUEST_ID, logs.output[0])
 
+    def test_queue_errors_are_structured_without_private_details(self):
+        from unittest.mock import patch
+        params={"kind":"files","action":"download","slug":"sample","path":"index.php"}
+        payload=wire(PING|{"operation":"site.data.submit","params":params})
+        for error,code in ((OSError("QA automatic update pending"),"queue_busy"),(OSError("private filesystem detail"),"worker_unavailable")):
+            with patch.object(server,"queue_site_data",side_effect=error):
+                answer=json.loads(self.exchange(payload))
+            self.assertEqual(answer["error"],{"code":code});self.assertFalse(answer["ok"])
+            self.assertNotIn("private filesystem detail",json.dumps(answer))
+
     def test_error_does_not_echo_parameters(self):
         with self.assertLogs(server.LOG, level=logging.INFO) as logs:
             answer = json.loads(self.exchange(wire(PING | {"params": {"text": "private_value"}})))

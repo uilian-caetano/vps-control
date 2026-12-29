@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Operacoes de arquivos e dominios - build 000183
+
+Mantenedor encontrou operacao recusada/worker indisponivel. VPS180 timer/worker e fila ativos, listagem real nao destrutiva do fixture passou; log agente invalid_request. Normaliza apenas caminho absoluto da pasta public do site selecionado e caminho relativo valido; recusa travessia/outro site, confirma host exato mesmo URL colada sem caminho/porta, mensagens de validacao/fila ocupada especificas. Resultados Arquivos/SQLite atualizam so o bloco, sem apagar formularios. CI e teste real pendentes.
+
 ## Contrato e fila SFTP - build 000182
 
 180 autoinstalada com saude preservada. Agente aceita apenas grant/revoke exatos, slug/fingerprint e chave publica Ed25519 canonica, fila exclusiva e bloqueio de atualizacao concorrente. Worker root sem replay, somente mutate fixo e metadata de fingerprints, indisponivel ate bootstrap apos ensaio QA. Sem ativar servico ainda; falta bootstrap e tela TOTP.

@@ -85,7 +85,14 @@ try {
     ensure($pub['action']==='publish'&&$pub['retry']===false&&strlen($pub['fingerprint'])===64,'Publicacao inicial invalida.');
     $removal=\VpsControl\SiteDataJobs::removalParams($db,['slug'=>'fase4a','domain_confirm'=>'fase4a.test','confirm'=>'yes']);
     ensure($removal['action']==='remove'&&$removal['domain']==='fase4a.test'&&$removal['fingerprint']===$pub['fingerprint'],'Exclusao nao vinculada.');
-    foreach (['outro.test',''] as $invalid) {
+    ensure(\VpsControl\SiteDataJobs::removalParams($db,['slug'=>'fase4a','domain_confirm'=>' HTTPS://FASE4A.TEST/ ','confirm'=>'yes'])===$removal,'URL exata nao normalizada.');
+    ensure(\VpsControl\SiteDataJobs::filePath('/srv/vps-control/sites/fase4a/public/pasta/index.php','fase4a')==='pasta/index.php','Raiz publica nao normalizada.');
+    ensure(\VpsControl\SiteDataJobs::filePath('/srv/vps-control/sites/fase4a/public/','fase4a',true)==='','Listagem raiz invalida.');
+    ensure(\VpsControl\SiteDataJobs::filePath('./pasta/index.php','fase4a')==='pasta/index.php','Caminho relativo invalido.');
+    foreach (['/srv/vps-control/sites/fase4b/public/a.php','../segredo','/etc/passwd','/srv/vps-control/sites/fase4a/public/../data/x','/','index.php '] as $badPath) {
+        try {\VpsControl\SiteDataJobs::filePath($badPath,'fase4a');throw new RuntimeException('Caminho externo aceito.');} catch(DomainException) {}
+    }
+    foreach (['outro.test','','https://fase4a.test/path','https://fase4a.test:8443/','https://fase4a.test.evil/'] as $invalid) {
         try { \VpsControl\SiteDataJobs::removalParams($db,['slug'=>'fase4a','domain_confirm'=>$invalid,'confirm'=>'yes']);throw new RuntimeException('Dominio errado aceito.'); }
         catch (DomainException) {}
     }

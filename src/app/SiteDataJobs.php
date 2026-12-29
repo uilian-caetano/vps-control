@@ -2,6 +2,8 @@
 declare(strict_types=1);
 namespace VpsControl;
 
+final class SiteDataRequestException extends \RuntimeException {}
+
 final class SiteDataJobs
 {
     private const ACTIONS = [
@@ -13,6 +15,31 @@ final class SiteDataJobs
     public static function readOnly(array $p): bool
     {
         return in_array($p['action'],['list','download','tables','rows'],true);
+    }
+
+    public static function filePath(string $value,string $slug,bool $allowRoot=false): string
+    {
+        SiteInventory::slug($slug);
+        if (strlen($value)>1536||str_contains($value,"\0")) throw new \DomainException('Caminho de arquivo inválido.');
+        $value=str_replace('\\','/',$value);
+        $prefix='/srv/vps-control/sites/'.$slug.'/public';
+        if ($value===$prefix||$value===$prefix.'/') $value='';
+        elseif (str_starts_with($value,$prefix.'/')) $value=substr($value,strlen($prefix)+1);
+        elseif (str_starts_with($value,'./')) $value=substr($value,2);
+        if ($allowRoot&&($value===''||$value==='/')) return '';
+        $parts=explode('/',$value);
+        if (count($parts)>12) throw new \DomainException('Caminho muito longo.');
+        foreach ($parts as $part) {
+            if (!preg_match('/\A[A-Za-z0-9_][-A-Za-z0-9_. ]{0,126}\z/D',$part)||str_ends_with($part,'.')||str_ends_with($part,' '))
+                throw new \DomainException('Informe um caminho dentro da pasta pública do site (ex.: index.php ou pasta/arquivo.txt).');
+        }
+        return $value;
+    }
+
+    public static function userError(\Throwable $error,string $fallback): string
+    {
+        if (($error instanceof \DomainException||$error instanceof SiteDataRequestException)&&$error->getMessage()!=='') return $error->getMessage();
+        return $fallback;
     }
 
     public static function fromPost(\PDO $db,array $post): array
@@ -34,6 +61,8 @@ final class SiteDataJobs
             if ($key==='offset') {
                 if (!preg_match('/\A[0-9]{1,6}\z/D',$value) || (int)$value>100000) throw new \DomainException();
                 $p[$key]=(int)$value;
+            } elseif ($key==='path'||$key==='destination') {
+                $p[$key]=self::filePath($value,$slug,$action==='list'&&$key==='path');
             } elseif ($key==='content') {
                 if (strlen($value)>2048) throw new \DomainException('Limite web 2 KiB');
                 $p[$key]=base64_encode($value);
@@ -210,7 +239,10 @@ final class SiteDataJobs
         $slug=$post['slug']??null;$domain=$post['domain_confirm']??null;
         if (!is_string($slug)||!is_string($domain)||($post['confirm']??null)!=='yes') throw new \DomainException('Confirmação obrigatória.');
         $site=SiteInventory::publicationTarget($db,$slug);
-        if (!hash_equals($site['primary_domain'],$domain)) throw new \DomainException('Confirme o domínio principal.');
+        $domain=strtolower(trim($domain));
+        // Accept a pasted URL only when it denotes the exact host, no path/query/port.
+        if (preg_match('~\Ahttps?://([a-z0-9.-]+)/?\z~D',$domain,$match)) $domain=$match[1];
+        if (!hash_equals($site['primary_domain'],$domain)) throw new \DomainException('Confirme exatamente o domínio principal exibido, sem caminho ou porta.');
         return ['slug'=>$slug,'action'=>'remove','fingerprint'=>$site['fingerprint'],'domain'=>$site['primary_domain']];
     }
 
@@ -349,8 +381,16 @@ final class SiteDataJobs
             $frame=json_encode(['version'=>1,'request_id'=>$id,'operation'=>$operation,'params'=>$params===[]?(object)[]:$params],JSON_THROW_ON_ERROR)."\n";
             if (strlen($frame)>8192 || fwrite($socket,$frame)!==strlen($frame)) throw new \RuntimeException();
             $reply=json_decode((string)fgets($socket,8193),true,8);
-            if (($reply['version']??null)!==1 || ($reply['request_id']??null)!==$id ||
-                ($reply['ok']??false)!==true || !is_array($reply['result']??null)) throw new \RuntimeException();
+            if (($reply['version']??null)!==1 || ($reply['request_id']??null)!==$id) throw new \RuntimeException();
+            if (($reply['ok']??false)!==true) {
+                $reason=$reply['error']['code']??null;
+                $message=match($reason){'invalid_request'=>'Dados da operação inválidos. Confira os campos informados.',
+                    'queue_busy'=>'Outra operação está na fila ou a atualização está em andamento. Aguarde e tente novamente.',
+                    'worker_unavailable'=>'Serviço temporariamente indisponível. Aguarde e tente novamente.',
+                    default=>'Operação recusada pelo serviço.'};
+                throw new SiteDataRequestException($message);
+            }
+            if (!is_array($reply['result']??null)) throw new \RuntimeException();
             if (in_array($operation,['site.data.submit','hosting.submit','qa.submit'],true) && ($reply['result']['request_id']??null)!==$id) throw new \RuntimeException();
             return $reply['result'];
         } finally { fclose($socket); }

@@ -708,38 +708,43 @@ def handle_connection(conn, allowed_uid, deadline):
             if outcome in ("inventory", "activation", "status", "component_prepare", "component_status", "data_submit", "data_status", "hosting_submit", "hosting_status", "hosting_tls_status", "hosting_publication_status", "hosting_zones", "qa_submit", "qa_status", "qa_info", "sftp_submit", "sftp_status", "sftp_info"):
                 outcome = "ok"
             response = {"version": VERSION, "request_id": request_id, "ok": outcome == "ok"}
-            if outcome == "ok":
-                response["result"] = component_inventory() if operation == "components.inventory" else {"status": "ok"}
-                if qa_submit:response["result"]=queue_qa(request_id,json.loads(frame)["params"])
-                if qa_query:response["result"]=site_job_status(json.loads(frame)["params"]["id"],QA_RESULTS,"qa")
-                if qa_info_query:response["result"]=qa_info()
-                if sftp_submit:response["result"]=queue_sftp(request_id,json.loads(frame)["params"])
-                if sftp_query:response["result"]=site_job_status(json.loads(frame)["params"]["id"],SFTP_RESULTS,"sftp")
-                if sftp_info_query:response["result"]=sftp_registry(json.loads(frame)["params"]["slugs"])
-                if status_query:
-                    response["result"] = python_status(frame)
-                if activation:
-                    response["result"] = queue_python(frame,request_id)
-                if component_prepare:
-                    response["result"] = queue_component(request_id,json.loads(frame)["params"]["component"])
-                if component_query:
-                    response["result"] = component_status(json.loads(frame)["params"]["id"])
-                if hosting_submit:
-                    response["result"] = queue_hosting(request_id,json.loads(frame)["params"])
-                if hosting_query:
-                    response["result"] = hosting_status(json.loads(frame)["params"]["id"])
-                if hosting_tls_query:
-                    response["result"] = hosting_tls_status(json.loads(frame)["params"]["slugs"])
-                if hosting_publication_query:
-                    response["result"]=hosting_publication_status(json.loads(frame)["params"]["slugs"])
-                if zones_query:
-                    response["result"]=hosting_zones(json.loads(frame)["params"]["offset"])
-                if data_submit:
-                    response["result"] = queue_site_data(request_id,json.loads(frame)["params"])
-                if data_query:
-                    response["result"] = site_data_status(json.loads(frame)["params"]["id"])
-            else:
-                response["error"] = {"code": outcome}
+            try:
+                if outcome == "ok":
+                    response["result"] = component_inventory() if operation == "components.inventory" else {"status": "ok"}
+                    if qa_submit:response["result"]=queue_qa(request_id,json.loads(frame)["params"])
+                    if qa_query:response["result"]=site_job_status(json.loads(frame)["params"]["id"],QA_RESULTS,"qa")
+                    if qa_info_query:response["result"]=qa_info()
+                    if sftp_submit:response["result"]=queue_sftp(request_id,json.loads(frame)["params"])
+                    if sftp_query:response["result"]=site_job_status(json.loads(frame)["params"]["id"],SFTP_RESULTS,"sftp")
+                    if sftp_info_query:response["result"]=sftp_registry(json.loads(frame)["params"]["slugs"])
+                    if status_query:
+                        response["result"] = python_status(frame)
+                    if activation:
+                        response["result"] = queue_python(frame,request_id)
+                    if component_prepare:
+                        response["result"] = queue_component(request_id,json.loads(frame)["params"]["component"])
+                    if component_query:
+                        response["result"] = component_status(json.loads(frame)["params"]["id"])
+                    if hosting_submit:
+                        response["result"] = queue_hosting(request_id,json.loads(frame)["params"])
+                    if hosting_query:
+                        response["result"] = hosting_status(json.loads(frame)["params"]["id"])
+                    if hosting_tls_query:
+                        response["result"] = hosting_tls_status(json.loads(frame)["params"]["slugs"])
+                    if hosting_publication_query:
+                        response["result"]=hosting_publication_status(json.loads(frame)["params"]["slugs"])
+                    if zones_query:
+                        response["result"]=hosting_zones(json.loads(frame)["params"]["offset"])
+                    if data_submit:
+                        response["result"] = queue_site_data(request_id,json.loads(frame)["params"])
+                    if data_query:
+                        response["result"] = site_data_status(json.loads(frame)["params"]["id"])
+                else:
+                    response["error"] = {"code": outcome}
+            except OSError as error:
+                busy={"operations pending","QA update pending","QA automatic update pending","QA/SFTP update pending","site data queue full","fila cheia ou atualizacao pendente","component job already pending"}
+                outcome="queue_busy" if str(error) in busy else "worker_unavailable"
+                response={"version":VERSION,"request_id":request_id,"ok":False,"error":{"code":outcome}}
             encoded = json.dumps(response, separators=(",", ":")).encode("utf-8") + b"\n"
             set_remaining_timeout(conn, deadline)
             conn.sendall(encoded)

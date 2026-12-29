@@ -465,8 +465,8 @@ function authRequest(string $path, string $method): void
                 $job=\VpsControl\SiteDataJobs::hostingSubmit($params);
                 error_log('VPS Control: hosting administrator='.(int)$session['administrator_id'].' job='.$job.' action='.$params['action'].' slug='.($params['slug']??'zone'));
                 redirectTo('/sites?tab='.($configure?'cloudflare':'sites').'&hosting_job='.$job.'&hosting_proof='.\VpsControl\SiteDataJobs::hostingProof($job,$session).'#hospedagem');
-            } catch (Throwable) {
-                sitesPage($connection,$session,'Operação de hospedagem recusada ou worker indisponível.',409);
+            } catch (Throwable $error) {
+                sitesPage($connection,$session,\VpsControl\SiteDataJobs::userError($error,'Operação de hospedagem indisponível. Tente novamente após a atualização.'),409);
             } finally { unset($_POST['api_token']); }
             return;
         }
@@ -484,8 +484,8 @@ function authRequest(string $path, string $method): void
                 $job=\VpsControl\SiteDataJobs::submit($p);
                 error_log('VPS Control: site data administrator='.(int)$session['administrator_id'].' job='.$job.' action='.$p['kind'].'.'.$p['action']);
                 redirectTo('/sites?tab='.$p['kind'].'&data_job='.$job.'&proof='.\VpsControl\SiteDataJobs::proof($job,$session).'#dados');
-            } catch (Throwable) {
-                sitesPage($connection,$session,'Operação de dados recusada ou worker indisponível.',409);
+            } catch (Throwable $error) {
+                sitesPage($connection,$session,\VpsControl\SiteDataJobs::userError($error,'Operação de dados indisponível. Tente novamente após a atualização.'),409);
             }
             return;
         }

@@ -11,7 +11,7 @@ function siteDataPanel(PDO $db,array $session,string $kind='files'): string
         $options.='<option value="'.html($site['slug']).'">'.html($site['primary_domain']).'</option>';
     }
     $heading=$kind==='files'?'Arquivos':'Bancos de dados SQLite';
-    $notice='';
+    $notice='';$pending=false;
     if (isset($_GET['data_job'])) {
         try {
             $result=\VpsControl\SiteDataJobs::status($_GET['data_job'],$_GET['proof']??null,$session);
@@ -20,6 +20,7 @@ function siteDataPanel(PDO $db,array $session,string $kind='files'): string
             $notice='<p role="status">'.html($labels[$result['status']]??'Indisponível').'</p>';
             $url='/sites?tab='.$kind.'&data_job='.rawurlencode($_GET['data_job']).'&proof='.rawurlencode($_GET['proof']);
             if (in_array($result['status']??null,['queued','running'],true)) {
+                $pending=true;
                 $notice.='<p><a href="'.html($url).'">Atualizar resultado</a></p>';
             }
             if (($result['status']??null)==='done') {
@@ -39,13 +40,14 @@ function siteDataPanel(PDO $db,array $session,string $kind='files'): string
             }
         } catch (Throwable) { $notice='<p role="status">Resultado indisponível.</p>'; }
     }
+    if (isset($_GET['data_job'])) $notice='<div data-live-panel="'.$kind.'" aria-live="polite"><span hidden data-live-pending="'.($pending?'1':'0').'"></span><p class="muted" data-live-notice>O resultado é atualizado automaticamente.</p>'.$notice.'</div>';
     if ($options==='') return '<h2 id="dados">'.$heading.'</h2><p>Crie primeiro a conta isolada de um site.</p>'.$notice;
     $common='<input type="hidden" name="csrf" value="'.$token.'"><input type="hidden" name="operation" value="data.submit">'
         .'<input type="hidden" name="kind" value="'.$kind.'"><label>Site <select name="slug" required>'.$options.'</select></label>';
     $confirm='<label><input type="checkbox" name="confirm" value="yes" required> Confirmo esta alteração.</label>'
         .'<label>Código do autenticador <input name="code" inputmode="numeric" required maxlength="6" pattern="[0-9]{6}" autocomplete="one-time-code"></label>';
-    $path='<label>Caminho do arquivo ou pasta <input name="path" maxlength="1536" required placeholder="pasta/arquivo.txt"></label>';
-    $listPath='<label>Pasta (vazio = raiz) <input name="path" maxlength="1536" placeholder="pasta"></label>';
+    $path='<label>Caminho dentro da pasta pública <input name="path" maxlength="1536" required placeholder="pasta/arquivo.txt"></label>';
+    $listPath='<label>Pasta pública (vazio = raiz) <input name="path" maxlength="1536" placeholder="pasta"></label>';
     $offset='<label>Começar no item <input type="number" name="offset" min="0" max="100000" value="0"></label>';
     $content='<label>Conteúdo <textarea name="content" maxlength="2048" rows="5"></textarea></label>';
     $dbName='<label>Nome do banco (sem extensão) <input name="name" maxlength="48" pattern="[a-zA-Z][a-zA-Z0-9_-]{0,47}" required></label>';
@@ -67,7 +69,7 @@ function siteDataPanel(PDO $db,array $session,string $kind='files'): string
         ['backup','Fazer backup',$dbName.$backup,true],
         ['restore','Restaurar em novo banco',$dbName.$backup,true],
     ];
-    $out='<h2 id="dados">'.$heading.'</h2><p class="muted">'.($kind==='files'?'Gerencie os arquivos de um site. Conteúdo editável pelo painel limitado a 2 KiB.':'Consulte dados, crie bancos e faça cópias privadas.').'</p>'.$notice;
+    $out='<h2 id="dados">'.$heading.'</h2><p class="muted">'.($kind==='files'?'Gerencie os arquivos do site selecionado. Informe index.php, pasta/arquivo.txt ou o caminho absoluto da pasta pública deste site. Conteúdo editável pelo painel limitado a 2 KiB.':'Consulte dados, crie bancos e faça cópias privadas.').'</p>'.$notice;
     foreach($actions as $i=>[$action,$label,$fields,$write]) {
         $out.='<details'.($i===0?' open':'').'><summary>'.html($label).'</summary><form method="post" action="/sites?tab='.$kind.'">'.$common
             .'<input type="hidden" name="action" value="'.$action.'">'.$fields.($write?$confirm:'')
