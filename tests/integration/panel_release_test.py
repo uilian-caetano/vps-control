@@ -79,6 +79,17 @@ class Maintenance(unittest.TestCase):
         self.assertEqual(release.build(backup/"app"), 51)
         self.assertEqual(release.build(self.p.APP), 52)
 
+    def test_update_under_private_worker_umask(self):
+        (self.p.SOURCE/"BUILD").write_text("000052")
+        old=os.umask(0o077)
+        try:release.transition("update",self.p)
+        finally:os.umask(old)
+        self.assertEqual(self.p.APP.stat().st_mode&0o777,0o755)
+        self.assertEqual((self.p.APP/"agent/src").stat().st_mode&0o777,0o755)
+        self.assertEqual((self.p.APP/"agent/src/metrics_history.py").stat().st_mode&0o777,0o644)
+        self.assertEqual((self.p.APP/"src/public/index.php").stat().st_mode&0o777,0o644)
+        self.assertEqual(self.p.APP.parent.joinpath(".vps-control-releases").stat().st_mode&0o777,0o700)
+
     def test_hosting_upgrade_and_rollback(self):
         self.p.HOSTING_UNITS=("vps-control-hosting-worker.service","vps-control-hosting-worker.timer")
         self.p.MONITORS=("vps-control-hosting-worker",)

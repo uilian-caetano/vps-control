@@ -39,6 +39,24 @@ def tree(root):
     return result
 
 
+def normalize_code_modes(root):
+    """Published code is readable by separated service UIDs even under 0077.
+
+    Only verified staged code is normalized, never configs, keys, database
+    contents, history or the private parent staging directory. No writes by
+    group/other; preserve executable bits only for previously executable files.
+    """
+    safe(root,True)
+    for current,dirs,files in os.walk(root,followlinks=False):
+        directory=Path(current);safe(directory,True);directory.chmod(0o755)
+        if os.geteuid()==0:os.chown(directory,0,0)
+        for name in dirs:safe(directory/name,True)
+        for name in files:
+            path=directory/name;safe(path,False);mode=path.stat().st_mode
+            path.chmod(0o755 if mode&0o111 else 0o644)
+            if os.geteuid()==0:os.chown(path,0,0)
+
+
 def stage(source, dest):
     safe(source, True)
     for name in ("src", "database", "vendor"):
@@ -63,6 +81,7 @@ def stage(source, dest):
         target = dest / name
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(path, target)
+    normalize_code_modes(dest)
     for name in ("vendor/autoload.php", "src/public/index.php", "src/app/Capacity.php"):
         safe(dest / name, False)
     build(dest)

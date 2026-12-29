@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Permissao da atualizacao independente - build 000166
+
+Primeiro deploy real via painel job 54cbb7de-ec4b-f63f-8e5a-80dbd9f1b6ba baixou build164, fez backup e tentou trocar; services PHP/metrics/health recusaram arquivos gerados sob umask0077. Rollback automatico comprovado, QA161 ativa. Stage normaliza somente codigo aprovado para diretorios0755 e arquivos0644 (executaveis preservados), root:root, sem alterar segredos ou backups. Regressao POSIX umask0077. Aguardar CI e nova autorizacao TOTP. Usuario quer lista de builds aprovadas em vez de SHA manual, depois desta correcao.
+
 ## Mount persistente SFTP - build 000165
 
 Plano canonico de unidade systemd exclusiva por site para bind public, flags de seguranca e nome escapado. Sem ativacao real. Credencial GitHub QA cadastrada pelo usuario 14:49, job done; VPS baixou e verificou build164 via HTTPS e CI, usuario orientado a autorizar implantacao TOTP.
