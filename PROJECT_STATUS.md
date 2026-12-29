@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Evidencias da publicacao e SFTP planejado - build 000123
+
+Adaptador somente leitura amarra alvo do SQLite ao fingerprint, verifica conta, DNS independente, journals e hashes HTTP/TLS e metadata do certificado. Nao altera VPS; prova viva continua obrigatoria nos adaptadores. Testes portateis de snapshot, identidade e DNS. Pedido 12:43: SFTP por usuario/site para FileZilla/WinSCP, decisao 015 documenta chroot root-owned, sem shell, arquivos public isolados, revogacao e testes, nao alterar SSH admin sem aprovacao.
+
 ## Fixture de release alinhada - build 000122
 
 CI Fase04 118/119/120 aprovado; base Fase02 falhou porque fixture explicita de teste de release nao incluia quatro novos modulos obrigatorios. Corrigida fixture preservando exigencia do pacote completo e testes update/rollback. Nenhuma alteracao remota. CI pendente.
