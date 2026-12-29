@@ -1,0 +1,75 @@
+<?php
+declare(strict_types=1);
+use VpsControl\SiteInventory;
+
+/** $database, $session, $tab, $message, $nonce, $navigation are authenticated route inputs. */
+$token=html($session['csrf_token']);
+$name=html($session['username']);
+$sites=SiteInventory::list($database);
+$tabs=['sites'=>'Sites','domains'=>'Domínios','files'=>'Arquivos','sqlite'=>'Bancos de dados','python'=>'Python'];
+$states=['draft'=>'Rascunho','reserved'=>'Conta criada','active'=>'Publicado (HTTP)'];
+$release=html(panelReleaseLabel());
+?>
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sites · VPS Control</title>
+<style nonce="<?= $nonce ?>">
+*{box-sizing:border-box}body{margin:0;background:#f1f5f9;color:#142841;font:15px/1.5 system-ui,sans-serif}header{background:#10243b;color:white}header>div,main{width:min(1110px,93%);margin:auto}header>div{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:14px 0}header b{font-size:19px}header b span{color:#63e2cd}.account{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.section-nav{display:flex;gap:6px;flex-wrap:wrap}.section-nav a{color:white;text-decoration:none;padding:8px 13px;border-radius:7px;font-weight:600}.section-nav a:hover,.section-nav a[aria-current]{background:#28618b}main{padding:28px 0}h1{margin:0 0 8px;font-size:30px}h2{margin:0 0 10px;font-size:20px}p{margin:8px 0 14px}article{background:white;border:1px solid #dfe6ee;border-radius:14px;padding:22px;margin-bottom:16px}input,button,select,textarea{max-width:100%;font:inherit;padding:10px;border:1px solid #cbd6e2;border-radius:7px}input:not([type=checkbox]),select,textarea{display:block;width:min(100%,440px);margin-top:5px}button{cursor:pointer;background:#185483;color:white;border-color:#185483;font-weight:650}button:hover{background:#103b60}header button{background:transparent;color:white;border-color:#526881}label{display:block;margin:12px 0}table{width:100%;border-collapse:collapse}td,th{padding:10px;border-bottom:1px solid #dfe6ee;text-align:left}p[role=status]{padding:10px;background:#fff4df;border-radius:7px;color:#83440b}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f1f5f9;padding:10px}details{margin:14px 0;padding:12px;border:1px solid #dfe6ee;border-radius:9px}summary{font-weight:650;cursor:pointer}.tabs{display:flex;gap:5px;flex-wrap:wrap;border-bottom:1px solid #cbd6e2;margin:8px 0 20px;padding-bottom:6px}.tabs a{padding:9px 15px;border-radius:8px;color:#244662;text-decoration:none;font-weight:650}.tabs a[aria-current=page]{background:#174a78;color:white}.muted{color:#526b81}.table-wrap{overflow:auto}.badge{display:inline-block;padding:3px 9px;border-radius:12px;background:#e3eef8;color:#164a77;font-size:13px}.badge.active{background:#e0f4e8;color:#086139}.badge.reserved{background:#f8ecd0;color:#79500b}footer{color:#526b81;margin:15px 0;font-size:13px}
+@media(min-width:1050px){header{position:fixed;inset:0 auto 0 0;width:216px}header>div{width:100%;padding:22px 16px;align-items:stretch;flex-direction:column}.section-nav{flex-direction:column}.account{margin-top:18px}main{margin-left:236px;width:calc(100% - 260px);max-width:1100px}}
+@media(prefers-color-scheme:dark){body{background:#101b29;color:#e1eaf3}article{background:#192b3e;border-color:#33495e}details,td,th,.tabs{border-color:#33495e}input,select,textarea,pre{background:#112133;color:#e1eaf3;border-color:#526881}.muted,footer,.tabs a{color:#afc2d5}.tabs a[aria-current=page]{color:white}.badge{background:#25415a;color:#b3ddff}.badge.active{background:#174834;color:#c1f4d7}.badge.reserved{background:#4d3c16;color:#ffe2a5}p[role=status]{background:#3e2f16;color:#ffd39c}}
+@media(max-width:600px){table{font-size:13px;overflow-wrap:anywhere}article{padding:15px}.tabs a{padding:8px 10px}}
+</style></head><body>
+<header><div><b><span>▰</span> VPS Control</b><?= $navigation ?><div class="account"><?= $name ?><form method="post" action="/logout"><input type="hidden" name="csrf" value="<?= $token ?>"><button>Sair</button></form></div></div></header>
+<main><h1>Hospedagem</h1><p class="muted">Gerencie sites e seus recursos em um só lugar.</p>
+<nav class="tabs" aria-label="Abas de hospedagem"><?php foreach ($tabs as $key=>$label): ?><a href="/sites?tab=<?= $key ?>"<?= $tab===$key?' aria-current="page"':'' ?>><?= html($label) ?></a><?php endforeach ?></nav>
+<?php if ($message!==null): ?><p role="status"><?= html($message) ?></p><?php endif ?>
+<?php if ($tab==='sites'): ?>
+<article><h2>Adicionar site</h2><p class="muted">Informe o endereço completo. O nome interno será criado automaticamente.</p>
+<form method="post" action="/sites?tab=sites"><input type="hidden" name="csrf" value="<?= $token ?>"><input type="hidden" name="operation" value="site.add">
+<label>Tipo de endereço <select name="site_type"><option value="domain">Domínio</option><option value="subdomain">Subdomínio</option></select></label>
+<label>Endereço <input name="domain" required maxlength="253" placeholder="exemplo.com.br ou loja.exemplo.com.br"></label>
+<details><summary>Opções avançadas (opcional)</summary><label>Nome interno <input name="slug" maxlength="20" pattern="[a-z][a-z0-9-]{1,18}[a-z0-9]" placeholder="Deixe vazio para gerar automaticamente"></label>
+<label>Ambiente <select name="visibility"><option value="public">Público</option><option value="local">Teste local (.test)</option></select></label></details>
+<button>Adicionar site</button></form><p class="muted">O cadastro cria um rascunho. Não altera DNS nem configura SSL.</p></article>
+<article><h2>Meus sites</h2><?php if (!$sites): ?><p class="muted">Nenhum site cadastrado.</p><?php else: ?><div class="table-wrap"><table><thead><tr><th>Endereço</th><th>Nome interno</th><th>Ambiente</th><th>Estado</th></tr></thead><tbody>
+<?php foreach($sites as $s): ?><tr><td><?= html($s['primary_domain']) ?></td><td><?= html($s['slug']) ?></td><td><?= (int)$s['local_only']===1?'Teste local':'Público' ?></td><td><span class="badge <?= html($s['state']) ?>"><?= html($states[$s['state']]??$s['state']) ?></span></td></tr><?php endforeach ?></tbody></table></div><?php endif ?></article>
+<article id="hospedagem"><h2>Preparar e publicar</h2>
+<?php
+$job=$_GET['hosting_job']??null;$proof=$_GET['hosting_proof']??null;
+if ($job!==null||$proof!==null) {
+    try {
+        $state=\VpsControl\SiteDataJobs::hostingStatus($job,$proof,$session);
+        $label=['queued'=>'Na fila','running'=>'Em execução','done'=>'Concluído','failed'=>'Recusado','review'=>'Revisão necessária','unknown'=>'Indisponível'][$state];
+        echo '<p role="status">'.html($label).'</p>';
+        if (in_array($state,['queued','running'],true)) echo '<p><a href="/sites?tab=sites&amp;hosting_job='.html($job).'&amp;hosting_proof='.html($proof).'#hospedagem">Atualizar estado</a></p>';
+    } catch(Throwable) { echo '<p role="status">Consulta indisponível.</p>'; }
+}
+$reserve=array_filter($sites,static fn($s)=>$s['state']==='draft');
+$activate=array_filter($sites,static fn($s)=>$s['state']==='reserved'&&(int)$s['local_only']===0);
+?>
+<p class="muted">Crie a conta do site primeiro. Depois publique por HTTP se o DNS já aponta para este servidor.</p>
+<?php foreach (['reserve'=>[$reserve,'Criar conta do site (isolada)'],'activate'=>[$activate,'Publicar site (HTTP)']] as $action=>[$choices,$label]): if(!$choices) continue; ?>
+<details><summary><?= html($label) ?></summary><form method="post" action="/sites?tab=sites"><input type="hidden" name="csrf" value="<?= $token ?>"><input type="hidden" name="operation" value="hosting.submit"><input type="hidden" name="action" value="<?= $action ?>">
+<label>Site <select name="slug" required><?php foreach($choices as $s): ?><option value="<?= html($s['slug']) ?>"><?= html($s['primary_domain']) ?></option><?php endforeach ?></select></label>
+<label><input type="checkbox" name="confirm" value="yes" required> Confirmo esta operação.</label><label>Código do autenticador <input name="code" inputmode="numeric" required maxlength="6" pattern="[0-9]{6}" autocomplete="one-time-code"></label><button><?= html($label) ?></button></form></details>
+<?php endforeach; if(!$reserve&&!$activate): ?><p>Nenhum site aguardando esta etapa.</p><?php endif ?>
+</article>
+<?php elseif($tab==='domains'): ?>
+<article><h2>Domínios e subdomínios</h2><div class="table-wrap"><table><thead><tr><th>Endereço</th><th>Site</th><th>Tipo</th></tr></thead><tbody>
+<?php foreach($sites as $s): foreach(SiteInventory::domains($database,(int)$s['id']) as $e): ?><tr><td><?= html($e['domain']) ?></td><td><?= html($s['primary_domain']) ?></td><td><?= $e['domain']===$s['primary_domain']?'Principal':'Adicional' ?></td></tr><?php endforeach; endforeach ?></tbody></table></div></article>
+<article><h2>Vincular outro endereço a um site</h2><p class="muted">Adicione um domínio ou subdomínio a um site em rascunho, sem alterar o DNS.</p>
+<?php $drafts=array_filter($sites,static fn($s)=>$s['state']==='draft'); if(!$drafts): ?><p>Nenhum site em rascunho.</p><?php else: ?>
+<form method="post" action="/sites?tab=domains"><input type="hidden" name="csrf" value="<?= $token ?>"><input type="hidden" name="operation" value="domain.add">
+<label>Site <select name="site_id" required><?php foreach($drafts as $s): ?><option value="<?= (int)$s['id'] ?>"><?= html($s['primary_domain']) ?></option><?php endforeach ?></select></label>
+<label>Novo endereço <input name="domain" required maxlength="253" placeholder="www.exemplo.com.br"></label><button>Vincular endereço</button></form><?php endif ?></article>
+<?php elseif($tab==='files'||$tab==='sqlite'): ?>
+<article><?= siteDataPanel($database,$session,$tab) ?></article>
+<?php elseif($tab==='python'): ?>
+<article><h2>Aplicações Python</h2><p class="muted">Ative somente uma aplicação com unidades Python instaladas previamente.</p>
+<?php if(!$sites): ?><p>Adicione um site primeiro.</p><?php else: ?>
+<form method="post" action="/sites?tab=python"><input type="hidden" name="csrf" value="<?= $token ?>"><input type="hidden" name="operation" value="python.activate">
+<label>Site <select name="slug" required><?php foreach($sites as $s): ?><option value="<?= html($s['slug']) ?>"><?= html($s['primary_domain']) ?></option><?php endforeach ?></select></label>
+<label><input type="checkbox" name="confirm" value="yes" required> Confirmo esta operação.</label><label>Código do autenticador <input name="code" inputmode="numeric" required maxlength="6" pattern="[0-9]{6}" autocomplete="one-time-code"></label><button>Ativar aplicação</button></form><?php endif ?>
+<details><summary>Consultar ativação</summary><form method="post" action="/sites?tab=python"><input type="hidden" name="csrf" value="<?= $token ?>"><input type="hidden" name="operation" value="python.status"><label>Protocolo <input name="job" required maxlength="36"></label><button>Consultar</button></form></details></article>
+<?php endif ?>
+<footer><?= $release ?></footer></main></body></html>

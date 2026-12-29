@@ -39,6 +39,26 @@ final class SiteInventory
         return $domain;
     }
 
+    public static function suggestSlug(PDO $database, string $domain, bool $local): string
+    {
+        self::requireSchema($database);
+        self::domain($domain,$local);
+        $base=str_replace('.','-',$domain);
+        if (!preg_match('/\A[a-z]/D',$base)) $base='site-'.$base;
+        $base=rtrim(substr($base,0,20),'-');
+        if (strlen($base)<3) $base='site-'.$base;
+        $query=$database->prepare('SELECT primary_domain FROM sites WHERE slug=?');
+        $query->execute([$base]);
+        $existing=$query->fetchColumn();
+        if ($existing!==false && $existing!==$domain) {
+            $base=rtrim(substr($base,0,13),'-').'-'.substr(hash('sha256',$domain),0,6);
+            $query->execute([$base]);
+            $existing=$query->fetchColumn();
+            if ($existing!==false && $existing!==$domain) throw new DomainException('Escolha outro nome interno.');
+        }
+        return self::slug($base);
+    }
+
     public static function register(PDO $database, string $slug, string $domain, bool $local, int $administrator, int $now): int
     {
         self::requireSchema($database);

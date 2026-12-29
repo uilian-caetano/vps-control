@@ -50,7 +50,7 @@ function panelNavigation(string $active): string
     return '<nav class="section-nav" aria-label="Menu principal">'
         . '<a href="/admin"' . $admin . '>Visão geral</a>'
          . '<a href="/sites"' . $sites . '>Sites</a>'
-        . '<a href="/sites#dominios">Domínios</a><a href="/sites#dados">Arquivos e bancos</a>'
+        . '<a href="/sites?tab=domains">Domínios</a><a href="/sites?tab=files">Arquivos e bancos</a>'
         . '<a href="/admin#componentes">Componentes</a><a href="/admin#seguranca">Segurança</a>'
         . '<a href="/admin#atualizacoes">Atualizações</a></nav>';
 }
@@ -109,85 +109,19 @@ function sitesPage(PDO $database, array $session, ?string $message = null, int $
 {
     http_response_code($status);
     header('Content-Type: text/html; charset=UTF-8');
-    $nonce = base64_encode(random_bytes(18));
+    $nonce=base64_encode(random_bytes(18));
     header("Content-Security-Policy: default-src 'none'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'; style-src 'nonce-$nonce'");
-    $token = html($session['csrf_token']);
-    $name = html($session['username']);
-    $navigation = panelNavigation('sites');
-    $notice = $message === null ? '' : '<p role="status">' . html($message) . '</p>';
-    $rows = '';
-    foreach (SiteInventory::list($database) as $site) {
-        $rows .= '<tr><td>' . html($site['slug']) . '</td><td>' . html($site['primary_domain']) .
-            '</td><td>PHP 8.4 + HTML/CSS/JS</td><td>' . html($site['state']) . '</td></tr>';
-    }
-    $domains = '';
-    $siteOptions = '';
-    foreach (SiteInventory::list($database) as $site) {
-        $siteOptions .= '<option value="'.(int)$site['id'].'">'.html($site['slug']).'</option>';
-        foreach (SiteInventory::domains($database,(int)$site['id']) as $entry) {
-            $domains .= '<tr><td>'.html($entry['domain']).'</td><td>'.html($site['slug']).'</td><td>'.html($entry['domain']===$site['primary_domain']?'Principal':'Adicional (inventário)').'</td></tr>';
-        }
-    }
+    $navigation=panelNavigation('sites');
+    $tab=$_GET['tab']??'sites';
+    if (!is_string($tab)||!in_array($tab,['sites','domains','files','sqlite','python'],true)) $tab='sites';
+    $operation=$_POST['operation']??null;
+    if ($operation==='domain.add') $tab='domains';
+    elseif ($operation==='python.activate'||$operation==='python.status') $tab='python';
+    elseif ($operation==='data.submit') $tab=($_POST['kind']??null)==='sqlite'?'sqlite':'files';
+    elseif ($operation==='hosting.submit'||$operation==='site.add'||isset($_GET['hosting_job'])) $tab='sites';
     require_once __DIR__.'/../app/SiteDataJobs.php';
     require_once __DIR__.'/../resources/site_data.php';
-    $dataPanel=siteDataPanel($database,$session);
-    $hostingNotice='';
-    $hostingJob=$_GET['hosting_job']??null;
-    $hostingProof=$_GET['hosting_proof']??null;
-    if ($hostingJob!==null||$hostingProof!==null) {
-        try {
-            $state=\VpsControl\SiteDataJobs::hostingStatus($hostingJob,$hostingProof,$session);
-            $label=['queued'=>'Na fila','running'=>'Em execução','done'=>'Concluído',
-                    'failed'=>'Recusado','review'=>'Revisão administrativa necessária',
-                    'unknown'=>'Resultado indisponível'][$state];
-            $hostingNotice='<p role="status">'.html($label).'</p>';
-            if (in_array($state,['queued','running'],true)) {
-                $hostingNotice.='<p><a href="/sites?hosting_job='.html($hostingJob).'&amp;hosting_proof='.html($hostingProof).'#hospedagem">Atualizar estado</a></p>';
-            }
-        } catch (Throwable) {
-            $hostingNotice='<p role="status">Consulta indisponível.</p>';
-        }
-    }
-    $reserveOptions=''; $activateOptions='';
-    foreach (SiteInventory::list($database) as $site) {
-        $option='<option value="'.html($site['slug']).'">'.html($site['primary_domain']).' ('.html($site['slug']).')</option>';
-        if (in_array($site['state'],['draft','reserved'],true)) $reserveOptions.=$option;
-        if ($site['state']==='reserved'&&(int)$site['local_only']===0) $activateOptions.=$option;
-    }
-    $hostingForms='';
-    foreach (['reserve'=>[$reserveOptions,'Reservar conta isolada'],'activate'=>[$activateOptions,'Ativar HTTP público']] as $action=>[$options,$label]) {
-        if ($options==='') continue;
-        $hostingForms.='<form method="post" action="/sites"><input type="hidden" name="csrf" value="'.$token.'"><input type="hidden" name="operation" value="hosting.submit"><input type="hidden" name="action" value="'.$action.'"><label>Site <select name="slug" required>'.$options.'</select></label><label><input type="checkbox" name="confirm" value="yes" required> Confirmo a operação administrativa.</label><label>Código TOTP atual <input name="code" inputmode="numeric" required maxlength="6" pattern="[0-9]{6}" autocomplete="one-time-code"></label><button>'.html($label).'</button></form>';
-    }
-    if ($hostingForms==='') $hostingForms='<p>Nenhum site elegível neste momento.</p>';
-    echo <<<HTML
-<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Sites · VPS Control</title><style nonce="$nonce">*{box-sizing:border-box}body{margin:0;background:#f1f5f9;color:#142841;font:15px/1.5 system-ui,sans-serif}header{background:#10243b;color:white}header>div,main{width:min(1110px,93%);margin:auto}header>div{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:14px 0}header b{font-size:19px}header b span{color:#63e2cd}.account{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.section-nav{display:flex;gap:6px}.section-nav a{color:white;text-decoration:none;padding:8px 13px;border-radius:7px;font-weight:600}.section-nav a:hover,.section-nav a[aria-current]{background:#28618b}main{padding:32px 0;max-width:780px}article{background:white;border:1px solid #dfe6ee;border-radius:15px;padding:22px}h1{margin:0 0 8px}input,button,select,textarea{max-width:100%;font:inherit;padding:9px;border:1px solid #cbd6e2;border-radius:7px}button{cursor:pointer}header button{background:transparent;color:white;border-color:#526881}label{display:block;margin:14px 0}table{width:100%;border-collapse:collapse}td,th{padding:10px;border-bottom:1px solid #dfe6ee;text-align:left}p[role=status]{color:#a43}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f1f5f9;padding:10px}details{margin:14px 0}@media(min-width:1050px){header{position:fixed;inset:0 auto 0 0;width:216px}header>div{width:100%;padding:22px 16px;align-items:stretch;flex-direction:column}.section-nav{flex-direction:column}.account{margin-top:18px}main{margin-left:236px;width:calc(100% - 260px);max-width:1100px}}@media(prefers-color-scheme:dark){body{background:#101b29;color:#e1eaf3}article{background:#192b3e;border-color:#33495e}input,button,select,textarea,pre{background:#112133;color:#e1eaf3;border-color:#526881}td,th{border-color:#33495e}p[role=status]{color:#ffc58c}}@media(max-width:600px){table{font-size:13px;overflow-wrap:anywhere}}</style>
-<header><div><b><span>▰</span> VPS Control</b>$navigation<div class="account">$name<form method="post" action="/logout"><input type="hidden" name="csrf" value="$token"><button>Sair</button></form></div></div></header>
-<main><article><h1 id="dominios">Domínios e hospedagem</h1>
-<p>O cadastro apenas reserva o nome no inventário. Não consulta DNS nem ativa o site. A instalação exige uma operação separada.</p>$notice
-<table><thead><tr><th>Identificador</th><th>Domínio principal</th><th>Ambiente</th><th>Estado</th></tr></thead><tbody>$rows</tbody></table>
-<h2>Ativar aplicação Python preparada</h2>
-<p>Inicia apenas unidades previamente instaladas. A solicitação entra na fila do agente.</p>
-<form method="post" action="/sites"><input type="hidden" name="csrf" value="$token">
-<input type="hidden" name="operation" value="python.activate">
-<label>Identificador <input name="slug" required pattern="[a-z][a-z0-9-]{1,18}[a-z0-9]"></label>
-<label><input type="checkbox" name="confirm" value="yes" required> Confirmo a ativação administrativa.</label><label>Código TOTP atual <input name="code" inputmode="numeric" required maxlength="6" pattern="[0-9]{6}" autocomplete="one-time-code"></label><button>Solicitar ativação Python</button></form>
-<form method="post" action="/sites"><input type="hidden" name="csrf" value="$token">
-<input type="hidden" name="operation" value="python.status">
-<label>Protocolo <input name="job" required maxlength="36"></label>
-<button>Consultar ativação</button></form>
-<h2 id="hospedagem">Ativação de hospedagem</h2><p>Reserve primeiro uma conta isolada. Depois solicite a ativação HTTP de um domínio público reservado. O DNS deve apontar para o IP aprovado pelo administrador; a operação não cria registros DNS nem emite certificado SSL.</p>$hostingNotice$hostingForms
-<h2>Adicionar domínio ou subdomínio</h2><p>PHP inclui HTML, CSS, JavaScript e SQLite. Arquivos estáticos não exigem execução PHP. Nesta entrega, o cadastro público é um rascunho, sem publicar DNS, Nginx ou SSL.</p><form method="post" action="/sites"><input type="hidden" name="csrf" value="$token">
-<label>Identificador <input name="slug" required maxlength="20" pattern="[a-z][a-z0-9-]{1,18}[a-z0-9]"></label>
-<label>Domínio completo <input name="domain" required maxlength="253" placeholder="app.exemplo.com.br"></label>
-<label>Ambiente <select name="visibility"><option value="public">Domínio público (rascunho)</option><option value="local">DEV local (.test)</option></select></label>
-<button>Cadastrar como rascunho</button></form>
-<h2>Domínios adicionais</h2><p>O vínculo registra um alias no inventário, sem ativar o servidor web.</p>
-<table><thead><tr><th>Domínio</th><th>Site</th><th>Tipo</th></tr></thead><tbody>$domains</tbody></table>
-<form method="post" action="/sites"><input type="hidden" name="csrf" value="$token"><input type="hidden" name="operation" value="domain.add">
-<label>Site <select name="site_id" required>$siteOptions</select></label><label>Domínio adicional <input name="domain" required maxlength="253" placeholder="www.exemplo.com.br"></label><button>Vincular no inventário</button></form>$dataPanel</article></main></html>
-HTML;
+    require __DIR__.'/../resources/sites.php';
 }
 
 function mfaForm(array $challenge, ?string $secret, bool $failed = false): void
@@ -484,7 +418,7 @@ function authRequest(string $path, string $method): void
                 }
                 $job=\VpsControl\SiteDataJobs::hostingSubmit($params);
                 error_log('VPS Control: hosting administrator='.(int)$session['administrator_id'].' job='.$job.' action='.$params['action'].' slug='.$params['slug']);
-                redirectTo('/sites?hosting_job='.$job.'&hosting_proof='.\VpsControl\SiteDataJobs::hostingProof($job,$session).'#hospedagem');
+                redirectTo('/sites?tab=sites&hosting_job='.$job.'&hosting_proof='.\VpsControl\SiteDataJobs::hostingProof($job,$session).'#hospedagem');
             } catch (Throwable) {
                 sitesPage($connection,$session,'Operação de hospedagem recusada ou worker indisponível.',409);
             }
@@ -503,7 +437,7 @@ function authRequest(string $path, string $method): void
                 }
                 $job=\VpsControl\SiteDataJobs::submit($p);
                 error_log('VPS Control: site data administrator='.(int)$session['administrator_id'].' job='.$job.' action='.$p['kind'].'.'.$p['action']);
-                redirectTo('/sites?data_job='.$job.'&proof='.\VpsControl\SiteDataJobs::proof($job,$session).'#dados');
+                redirectTo('/sites?tab='.$p['kind'].'&data_job='.$job.'&proof='.\VpsControl\SiteDataJobs::proof($job,$session).'#dados');
             } catch (Throwable) {
                 sitesPage($connection,$session,'Operação de dados recusada ou worker indisponível.',409);
             }
@@ -541,11 +475,12 @@ function authRequest(string $path, string $method): void
                 $id=$_POST['site_id']??null; $domain=$_POST['domain']??null;
                 if (!is_string($id)||!preg_match('/\A[1-9][0-9]{0,9}\z/D',$id)||!is_string($domain)) throw new DomainException();
                 SiteInventory::addDraftDomain($connection,(int)$id,$domain,$now);
-                redirectTo('/sites#dominios');
+                redirectTo('/sites?tab=domains');
             } catch (DomainException|PDOException $error) { sitesPage($connection,$session,'Domínio inválido, duplicado ou site não é rascunho.',409); }
             return;
         }
-        $slug = $_POST['slug'] ?? null;
+        if (!in_array($_POST['operation']??null,[null,'site.add'],true)) { http_response_code(400); return; }
+        $slug = $_POST['slug'] ?? '';
         $domain = $_POST['domain'] ?? null;
         if (!is_string($slug) || !is_string($domain)) {
             sitesPage($connection, $session, 'Dados inválidos.', 400);
@@ -553,10 +488,14 @@ function authRequest(string $path, string $method): void
         }
         try {
             $visibility=$_POST['visibility']??'local';
-            if (!in_array($visibility,['local','public'],true)) throw new DomainException();
+            $type=$_POST['site_type']??'domain';
+            if (!in_array($visibility,['local','public'],true)||!in_array($type,['domain','subdomain'],true)) throw new DomainException();
+            $domain=strtolower(trim($domain));
+            if ($type==='subdomain' && count(explode('.',$domain))<3) throw new DomainException();
+            if (trim($slug)==='') $slug=SiteInventory::suggestSlug($connection,$domain,$visibility==='local');
             SiteInventory::register($connection, $slug, $domain, $visibility==='local', (int) $session['administrator_id'], $now);
         } catch (DomainException) {
-            sitesPage($connection, $session, 'Identificador ou domínio inválido.', 400);
+            sitesPage($connection, $session, 'Endereço ou nome interno inválido. Informe o domínio completo, sem https://.', 400);
             return;
         } catch (PDOException $error) {
             if (($error->errorInfo[0] ?? '') !== '23000') {

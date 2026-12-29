@@ -69,7 +69,40 @@ try {
     $page = ob_get_clean();
     ensure(str_contains($page, 'aria-label="Menu principal"') &&
         str_contains($page, 'href="/admin"') && str_contains($page, 'href="/sites" aria-current="page"') &&
-        str_contains($page, 'fase4a.test') && str_contains($page, 'hosting.submit') && str_contains($page, 'Reservar conta isolada'), 'Navegação ou inventário não renderizou.');
+        str_contains($page, 'fase4a.test') && str_contains($page, 'hosting.submit') && str_contains($page, 'Criar conta do site (isolada)'), 'Navegação ou inventário não renderizou.');
+    ensure(SiteInventory::suggestSlug($db,'loja.exemplo.com.br',false)==='loja-exemplo-com-br','Nome interno não gerado.');
+    ensure(strlen(SiteInventory::suggestSlug($db,'uma-loja-com-nome-muito-longo.example.com',false))<=20,'Nome longo não limitado.');
+    ensure(preg_match('/\A[a-z][a-z0-9-]{1,18}[a-z0-9]\z/D',SiteInventory::suggestSlug($db,'12loja.exemplo.com.br',false))===1,'Nome numérico inválido.');
+    ensure(str_contains($page,'Adicionar site')&&str_contains($page,'Domínio')&&str_contains($page,'Subdomínio')
+        &&str_contains($page,'Opções avançadas')&&!str_contains($page,'Ativar aplicação Python preparada'),'Tela principal não simplificada.');
+    foreach(['domains'=>'Vincular outro endereço','files'=>'Arquivos','sqlite'=>'Bancos de dados SQLite','python'=>'Aplicações Python'] as $tab=>$title) {
+        $_GET['tab']=$tab;
+        ob_start();
+        sitesPage($db,['username'=>'admin-test','csrf_token'=>'synthetic-csrf']);
+        $view=ob_get_clean();
+        ensure(str_contains($view,$title)&&str_contains($view,'tab='.$tab.'" aria-current="page"')
+            &&!str_contains($view,'name="site_type"'),'Aba incorreta.');
+    }
+    unset($_GET['tab']);
+    $db->exec("UPDATE sites SET state='reserved' WHERE slug='fase4a'");
+    foreach (['files'=>['Listar arquivos','Criar arquivo'],'sqlite'=>['Listar bancos','Criar banco']] as $tab=>[$read,$write]) {
+        $_GET['tab']=$tab;
+        ob_start();
+        sitesPage($db,['username'=>'admin-test','csrf_token'=>'synthetic-csrf']);
+        $view=ob_get_clean();
+        ensure(str_contains($view,$read)&&str_contains($view,$write)&&str_contains($view,'name="code"'),'Formulários por operação ausentes.');
+        $forms=explode('<form',$view);
+        foreach ($forms as $form) {
+            if (str_contains($form,'name="action" value="list"')) {
+                ensure(!str_contains(explode('</form>',$form)[0],'name="code"'),'Leitura passou a exigir TOTP.');
+            }
+        }
+    }
+    unset($_GET['tab']);
+    if (in_array('--sites-only',$argv??[],true)) {
+        echo "OK cadastro simplificado, abas e formulários separados; teste de dashboard Linux não solicitado.\n";
+        return;
+    }
     $name = 'admin-test';
     $token = 'synthetic-csrf';
     $nonce = 'synthetic-nonce';
