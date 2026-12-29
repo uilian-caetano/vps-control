@@ -35,7 +35,8 @@ FPM_UNIT = "vps-control-panel-fpm.service"
 WEB_UNIT = "vps-control-panel-web.service"
 PRUNE_UNIT = "vps-control-audit-prune.service"
 TIMER_UNIT = "vps-control-audit-prune.timer"
-MONITORS = ("vps-control-metrics", "vps-control-health", "vps-control-backups", "vps-control-python-worker", "vps-control-component-worker", "vps-control-site-data-worker")
+HOSTING_UNITS = ("vps-control-hosting-worker.service", "vps-control-hosting-worker.timer")
+MONITORS = ("vps-control-metrics", "vps-control-health", "vps-control-backups", "vps-control-python-worker", "vps-control-component-worker", "vps-control-site-data-worker", "vps-control-hosting-worker")
 MONITOR_SERVICES = tuple(name + ".service" for name in MONITORS)
 MONITOR_TIMERS = tuple(name + ".timer" for name in MONITORS)
 UNITS = (FPM_UNIT, WEB_UNIT, PRUNE_UNIT, TIMER_UNIT, *MONITOR_SERVICES, *MONITOR_TIMERS)
@@ -56,8 +57,9 @@ def select_installed_units():
         require(kind(info.st_mode) and info.st_uid == 0 and not info.st_mode & 0o022,
                 "metadados da instalação inseguros")
     registered = set(json.loads(manifest.read_text())["units"])
-    optional = {"vps-control-backups.service", "vps-control-backups.timer", "vps-control-python-worker.service", "vps-control-python-worker.timer", "vps-control-component-worker.service", "vps-control-component-worker.timer", "vps-control-site-data-worker.service", "vps-control-site-data-worker.timer"}
+    optional = {"vps-control-backups.service", "vps-control-backups.timer", "vps-control-python-worker.service", "vps-control-python-worker.timer", "vps-control-component-worker.service", "vps-control-component-worker.timer", "vps-control-site-data-worker.service", "vps-control-site-data-worker.timer", *HOSTING_UNITS}
     require(set(UNITS)-optional <= registered <= set(UNITS), "conjunto de unidades incompatível")
+    require(not (registered & set(HOSTING_UNITS)) or set(HOSTING_UNITS) <= registered, "par de hospedagem incompleto")
     if registered != set(UNITS):
         require(not any(os.path.lexists(UNIT_DIR / name) for name in optional - registered),
                 "unidade de backup sem registro")
@@ -238,7 +240,25 @@ def stop_panel():
     systemctl("stop", *MONITOR_SERVICES, PRUNE_UNIT, FPM_UNIT)
 
 
+def prepare_hosting_state():
+    if not set(HOSTING_UNITS) <= set(UNITS):
+        return
+    # The sandboxed root worker cannot create new top-level directories
+    # in /var/lib. Never change existing modes, ownership or contents.
+    parent = Path("/var/lib")
+    info = parent.lstat()
+    require(stat.S_ISDIR(info.st_mode) and info.st_uid == 0 and not info.st_mode & 0o022,
+            "diretório de estado inseguro")
+    for path in (parent/"vps-control-sites", parent/"vps-control-hosting"):
+        if not os.path.lexists(path):
+            path.mkdir(mode=0o700)
+        info = path.lstat()
+        require(stat.S_ISDIR(info.st_mode) and info.st_uid == 0
+                and stat.S_IMODE(info.st_mode) == 0o700, "estado de hospedagem inseguro")
+
+
 def activate():
+    prepare_hosting_state()
     systemctl("enable", "--now", WEB_UNIT)
     for _ in range(50):
         try:

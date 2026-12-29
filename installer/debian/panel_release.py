@@ -51,6 +51,7 @@ def stage(source, dest):
              "agent/src/site_data_worker.py", "agent/src/hosting_worker.py", "agent/src/server.py", "installer/debian/site_files.py", "installer/debian/site_sqlite.py",
              "installer/debian/site_specs.py", "installer/debian/site_accounts.py", "installer/debian/provision_site_account.py",
              "installer/debian/bind_site_inventory.py", "installer/debian/activate_hosting_site.py",
+             "installer/templates/vps-control-hosting-worker.service", "installer/templates/vps-control-hosting-worker.timer",
              "installer/debian/site_dns.py", "installer/debian/site_public_policy.py",
              "installer/debian/site_hosting_plan.py", "installer/debian/site_hosting_guard.py", "installer/debian/site_hosting_transaction.py"]
     for name in files:
@@ -119,6 +120,31 @@ def reinstall(panel, app, units, expected):
     return app
 
 
+def configure_units(panel, names):
+    panel.UNITS = tuple(names)
+    panel.MONITOR_SERVICES = tuple(name+".service" for name in panel.MONITORS if name+".service" in names)
+    panel.MONITOR_TIMERS = tuple(name+".timer" for name in panel.MONITORS if name+".timer" in names)
+
+
+def create_unit(source, dest):
+    """Exclusive creation; an existing or externally replaced unit is never overwritten."""
+    safe(source, False)
+    with tempfile.NamedTemporaryFile(dir=dest.parent, prefix=".hosting-unit-", delete=False) as output:
+        temporary = Path(output.name)
+        try:
+            os.fchmod(output.fileno(), 0o644)
+            output.write(source.read_bytes())
+            output.flush()
+            os.fsync(output.fileno())
+        except BaseException:
+            temporary.unlink(missing_ok=True)
+            raise
+    try:
+        os.link(temporary, dest, follow_symlinks=False)
+    finally:
+        temporary.unlink(missing_ok=True)
+
+
 def transition(action, panel):
     app = panel.APP
     manifest = panel.CONFIG / "release.json"
@@ -141,6 +167,10 @@ def transition(action, panel):
     require(history.stat().st_mode & 0o077 == 0, "histórico não privado")
     backup = Path(tempfile.mkdtemp(prefix=str(time.time_ns())+"-", dir=history))
     candidate = backup / "candidate"
+    original_names = tuple(panel.UNITS)
+    next_names = original_names
+    hosting = tuple(panel.HOSTING_UNITS)
+    to_add, to_remove = [], []
     if action == "rollback":
         marker = history / "rollback.json"
         safe(marker, False)
@@ -152,10 +182,17 @@ def transition(action, panel):
         safe(prior / "previous.json", False)
         expected = json.loads((prior / "previous.json").read_text())
         require(target["current"] == before, "a versão ativa mudou")
-        require(record(prior / "app", units) == expected, "backup divergente")
+        prior_names = set(expected["units"])
+        removed_names = set(original_names) - prior_names
+        require(prior_names <= set(original_names) and removed_names in (set(), set(hosting)),
+                "conjunto anterior de unidades divergente")
+        next_names = tuple(name for name in original_names if name in prior_names)
+        prior_units = [panel.UNIT_DIR / name for name in next_names]
+        to_remove = [unit for unit in units if unit.name in removed_names]
+        require(record(prior / "app", prior_units) == expected, "backup divergente")
         require(build(prior / "app") < build(app), "versão anterior indisponível")
         shutil.copytree(prior / "app", candidate)
-        require(record(candidate, units) == expected, "cópia divergente")
+        require(record(candidate, prior_units) == expected, "cópia divergente")
     elif action != "uninstall":
         candidate.mkdir(mode=0o755)
         stage(panel.SOURCE, candidate)
@@ -164,9 +201,22 @@ def transition(action, panel):
         else:
             require(build(candidate) > build(app), "atualização exige build superior")
             require(tree(candidate / "database") == tree(app / "database"), "migração exige revisão separada")
+            missing = set(hosting) - set(original_names)
+            require(not missing or missing == set(hosting), "par de hospedagem incompleto")
+            if missing:
+                to_add = [panel.UNIT_DIR / name for name in hosting]
+                for unit in to_add:
+                    require(not os.path.lexists(unit), "unidade de hospedagem existente")
+                    fragment = panel.systemctl("show", "-p", "LoadState", "--value", unit.name,
+                                               capture_output=True, text=True)
+                    require(fragment.stdout.strip() == "not-found", "unidade externa ou carregada")
+                templates = [candidate / "installer/templates" / unit.name for unit in to_add]
+                panel.run("/usr/bin/systemd-analyze", "verify", *templates)
+                next_names = original_names + hosting
     publish_manifest(backup / "previous.json", before)
     saved = backup / "app"
-    removed = []
+    removed, added = [], []
+    activation_attempted = False
     try:
         panel.stop_panel()
         require(record(app, units) == before, "arquivos mudaram durante a operação")
@@ -180,19 +230,37 @@ def transition(action, panel):
             publish_manifest(history / "uninstalled.json", {"backup": backup.name})
         else:
             candidate.rename(app)
+            for unit in to_remove:
+                unit.rename(backup / unit.name)
+                removed.append(unit)
+            for unit in to_add:
+                source = app / "installer/templates" / unit.name
+                create_unit(source, unit)
+                added.append((unit, digest(source)))
+            if to_add or to_remove:
+                configure_units(panel, next_names)
+                panel.systemctl("daemon-reload")
+            activation_attempted = True
             panel.activate()
-            current = record(app, units)
+            current = record(app, [panel.UNIT_DIR / name for name in next_names])
             if action == "update":
                 publish_manifest(history / "rollback.json", {"current": current, "backup": backup.name})
             publish_manifest(manifest, current)
     except BaseException:
         if saved.exists():
             if app.exists():
-                panel.stop_panel()
+                if activation_attempted:
+                    panel.stop_panel()
+                for unit, checksum in reversed(added):
+                    require(digest(unit) == checksum, "unidade nova alterada; revisão necessária")
+                    unit.unlink()
                 app.rename(backup / "failed")
             saved.rename(app)
             for unit in removed:
+                require(not os.path.lexists(unit), "destino de recuperação ocupado")
                 (backup / unit.name).rename(unit)
+            if next_names != original_names:
+                configure_units(panel, original_names)
             panel.systemctl("daemon-reload")
         if before == previous and record(app, units) == previous:
             panel.activate()

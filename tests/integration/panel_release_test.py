@@ -16,7 +16,7 @@ class Maintenance(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         root = Path(tmp.name)
         self.p = p = Mock(APP=root/"panel", CONFIG=root/"etc", UNIT_DIR=root/"units",
-                          UNITS=("panel.service",), SOURCE=root/"src")
+                          UNITS=("panel.service",), HOSTING_UNITS=(), SOURCE=root/"src")
         p.listeners.return_value = []
         for path in (p.APP, p.CONFIG, p.UNIT_DIR, p.SOURCE):
             path.mkdir()
@@ -28,6 +28,7 @@ class Maintenance(unittest.TestCase):
                      "agent/src/metrics_history.py", "agent/src/local_health.py", "agent/src/python_worker.py",
                      "agent/src/component_worker.py", "installer/debian/prepare_host.py",
                      "agent/src/site_data_worker.py", "agent/src/hosting_worker.py", "agent/src/server.py", "installer/debian/site_files.py", "installer/debian/site_sqlite.py",
+             "installer/templates/vps-control-hosting-worker.service", "installer/templates/vps-control-hosting-worker.timer",
              "installer/debian/site_specs.py", "installer/debian/site_accounts.py", "installer/debian/provision_site_account.py",
              "installer/debian/bind_site_inventory.py", "installer/debian/activate_hosting_site.py",
              "installer/debian/site_dns.py", "installer/debian/site_public_policy.py",
@@ -45,7 +46,7 @@ class Maintenance(unittest.TestCase):
         with unittest.mock.patch.multiple(panel, CONFIG=self.p.CONFIG, UNIT_DIR=self.p.UNIT_DIR,
                                           UNITS=panel.UNITS, MONITOR_SERVICES=panel.MONITOR_SERVICES,
                                           MONITOR_TIMERS=panel.MONITOR_TIMERS):
-            old = [unit for unit in panel.UNITS if "backups" not in unit and "python-worker" not in unit and "component-worker" not in unit and "site-data-worker" not in unit]
+            old = [unit for unit in panel.UNITS if "backups" not in unit and "python-worker" not in unit and "component-worker" not in unit and "site-data-worker" not in unit and "hosting-worker" not in unit]
             release.publish_manifest(self.manifest, {"units": dict.fromkeys(old)})
             conflict = panel.UNIT_DIR / "vps-control-backups.service"
             conflict.write_text("unmanaged")
@@ -61,6 +62,33 @@ class Maintenance(unittest.TestCase):
         backup = release.transition("update", self.p)
         self.assertEqual(release.build(backup/"app"), 51)
         self.assertEqual(release.build(self.p.APP), 52)
+
+    def test_hosting_upgrade_and_rollback(self):
+        self.p.HOSTING_UNITS=("vps-control-hosting-worker.service","vps-control-hosting-worker.timer")
+        self.p.MONITORS=("vps-control-hosting-worker",)
+        self.p.systemctl.return_value=Mock(stdout="not-found\n")
+        (self.p.SOURCE/"BUILD").write_text("000084")
+        release.transition("update", self.p)
+        self.assertEqual(self.p.UNITS,("panel.service",*self.p.HOSTING_UNITS))
+        for name in self.p.HOSTING_UNITS:
+            self.assertTrue((self.p.UNIT_DIR/name).is_file())
+        release.transition("rollback", self.p)
+        self.assertEqual(self.p.UNITS,("panel.service",))
+        for name in self.p.HOSTING_UNITS:
+            self.assertFalse((self.p.UNIT_DIR/name).exists())
+        self.assertEqual(release.build(self.p.APP),51)
+
+    def test_hosting_upgrade_recovers_failed_health(self):
+        self.p.HOSTING_UNITS=("vps-control-hosting-worker.service","vps-control-hosting-worker.timer")
+        self.p.MONITORS=("vps-control-hosting-worker",)
+        self.p.systemctl.return_value=Mock(stdout="not-found\n")
+        self.p.activate.side_effect=[RuntimeError("health"),None]
+        (self.p.SOURCE/"BUILD").write_text("000084")
+        with self.assertRaisesRegex(RuntimeError,"health"):
+            release.transition("update",self.p)
+        self.assertEqual(self.p.UNITS,("panel.service",))
+        self.assertEqual(release.build(self.p.APP),51)
+        self.assertTrue(all(not (self.p.UNIT_DIR/name).exists() for name in self.p.HOSTING_UNITS))
 
     def test_explicit_rollback(self):
         (self.p.SOURCE/"BUILD").write_text("000052")

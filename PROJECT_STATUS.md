@@ -1,6 +1,8 @@
 # Estado do projeto
 
-## Etapa 1 retomada para entrega agrupada · 0.4.0-alpha.1 · build 000083
+## Etapa 1 retomada para entrega agrupada · 0.4.0-alpha.1 · build 000084
+
+Build 000084: unidade/timer de hospedagem, integração na instalação limpa e atualização que adiciona o par ausente, preservando o conjunto anterior e revertendo em falha/rollback explícito. CI Debian e ensaio de atualização ainda pendentes; agente separado e ativação FPM ainda não integrados. Nenhuma mudança na VPS.
 
 Build 000083: interface administrativa de reserva e ativação HTTP com TOTP, CSRF, Super Admin e resultado vinculado à sessão; testes de inventário ampliados e worker incluído no staging. Sintaxe PHP e as novas asserções de inventário/renderização chegaram ao teste legado de dashboard; este exige funções Linux/PHP 8.4 que não existem no PHP 8.0 do Windows. CI completo pendente. Instalação segura do worker e agente, FPM e homologação ainda pendentes. Sem alterações na VPS.
 

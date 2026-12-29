@@ -1,0 +1,7 @@
+[Unit]
+Description=Run VPS Control hosting queue
+[Timer]
+OnBootSec=30s
+OnUnitInactiveSec=15s
+[Install]
+WantedBy=timers.target
