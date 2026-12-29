@@ -9,6 +9,21 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "installer/debian")
 import panel_release as release
 
 
+class SyntaxSandboxPolicy(unittest.TestCase):
+    def test_narrow_hosting_update(self):
+        name = "vps-control-hosting-worker.service"
+        old = release.TLS_RW + release.HOSTING_CAP + release.UID_CAP
+        new = release.SYNTAX_RW + release.SYNTAX_CAP + release.UID_CAP
+        self.assertTrue(release.managed_worker_change(name, old, new))
+        self.assertTrue(release.managed_worker_change(name, release.HOSTING_RW + release.HOSTING_CAP, new))
+        self.assertFalse(release.managed_worker_change(name, old, new.replace(b"CAP_NET_BIND_SERVICE", b"CAP_SYS_ADMIN")))
+        self.assertFalse(release.managed_worker_change(name, old, new + b"ReadWritePaths=/var/log\n"))
+        self.assertFalse(release.managed_worker_change("vps-control-site-data-worker.service", old, new))
+        template = Path(__file__).resolve().parents[2] / "installer/templates" / name
+        self.assertIn(release.SYNTAX_RW, template.read_bytes())
+        self.assertIn(release.SYNTAX_CAP, template.read_bytes())
+
+
 @unittest.skipUnless(os.name == "posix", "permissões Debian")
 class Maintenance(unittest.TestCase):
     def setUp(self):

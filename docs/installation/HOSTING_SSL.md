@@ -21,7 +21,6 @@ certificado ativo) pode ser executada por root:
 
     certbot renew --cert-name vps-control-SLUG --dry-run --run-deploy-hooks
 
-A primeira emissao real de QA foi validada manualmente; homologacao da
-transacao integrada e gancho em QA ainda pendente. Referencia Certbot:
+A emissao real, adocao canonica e renovacao simulada do site QA passaram,
+inclusive a recarga pelo gancho. A homologacao web/worker permanece pendente. Referencia Certbot:
 https://eff-certbot.readthedocs.io/en/stable/using.html
-

@@ -134,12 +134,24 @@ HOSTING_RW = b"ReadWritePaths=/etc /srv /var/lib/vps-control-panel /var/lib/vps-
 TLS_RW = HOSTING_RW.rstrip(b"\n") + b" /var/lib/vps-control-acme -/var/lib/letsencrypt -/var/log/letsencrypt\n"
 
 
+SYNTAX_RW = TLS_RW.rstrip(b"\n") + b" -/var/log/php8.4-fpm.log -/run/nginx.pid -/var/log/nginx/access.log -/var/log/nginx/error.log\n"
+HOSTING_CAP = b"CapabilityBoundingSet=CAP_CHOWN CAP_DAC_OVERRIDE CAP_DAC_READ_SEARCH CAP_FOWNER CAP_SETUID CAP_SETGID CAP_AUDIT_WRITE\n"
+SYNTAX_CAP = HOSTING_CAP.rstrip(b"\n") + b" CAP_NET_BIND_SERVICE\n"
+
+
 def managed_worker_change(name, before, after):
     if uid_worker_change(before, after):
         return True
-    if name != "vps-control-hosting-worker.service" or before.count(HOSTING_RW) != 1:
+    if name != "vps-control-hosting-worker.service":
         return False
-    candidate = before.replace(HOSTING_RW, TLS_RW, 1)
+    candidate = before
+    if before.count(HOSTING_RW) == 1:
+        candidate = before.replace(HOSTING_RW, TLS_RW, 1)
+        if candidate == after or uid_worker_change(candidate, after):
+            return True
+    if candidate.count(TLS_RW) != 1 or candidate.count(HOSTING_CAP) != 1:
+        return False
+    candidate = candidate.replace(TLS_RW, SYNTAX_RW, 1).replace(HOSTING_CAP, SYNTAX_CAP, 1)
     return candidate == after or uid_worker_change(candidate, after)
 
 
