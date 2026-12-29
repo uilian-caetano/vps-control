@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Checkout Git na nuvem - build 000153
+
+Clone privado feature/lite-qa validado no Linux cloud, leitura Git funciona e testes portateis da remocao/worker aprovados. Push CLI direto pede autenticacao; publicacao por conector GitHub, sem force, commit e SHA verificados. Deploy da VPS ainda depende de mecanismo dedicado, menor privilegio e autorizacao. QA 146 permanece ativa; CI 152 e teste real de remocao pendentes.
+
 ## Exclusao pelo painel - build 000152
 
 Acao Excluir site na listagem exige texto exato do dominio principal, confirmacao, TOTP e fingerprint root. Aviso de aliases, quarentena e DNS externo preservado; em review/running oculta repeticao. Teste PHP de identidade e renderizacao local; homologacao real descartavel pendente.
