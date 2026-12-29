@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Artefato de build em todo incremento - build 000131
+
+CI 128 quatro suites PR passou e Fase04 Debian 129/130 passou. Workflow base agora dispara tambem por BUILD, VERSION, agente e adaptadores de hospedagem, garantindo artefato do SHA de push (nao depender do merge sintetico PR) em cada build. Preparada homologacao QA com verificacao de ambos HTTPS, certificados, token e backups, teste local descartavel sem DNS. Aguardar CI 131 completo.
+
 ## Tentativa segura de SSL - build 000130
 
 TLS diferencia rollback anterior a emissao (retry autorizado pode emitir), rollback apos certificado verificado (reusar a linhagem sem nova emissao) e ACME incerto (review, nunca repetir automaticamente). Verifica backup HTTP privado, journal, hashes e certificado antes de retomar, arquiva evidencia root. Inventario e orquestrador reconhecem apenas esses dois limites comprovados. Journal TLS ativo existente preservado no formato anterior. Testes POSIX especificos adicionados; sintaxe e testes portateis, CI Debian pendente.

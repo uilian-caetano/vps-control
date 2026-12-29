@@ -4,6 +4,13 @@ on:
   push:
     branches: [main, "feature/**", "fix/**"]
     paths:
+      - "BUILD"
+      - "VERSION"
+      - "agent/**"
+      - "installer/debian/site_*.py"
+      - "installer/debian/activate_hosting*.py"
+      - "installer/debian/bind_site_inventory.py"
+      - "installer/templates/vps-control-hosting-worker.*"
       - "composer.*"
       - "install.sh"
       - "install-from-git.sh"
@@ -23,6 +30,13 @@ on:
       - ".github/workflows/phase-02-base.yml"
   pull_request:
     paths:
+      - "BUILD"
+      - "VERSION"
+      - "agent/**"
+      - "installer/debian/site_*.py"
+      - "installer/debian/activate_hosting*.py"
+      - "installer/debian/bind_site_inventory.py"
+      - "installer/templates/vps-control-hosting-worker.*"
       - "composer.*"
       - "install.sh"
       - "install-from-git.sh"
