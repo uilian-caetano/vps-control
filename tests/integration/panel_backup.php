@@ -74,6 +74,14 @@ try {
         } catch (RuntimeException|SodiumException $error) {}
         if (file_exists("$dir/rejected.sqlite3")) throw new LogicException('Destino inválido publicado');
     }
+    $db->exec("CREATE TABLE runtime_fixture(runtime TEXT NOT NULL); INSERT INTO runtime_fixture VALUES ('python-wsgi'); PRAGMA user_version=6");
+    PanelBackup::execute('backup',$path,"$dir/runtime.enc",$key);
+    PanelBackup::execute('restore',"$dir/runtime.enc","$dir/runtime.sqlite3",$key);
+    $runtimeCopy=PanelDatabase::open("$dir/runtime.sqlite3",true);
+    if (PanelDatabase::version($runtimeCopy)!==6||$runtimeCopy->query('SELECT runtime FROM runtime_fixture')->fetchColumn()!=='python-wsgi'
+        ||$runtimeCopy->query('SELECT COUNT(*) FROM administrator_sessions')->fetchColumn()!=0) {
+        throw new RuntimeException('Backup de inventário Python divergente.');
+    }
     echo "OK backup, sessões, integridade e recusa de adulteração\n";
 } finally {
     foreach (glob($dir.'/*') as $file) unlink($file);

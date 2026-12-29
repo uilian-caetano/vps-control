@@ -139,6 +139,7 @@ def remove_site(slug,fingerprint,job,*,public=True,expected_domain=None,resume=F
         account_fd=state_lock()
         try:
             target,state,occupied=load(slug);site=target.site
+            require(target.runtime=="php","remocao Python requer adaptador")
             require(target.fingerprint==fingerprint and (public or site.local) and (not site.local or state in {"draft","reserved"}),"identidade ou estado divergente")
             require(expected_domain is None or expected_domain==site.domain,"dominio principal nao confirmado")
             pub=PublicationJournal(target).read()

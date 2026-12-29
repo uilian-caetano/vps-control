@@ -16,7 +16,7 @@ final class PanelDatabase
     {
         $applicationId = (int) $connection->query('PRAGMA application_id')->fetchColumn();
         $version = (int) $connection->query('PRAGMA user_version')->fetchColumn();
-        if ($applicationId === self::APPLICATION_ID && in_array($version, [1, 2, 3, 4, 5], true)) {
+        if ($applicationId === self::APPLICATION_ID && in_array($version, [1, 2, 3, 4, 5, 6], true)) {
             return $version;
         }
         if ($applicationId === 0 && $version === 0 &&

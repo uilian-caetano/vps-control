@@ -53,7 +53,7 @@ final class PanelBackup
     private static function validate(PDO $db): void
     {
         $db->exec('PRAGMA trusted_schema=OFF');
-        self::check(PanelDatabase::version($db) === 5
+        self::check(in_array(PanelDatabase::version($db),[5,6],true)
             && $db->query('PRAGMA integrity_check')->fetchColumn() === 'ok'
             && $db->query('PRAGMA foreign_key_check')->fetch() === false);
     }

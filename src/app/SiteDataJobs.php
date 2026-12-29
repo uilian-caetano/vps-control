@@ -261,6 +261,7 @@ final class SiteDataJobs
     public static function publicationParams(\PDO $db,string $slug,bool $initial): array
     {
         $site=SiteInventory::publicationTarget($db,$slug);$retry=false;
+        if ($site['runtime']!=='php') throw new \DomainException('Publicação Python ainda indisponível.');
         if ($initial) {
             if ($site['state']!=='draft') throw new \DomainException('Novo cadastro obrigatorio.');
         } else {

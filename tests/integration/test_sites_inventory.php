@@ -80,6 +80,8 @@ try {
     $synthetic=['id'=>1,'created_at'=>100,'slug'=>'sample','primary_domain'=>'sample.example.net','local_only'=>0];
     $expected='0fde535504477067730485198515d85dca8c0fb35e52214f4a46cbdc0a58be12';
     ensure(SiteInventory::publicationFingerprint($synthetic,['sample.example.net'])===$expected,'Fingerprint diverge do protocolo root.');
+    ensure(SiteInventory::publicationFingerprint($synthetic+['runtime'=>'python-wsgi'],['sample.example.net'])==='94dc0d773c66d584a4731c01820d77d9f9b5a84c1bb92a9be94c62ae16c2fd53','Fingerprint Python WSGI divergente.');
+    ensure(SiteInventory::publicationFingerprint($synthetic+['runtime'=>'python-asgi'],['sample.example.net'])==='8500f4967d427a7ee501226cf0a6508d87dd4632488bea96bdb36c4f206deabb','Fingerprint Python ASGI divergente.');
     ensure(SiteInventory::publicationFingerprint($synthetic,['alias.example.net','sample.example.net'])!==$expected,'Alias nao altera fingerprint.');
     $pub=\VpsControl\SiteDataJobs::publicationParams($db,'fase4a',true);
     ensure($pub['action']==='publish'&&$pub['retry']===false&&strlen($pub['fingerprint'])===64,'Publicacao inicial invalida.');
@@ -192,6 +194,21 @@ try {
         }
     }
     unset($_GET['tab']);
+    // Synthetic additive migration only. The live migration is not bundled
+    // with the code-only updater and requires a separate reviewed transaction.
+    $legacyTarget=SiteInventory::publicationTarget($db,'fase4a');
+    try {SiteInventory::register($db,'python-test','python.test',true,1,time(),'python-wsgi');throw new RuntimeException('Python aceito sem esquema.');}catch(DomainException){}
+    $db->exec("ALTER TABLE sites ADD COLUMN runtime TEXT NOT NULL DEFAULT 'php' CHECK(runtime IN ('php','python-wsgi','python-asgi'))");
+    $db->exec('PRAGMA user_version=6');
+    ensure(PanelDatabase::version($db)===6,'Esquema 6 de fixture nao reconhecido.');
+    ensure(SiteInventory::publicationTarget($db,'fase4a')['fingerprint']===$legacyTarget['fingerprint'],'Fingerprint legado alterado.');
+    $pythonId=SiteInventory::register($db,'python-test','python.test',true,1,time(),'python-wsgi');
+    $python=SiteInventory::publicationTarget($db,'python-test');
+    ensure($python['runtime']==='python-wsgi'&&$python['id']===$pythonId,'Stack Python nao persistida.');
+    $python['runtime']='python-asgi';
+    ensure(SiteInventory::publicationFingerprint($python,['python.test'])!==$python['fingerprint'],'Stacks nao alteram identidade.');
+    try {\VpsControl\SiteDataJobs::publicationParams($db,'python-test',true);throw new RuntimeException('Python publicado como PHP.');}catch(DomainException){}
+    $db->exec("DELETE FROM sites WHERE slug='python-test'");
     if (in_array('--sites-only',$argv??[],true)) {
         echo "OK cadastro simplificado, abas e formulários separados; teste de dashboard Linux não solicitado.\n";
         return;

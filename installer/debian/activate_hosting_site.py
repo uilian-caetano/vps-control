@@ -60,8 +60,9 @@ def read_ips(path=IP_CONFIG):
 
 
 def snapshot(db, slug, allowed=("reserved",)):
-    row = db.execute("SELECT id, primary_domain, local_only, state FROM sites WHERE slug=?", (slug,)).fetchone()
-    require(row is not None and row[2] == 0 and row[3] in allowed,
+    column="runtime" if db.execute("PRAGMA user_version").fetchone()[0]==6 else "'php' AS runtime"
+    row = db.execute("SELECT id, primary_domain, local_only, state,"+column+" FROM sites WHERE slug=?", (slug,)).fetchone()
+    require(row is not None and row[2] == 0 and row[3] in allowed and row[4]=="php",
             "site publico reservado obrigatorio")
     site = SiteSpec(slug, row[1])
     inventory.validate_domains(db, site)
@@ -207,7 +208,7 @@ def active_worker_budget(ips,*,pool_dir=Path("/etc/php/8.4/fpm/pool.d"),state=ST
         require(len(rows)<=100,"limite de pools")
         for (slug,) in rows:
             target,site_state,occupied=publication_snapshot(db,slug)
-            require(site_state=="active" and not target.site.local,"inventario de pools divergente")
+            require(site_state=="active" and not target.site.local and target.runtime=="php","inventario de pools divergente ou Python requer adaptador")
             answers=expected_dns(target,ips)
             record=read_record(state/(slug+".json"))
             candidate,count=match_http_plan(target.site,list(target.names),ips,answers,occupied,record,status="active")

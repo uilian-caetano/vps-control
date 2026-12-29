@@ -251,7 +251,7 @@ function authRequest(string $path, string $method): void
     require_once __DIR__ . '/../app/Mfa.php';
     require_once __DIR__ . '/../app/AttemptLimiter.php';
     $connection = PanelDatabase::open($database);
-    if (!in_array(PanelDatabase::version($connection), [4, 5], true)) {
+    if (!in_array(PanelDatabase::version($connection), [4, 5, 6], true)) {
         throw new RuntimeException('Migração de segurança pendente.');
     }
     $key = Mfa::readKey($keyPath);

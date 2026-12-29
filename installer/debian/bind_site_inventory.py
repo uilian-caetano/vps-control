@@ -42,7 +42,7 @@ def connect(path, readonly):
     db = sqlite3.connect(f"file:{path}?mode={mode}", uri=True, timeout=5)
     db.execute("PRAGMA foreign_keys=ON")
     require(db.execute("PRAGMA application_id").fetchone()[0] == APPLICATION_ID and
-            db.execute("PRAGMA user_version").fetchone()[0] == 5 and
+            db.execute("PRAGMA user_version").fetchone()[0] in (5,6) and
             db.execute("PRAGMA integrity_check").fetchone()[0] == "ok",
             "esquema ou integridade do SQLite divergente")
     return db

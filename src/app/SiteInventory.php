@@ -59,17 +59,33 @@ final class SiteInventory
         return self::slug($base);
     }
 
-    public static function register(PDO $database, string $slug, string $domain, bool $local, int $administrator, int $now): int
+    public static function runtime(mixed $runtime): string
     {
-        self::requireSchema($database);
+        if (!is_string($runtime)||!in_array($runtime,['php','python-wsgi','python-asgi'],true)) {
+            throw new DomainException('Tipo de aplicação inválido.');
+        }
+        return $runtime;
+    }
+
+    public static function register(PDO $database, string $slug, string $domain, bool $local, int $administrator, int $now, string $runtime='php'): int
+    {
+        self::requireSchema($database);self::runtime($runtime);
+        if ($runtime!=='php'&&PanelDatabase::version($database)!==6) throw new DomainException('Inventário Python requer migração aprovada.');
         self::slug($slug);
         self::domain($domain, $local);
         if ($administrator < 1 || $now < 1) {
             throw new DomainException('Administrador ou horário inválido.');
         }
-        return PanelDatabase::write($database, static function () use ($database, $slug, $domain, $local, $administrator, $now): int {
-            $insert = $database->prepare('INSERT INTO sites (slug, primary_domain, php_version, local_only, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?)');
-            $insert->execute([$slug, $domain, '8.4', (int) $local, $administrator, $now]);
+        return PanelDatabase::write($database, static function () use ($database, $slug, $domain, $local, $administrator, $now, $runtime): int {
+            $version=PanelDatabase::version($database);
+            if ($version===6) {
+                $insert=$database->prepare('INSERT INTO sites (slug, primary_domain, php_version, local_only, created_by, created_at, runtime) VALUES (?, ?, ?, ?, ?, ?, ?)');
+                $insert->execute([$slug,$domain,'8.4',(int)$local,$administrator,$now,$runtime]);
+            } else {
+                if ($runtime!=='php') throw new DomainException('Inventário Python indisponível.');
+                $insert = $database->prepare('INSERT INTO sites (slug, primary_domain, php_version, local_only, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?)');
+                $insert->execute([$slug, $domain, '8.4', (int) $local, $administrator, $now]);
+            }
             $id = (int) $database->lastInsertId();
             $insert = $database->prepare('INSERT INTO site_domains (site_id, domain, created_at) VALUES (?, ?, ?)');
             $insert->execute([$id, $domain, $now]);
@@ -134,13 +150,20 @@ final class SiteInventory
         if (!in_array($domain,$names,true)) throw new DomainException('Dominio principal ausente.');
         sort($names,SORT_STRING);
         // Canonical ASCII JSON: keys must match the root PublicationTarget.
-        return hash('sha256',json_encode(['created_at'=>$created,'domain'=>$domain,'id'=>$id,'local'=>(bool)$local,'names'=>$names,'slug'=>$slug],JSON_THROW_ON_ERROR));
+        $runtime=self::runtime($site['runtime']??'php');
+        $identity=['created_at'=>$created,'domain'=>$domain,'id'=>$id,'local'=>(bool)$local,'names'=>$names,'slug'=>$slug];
+        // Legacy PHP journals preserve their original exact fingerprints.
+        // Python choices are distinct immutable deployment identities.
+        if ($runtime!=='php') $identity['runtime']=$runtime;
+        ksort($identity,SORT_STRING);
+        return hash('sha256',json_encode($identity,JSON_THROW_ON_ERROR));
     }
 
     public static function publicationTarget(PDO $database,string $slug): array
     {
         self::requireSchema($database);self::slug($slug);
-        $query=$database->prepare('SELECT id,slug,primary_domain,local_only,state,created_at FROM sites WHERE slug=?');
+        $column=PanelDatabase::version($database)===6?'runtime':"'php' AS runtime";
+        $query=$database->prepare('SELECT id,slug,primary_domain,local_only,state,created_at,'.$column.' FROM sites WHERE slug=?');
         $query->execute([$slug]);$site=$query->fetch(PDO::FETCH_ASSOC);
         if (!$site||!in_array($site['state'],['draft','reserved','active'],true)) throw new DomainException('Site inexistente.');
         $query->closeCursor();
@@ -151,12 +174,13 @@ final class SiteInventory
     public static function list(PDO $database): array
     {
         self::requireSchema($database);
-        return $database->query('SELECT id, slug, primary_domain, php_version, local_only, state, created_at FROM sites ORDER BY id DESC LIMIT 100')->fetchAll(PDO::FETCH_ASSOC);
+        $column=PanelDatabase::version($database)===6?'runtime':"'php' AS runtime";
+        return $database->query('SELECT id, slug, primary_domain, php_version, local_only, state, created_at, '.$column.' FROM sites ORDER BY id DESC LIMIT 100')->fetchAll(PDO::FETCH_ASSOC);
     }
 
     private static function requireSchema(PDO $database): void
     {
-        if (PanelDatabase::version($database) !== 5) {
+        if (!in_array(PanelDatabase::version($database),[5,6],true)) {
             throw new DomainException('Migração do inventário pendente.');
         }
     }

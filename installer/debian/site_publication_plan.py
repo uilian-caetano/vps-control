@@ -18,11 +18,13 @@ class PublicationTarget:
     created_at: int
     site: SiteSpec
     names: tuple[str, ...]
+    runtime: str = "php"
 
     def __post_init__(self):
         if (type(self.id) is not int or self.id < 1 or type(self.created_at) is not int
                 or self.created_at < 1 or not isinstance(self.site,SiteSpec)
-                or not isinstance(self.names,tuple) or not 1 <= len(self.names) <= 10):
+                or not isinstance(self.names,tuple) or not 1 <= len(self.names) <= 10
+                or self.runtime not in ("php","python-wsgi","python-asgi")):
             raise ValueError("inventario invalido")
         names=tuple(sorted(domain_name(name,local=self.site.local) for name in self.names))
         if names != self.names or len(set(names)) != len(names) or self.site.domain not in names:
@@ -32,6 +34,7 @@ class PublicationTarget:
     def fingerprint(self):
         value={"id":self.id,"created_at":self.created_at,"slug":self.site.slug,
                "domain":self.site.domain,"local":self.site.local,"names":self.names}
+        if self.runtime!="php":value["runtime"]=self.runtime
         return hashlib.sha256(json.dumps(value,sort_keys=True,separators=(",",":")).encode("ascii")).hexdigest()
 
 
@@ -43,7 +46,7 @@ def next_stage(target, state, *, account, dns, http, ssl):
     exact domain set and current certificate validity. Local sites stop after
     reservation and never contact Cloudflare/ACME.
     """
-    if not isinstance(target,PublicationTarget) or state not in ("draft","reserved","active"):
+    if not isinstance(target,PublicationTarget) or target.runtime!="php" or state not in ("draft","reserved","active"):
         raise ValueError("estado de publicacao invalido")
     if any(type(v) is not bool for v in (account,dns,http,ssl)):
         raise ValueError("evidencias invalidas")

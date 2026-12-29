@@ -19,7 +19,7 @@ final class Authentication
     public function __construct(private PDO $database, private ?Mfa $mfa = null)
     {
         $version = PanelDatabase::version($database);
-        if (!in_array($version, $mfa === null ? [2] : [3, 4, 5], true)) {
+        if (!in_array($version, $mfa === null ? [2] : [3, 4, 5, 6], true)) {
             throw new RuntimeException('Migração de sessões pendente.');
         }
         $this->audit = $version >= 4;

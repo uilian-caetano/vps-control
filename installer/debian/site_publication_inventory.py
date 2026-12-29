@@ -13,11 +13,12 @@ from site_public_policy import eligible
 
 
 def snapshot(db,slug):
-    row=db.execute("SELECT id,created_at,primary_domain,local_only,state FROM sites WHERE slug=?",(slug,)).fetchone()
+    column="runtime" if db.execute("PRAGMA user_version").fetchone()[0]==6 else "'php' AS runtime"
+    row=db.execute("SELECT id,created_at,primary_domain,local_only,state,"+column+" FROM sites WHERE slug=?",(slug,)).fetchone()
     require(row is not None and row[3] in (0,1) and row[4] in ("draft","reserved","active"),"site inexistente ou invalido")
     site=SiteSpec(slug,row[2],local=bool(row[3]))
     names=tuple(v[0] for v in db.execute("SELECT domain FROM site_domains WHERE site_id=? ORDER BY domain LIMIT 11",(row[0],)))
-    target=PublicationTarget(row[0],row[1],site,names)
+    target=PublicationTarget(row[0],row[1],site,names,row[5])
     occupied={v[0] for v in db.execute("SELECT domain FROM site_domains WHERE site_id!=?",(row[0],))}
     require(not set(names)&occupied,"dominio ocupado")
     return target,row[4],occupied
@@ -99,6 +100,7 @@ def inspect(slug):
     import activate_hosting_site as hosting
     from provision_site_account import manifest_path
     target,state,occupied=load(slug)
+    require(target.runtime=="php","publicacao Python ainda indisponivel")
     account=os.path.lexists(manifest_path(slug))
     if account:hosting.verify_account(target.site)
     if target.site.local or state=="draft":dns,http,ssl=False,False,False

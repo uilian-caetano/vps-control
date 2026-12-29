@@ -38,3 +38,13 @@ class PublicationPlanTests(unittest.TestCase):
         self.assertNotEqual(t.fingerprint,PublicationTarget(t.id,t.created_at+1,t.site,t.names).fingerprint)
         self.assertNotEqual(t.fingerprint,PublicationTarget(t.id,t.created_at,t.site,("alias.example.net",t.site.domain)).fingerprint)
         with self.assertRaises(ValueError):PublicationTarget(t.id,t.created_at,t.site,("alias.example.net",))
+
+    def test_runtime_bound_identity_without_legacy_drift(self):
+        t=self.target()
+        self.assertEqual(t.fingerprint,"0fde535504477067730485198515d85dca8c0fb35e52214f4a46cbdc0a58be12")
+        for runtime in ("python-wsgi","python-asgi"):
+            candidate=PublicationTarget(t.id,t.created_at,t.site,t.names,runtime)
+            self.assertNotEqual(candidate.fingerprint,t.fingerprint)
+            with self.assertRaises(ValueError):next_stage(candidate,"draft",account=False,dns=False,http=False,ssl=False)
+        self.assertNotEqual(PublicationTarget(t.id,t.created_at,t.site,t.names,"python-wsgi").fingerprint,
+                            PublicationTarget(t.id,t.created_at,t.site,t.names,"python-asgi").fingerprint)
