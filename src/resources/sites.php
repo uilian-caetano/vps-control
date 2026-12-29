@@ -10,7 +10,7 @@ $name=html($session['username']);
 $sites=SiteInventory::list($database);
 $tlsStatus=$tab==='sites'?\VpsControl\SiteDataJobs::tlsStatus($database,$sites):[];
 $publicationStatus=$tab==='sites'?\VpsControl\SiteDataJobs::publicationStatus($database,$sites):[];
-$tabs=['sites'=>'Sites','domains'=>'Domínios','files'=>'Arquivos','sqlite'=>'Bancos de dados','python'=>'Python','cloudflare'=>'Cloudflare','updates'=>'Atualizações'];
+$tabs=['sites'=>'Sites','domains'=>'Domínios','files'=>'Arquivos','sftp'=>'SFTP','sqlite'=>'Bancos de dados','python'=>'Python','cloudflare'=>'Cloudflare','updates'=>'Atualizações'];
 $states=['draft'=>'Rascunho','reserved'=>'Conta criada','active'=>'Publicado'];
 $release=html(panelReleaseLabel());
 $activeBuild=trim((string)@file_get_contents(dirname(__DIR__,2).'/BUILD'));
@@ -144,6 +144,46 @@ if (isset($_GET['qa_job'])) {
 <label>Novo endereço <input name="domain" required maxlength="253" placeholder="www.exemplo.com.br"></label><button>Vincular endereço</button></form><?php endif ?></article>
 <?php elseif($tab==='files'||$tab==='sqlite'): ?>
 <article><?= siteDataPanel($database,$session,$tab) ?></article>
+<?php elseif($tab==='sftp'): ?>
+<article id="sftp" data-live-panel="sftp"><h2>Acesso SFTP aos sites</h2>
+<p class="muted">Cada conta tem acesso apenas à pasta pública do próprio site, sem terminal SSH. Esta versão de homologação usa exclusivamente o endereço local 127.0.0.1:2222; ainda não aceita acesso externo.</p>
+<?php
+$sftpState=null;$sftpBusy=false;
+if(isset($_GET['sftp_job'])||isset($_GET['sftp_proof'])) {
+    try {
+        $sftpState=\VpsControl\SiteDataJobs::sftpStatus($_GET['sftp_job']??null,$_GET['sftp_proof']??null,$session);
+        $sftpBusy=in_array($sftpState,['queued','running'],true);
+        echo '<p role="status">'.html(['queued'=>'Na fila','running'=>'Em execução','done'=>'Concluído','failed'=>'Falha','review'=>'Revisão necessária','unknown'=>'Resultado indisponível'][$sftpState]).'</p>';
+    } catch(Throwable) {echo '<p role="status">Consulta indisponível.</p>';}
+}
+$sftpSites=array_filter($sites,static fn($site)=>in_array($site['state'],['reserved','active'],true));
+$sftpInfo=\VpsControl\SiteDataJobs::sftpInfo($sftpSites);
+?>
+<span hidden data-live-pending="<?= $sftpBusy?'1':'0' ?>"></span>
+<p class="muted" data-live-notice aria-live="polite">O status é atualizado automaticamente.</p>
+<?php if(!$sftpSites): ?><p>Crie um domínio ou subdomínio primeiro.</p>
+<?php elseif($sftpInfo===null): ?><p role="status">SFTP indisponível: serviço ainda não homologado ou exige revisão.</p>
+<?php else: ?>
+<div class="table-wrap"><table><thead><tr><th>Site</th><th>Usuário</th><th>Chave pública</th><th>Ações</th></tr></thead><tbody>
+<?php foreach($sftpSites as $s): $registered=isset($sftpInfo[$s['slug']]); ?>
+<tr><td><?= html($s['primary_domain']) ?></td><td><code><?= html('vps-site-'.$s['slug']) ?></code><br><small>/public</small></td>
+<td><span class="badge <?= $registered?'active':'reserved' ?>"><?= $registered?'Chave cadastrada':'Sem chave' ?></span><?php if($registered): ?><br><small><?= html($sftpInfo[$s['slug']]) ?></small><?php endif ?></td>
+<td><?php if(!$sftpBusy): ?>
+<details><summary><?= $registered?'Trocar chave':'Cadastrar chave' ?></summary>
+<form method="post" action="/sites?tab=sftp"><input type="hidden" name="csrf" value="<?= $token ?>"><input type="hidden" name="operation" value="sftp.submit"><input type="hidden" name="action" value="grant"><input type="hidden" name="slug" value="<?= html($s['slug']) ?>">
+<label>Chave pública Ed25519 <textarea name="public_key" required maxlength="500" rows="3" spellcheck="false" autocomplete="off" placeholder="ssh-ed25519 AAAA..."></textarea></label>
+<p class="muted">Cole somente a chave pública. Nunca envie sua chave privada. A troca invalida a chave anterior, e a operação aguarda o encerramento de sessões ativas.</p>
+<label><input type="checkbox" name="confirm" value="yes" required> Confirmo o acesso SFTP a <?= html($s['primary_domain']) ?>.</label>
+<label>Código TOTP <input name="code" required maxlength="6" pattern="[0-9]{6}" inputmode="numeric" autocomplete="one-time-code"></label><button><?= $registered?'Trocar chave':'Cadastrar chave' ?></button></form></details>
+<?php if($registered): ?><details><summary>Revogar acesso</summary>
+<form method="post" action="/sites?tab=sftp"><input type="hidden" name="csrf" value="<?= $token ?>"><input type="hidden" name="operation" value="sftp.submit"><input type="hidden" name="action" value="revoke"><input type="hidden" name="slug" value="<?= html($s['slug']) ?>">
+<p>Remove apenas a chave SFTP. Os arquivos do site são preservados.</p>
+<label>Confirme o domínio <?= html($s['primary_domain']) ?> <input name="domain_confirm" required maxlength="253" autocomplete="off" spellcheck="false"></label>
+<label><input type="checkbox" name="confirm" value="yes" required> Confirmo a revogação deste acesso.</label>
+<label>Código TOTP <input name="code" required maxlength="6" pattern="[0-9]{6}" inputmode="numeric" autocomplete="one-time-code"></label><button>Revogar acesso</button></form></details><?php endif ?>
+<?php else: ?><small>Aguarde a operação atual.</small><?php endif ?></td></tr>
+<?php endforeach ?></tbody></table></div>
+<?php endif ?></article>
 <?php elseif($tab==='python'): ?>
 <article><h2>Aplicações Python</h2><p class="muted">Ative somente uma aplicação com unidades Python instaladas previamente.</p>
 <?php if(!$sites): ?><p>Adicione um site primeiro.</p><?php else: ?>
@@ -153,5 +193,5 @@ if (isset($_GET['qa_job'])) {
 <details><summary>Consultar ativação</summary><form method="post" action="/sites?tab=python"><input type="hidden" name="csrf" value="<?= $token ?>"><input type="hidden" name="operation" value="python.status"><label>Protocolo <input name="job" required maxlength="36"></label><button>Consultar</button></form></details></article>
 <?php endif ?>
 <footer><?= $release ?></footer></main>
-<?php if(in_array($tab,['sites','updates','files','sqlite'],true)): ?><script nonce="<?= $nonce ?>"><?php readfile(__DIR__.'/site_status_poll.js'); ?></script><?php endif ?>
+<?php if(in_array($tab,['sites','updates','files','sqlite','sftp'],true)): ?><script nonce="<?= $nonce ?>"><?php readfile(__DIR__.'/site_status_poll.js'); ?></script><?php endif ?>
 </body></html>

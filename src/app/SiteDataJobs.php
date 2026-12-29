@@ -268,6 +268,68 @@ final class SiteDataJobs
         return ['slug'=>$slug,'action'=>'publish','fingerprint'=>$site['fingerprint'],'retry'=>$retry];
     }
 
+    public static function sftpKey(mixed $key): string
+    {
+        if (!is_string($key)||strlen($key)<40||strlen($key)>500||str_contains($key,"\0")||strpbrk($key,"\r\n\t")!==false) throw new \DomainException('Informe uma chave pública Ed25519 em uma única linha.');
+        $parts=preg_split('/ +/',trim($key));
+        if (count($parts)<2||$parts[0]!=='ssh-ed25519'||!preg_match('/\A[A-Za-z0-9+\/]+={0,2}\z/D',$parts[1])) throw new \DomainException('Somente chaves públicas Ed25519.');
+        $raw=base64_decode($parts[1],true);
+        if (!is_string($raw)||strlen($raw)!==51||substr($raw,0,19)!==(pack('N',11).'ssh-ed25519'.pack('N',32))) throw new \DomainException('Formato de chave pública inválido.');
+        return 'ssh-ed25519 '.base64_encode($raw);
+    }
+
+    public static function sftpInfo(array $sites): ?array
+    {
+        $slugs=array_column(array_filter($sites,static fn($site)=>in_array($site['state'],['reserved','active'],true)),'slug');
+        if (!$slugs) return [];
+        $found=[];
+        try {
+            foreach(array_chunk($slugs,20) as $batch) {
+                foreach($batch as $slug) SiteInventory::slug($slug);
+                $value=self::request('sftp.info',['slugs'=>$batch]);
+                if (($value['available']??null)!==true||!is_array($value['records']??null)||count($value['records'])>count($batch)) return null;
+                foreach($value['records'] as $entry) {
+                    if (!is_array($entry)||!is_string($entry['slug']??null)||!in_array($entry['slug'],$batch,true)
+                        ||isset($found[$entry['slug']])||!is_string($entry['fingerprint']??null)||!preg_match('/\ASHA256:[A-Za-z0-9+\/]{43}\z/D',$entry['fingerprint'])) return null;
+                    $found[$entry['slug']]=$entry['fingerprint'];
+                }
+            }
+            return $found;
+        } catch (\Throwable) {return null;}
+    }
+
+    public static function sftpParams(\PDO $db,array $post): array
+    {
+        $action=$post['action']??null;$slug=$post['slug']??null;
+        if (!in_array($action,['grant','revoke'],true)||!is_string($slug)||($post['confirm']??null)!=='yes') throw new \DomainException('Confirmação obrigatória.');
+        $site=SiteInventory::publicationTarget($db,$slug);
+        if (!in_array($site['state'],['reserved','active'],true)) throw new \DomainException('A conta do site ainda não foi criada.');
+        $params=['action'=>$action,'slug'=>$slug,'fingerprint'=>$site['fingerprint']];
+        if ($action==='grant') $params['key']=self::sftpKey($post['public_key']??null);
+        else self::removalParams($db,$post); // exact domain confirmation, no removal submitted
+        return $params;
+    }
+
+    public static function sftpProof(string $job,array $session): string
+    {
+        return hash_hmac('sha256','sftp:'.$job,$session['csrf_token']);
+    }
+
+    public static function sftpSubmit(array $params): string
+    {
+        $reply=self::request('sftp.submit',$params);
+        if (($reply['status']??null)!=='queued'||!is_string($reply['request_id']??null)) throw new \RuntimeException();
+        return $reply['request_id'];
+    }
+
+    public static function sftpStatus(mixed $job,mixed $proof,array $session): string
+    {
+        if (!is_string($job)||!preg_match('/\A[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\z/D',$job)
+            ||!is_string($proof)||!hash_equals(self::sftpProof($job,$session),$proof)) throw new \DomainException();
+        $value=self::request('sftp.status',['id'=>$job])['status']??null;
+        return in_array($value,['queued','running','done','failed','review','unknown'],true)?$value:'unknown';
+    }
+
     public static function hostingProof(string $job,array $session): string
     {
         return hash_hmac('sha256','hosting:'.$job,$session['csrf_token']);
@@ -391,7 +453,7 @@ final class SiteDataJobs
                 throw new SiteDataRequestException($message);
             }
             if (!is_array($reply['result']??null)) throw new \RuntimeException();
-            if (in_array($operation,['site.data.submit','hosting.submit','qa.submit'],true) && ($reply['result']['request_id']??null)!==$id) throw new \RuntimeException();
+            if (in_array($operation,['site.data.submit','hosting.submit','qa.submit','sftp.submit'],true) && ($reply['result']['request_id']??null)!==$id) throw new \RuntimeException();
             return $reply['result'];
         } finally { fclose($socket); }
     }

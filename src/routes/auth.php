@@ -114,9 +114,10 @@ function sitesPage(PDO $database, array $session, ?string $message = null, int $
     $navigation=panelNavigation('sites');
     header('Cache-Control: no-store');
     $tab=$_GET['tab']??'sites';
-    if (!is_string($tab)||!in_array($tab,['sites','domains','files','sqlite','python','cloudflare','updates'],true)) $tab='sites';
+    if (!is_string($tab)||!in_array($tab,['sites','domains','files','sqlite','sftp','python','cloudflare','updates'],true)) $tab='sites';
     $operation=$_POST['operation']??null;
     if ($operation==='qa.submit'||isset($_GET['qa_job'])) $tab='updates';
+    elseif ($operation==='sftp.submit'||isset($_GET['sftp_job'])) $tab='sftp';
     elseif ($operation==='domain.add') $tab='domains';
     elseif ($operation==='python.activate'||$operation==='python.status') $tab='python';
     elseif ($operation==='data.submit') $tab=($_POST['kind']??null)==='sqlite'?'sqlite':'files';
@@ -439,6 +440,25 @@ function authRequest(string $path, string $method): void
                 redirectTo('/sites?tab=updates&qa_job='.$job.'&qa_proof='.\VpsControl\SiteDataJobs::qaProof($job,$session));
             } catch (Throwable) {sitesPage($connection,$session,'Atualização QA recusada ou indisponível.',409);}
             finally {unset($_POST['github_token']);}
+            return;
+        }
+        if (($_POST['operation']??null)==='sftp.submit') {
+            try {
+                $params=\VpsControl\SiteDataJobs::sftpParams($connection,$_POST);
+                $site=\VpsControl\SiteInventory::publicationTarget($connection,$params['slug']);
+                $info=\VpsControl\SiteDataJobs::sftpInfo([$site]);
+                if ($info===null) throw new DomainException('SFTP ainda indisponível ou requer revisão.');
+                if (temporarilyLimited($limits->factor($session['username'],$origin,$now,(int)$session['administrator_id']))) return;
+                $code=$_POST['code']??null;
+                if (!is_string($code)||!preg_match('/\A[0-9]{6}\z/D',$code)||!$mfa->authorizeComponent($session,$code,$now)) {
+                    sitesPage($connection,$session,'TOTP inválido ou reutilizado.',401);return;
+                }
+                $job=\VpsControl\SiteDataJobs::sftpSubmit($params);
+                error_log('VPS Control: SFTP administrator='.(int)$session['administrator_id'].' job='.$job.' action='.$params['action'].' slug='.$params['slug']);
+                redirectTo('/sites?tab=sftp&sftp_job='.$job.'&sftp_proof='.\VpsControl\SiteDataJobs::sftpProof($job,$session).'#sftp');
+            } catch (Throwable $error) {
+                sitesPage($connection,$session,\VpsControl\SiteDataJobs::userError($error,'Operação SFTP recusada. Confira o estado do serviço.'),409);
+            } finally {unset($_POST['public_key']);}
             return;
         }
         if (($_POST['operation']??null)==='hosting.submit') {

@@ -8,7 +8,7 @@ import os
 from pathlib import Path
 import stat
 
-from site_hosting_transaction import directory,require,sync_directory,digest,journal
+from site_hosting_transaction import directory,require,sync_directory,digest,journal,create
 from site_specs import SiteSpec
 
 
@@ -72,7 +72,7 @@ def verify_renewal(candidate,*,renewal_dir=Path("/etc/letsencrypt/renewal")):
 
 
 def disable_renewal(candidate,backup,*,renewal_dir=Path("/etc/letsencrypt/renewal")):
-    """Move exact renewal metadata into root-private same-filesystem history.
+    """Copy exact renewal metadata into root-private history, then unlink source.
 
     Verify certificate lineage separately before calling. Hold certbot_locks
     throughout. The backup folder is unique and private; live/archive stay.
@@ -80,16 +80,25 @@ def disable_renewal(candidate,backup,*,renewal_dir=Path("/etc/letsencrypt/renewa
     backup=Path(backup);directory(backup,private=True)
     path,data,info=verify_renewal(candidate,renewal_dir=renewal_dir)
     saved=backup/"renewal.conf";record=backup/"renewal.json"
-    require(not os.path.lexists(saved) and not os.path.lexists(record) and backup.stat().st_dev==info.st_dev,"destino de renovacao ocupado ou em outro filesystem")
+    require(not os.path.lexists(saved) and not os.path.lexists(record),"destino de renovacao ocupado")
     value={"slug":candidate["slug"],"status":"preparing","sha256":digest(data),"inode":info.st_ino}
     journal(record,value,initial=True)
     try:
         current,same=read_renewal(path)
         require(current==data and (same.st_dev,same.st_ino)==(info.st_dev,info.st_ino),"renovacao mudou")
-        os.rename(path,saved);sync_directory(renewal_dir);sync_directory(backup)
+        # The worker's systemd sandbox can mount /etc and /var/lib as
+        # separate writable bind boundaries, even with the same st_dev.
+        # A durable, byte-exact private copy avoids cross-mount rename.
+        create(saved,data,0o600);sync_directory(backup)
         check,after=read_renewal(saved)
-        require(not os.path.lexists(path) and check==data and (after.st_dev,after.st_ino)==(info.st_dev,info.st_ino),"desativacao nao comprovada")
-        journal(record,{**value,"status":"disabled"})
+        require(check==data and (after.st_dev,after.st_ino)!=(info.st_dev,info.st_ino),"backup renovacao divergente")
+        journal(record,{**value,"status":"copied","backup_inode":after.st_ino})
+        current,same=read_renewal(path)
+        require(current==data and (same.st_dev,same.st_ino)==(info.st_dev,info.st_ino),"renovacao mudou antes de desativar")
+        path.unlink();sync_directory(renewal_dir)
+        check,final=read_renewal(saved)
+        require(not os.path.lexists(path) and check==data and (final.st_dev,final.st_ino)==(after.st_dev,after.st_ino),"desativacao nao comprovada")
+        journal(record,{**value,"status":"disabled","backup_inode":after.st_ino})
     except BaseException:
         journal(record,{**value,"status":"review"});raise
     return "disabled"

@@ -122,7 +122,7 @@ try {
     ensure(preg_match('/\A[a-z][a-z0-9-]{1,18}[a-z0-9]\z/D',SiteInventory::suggestSlug($db,'12loja.exemplo.com.br',false))===1,'Nome numérico inválido.');
     ensure(str_contains($page,'Adicionar site')&&str_contains($page,'Domínio')&&str_contains($page,'Subdomínio')
         &&str_contains($page,'Opções avançadas')&&str_contains($page,'name="code"')&&str_contains($page,'name="confirm"')&&!str_contains($page,'Ativar aplicação Python preparada'),'Tela principal não simplificada.');
-    foreach(['domains'=>'Vincular outro endereço','files'=>'Arquivos','sqlite'=>'Bancos de dados SQLite','python'=>'Aplicações Python','cloudflare'=>'Integração Cloudflare'] as $tab=>$title) {
+    foreach(['domains'=>'Vincular outro endereço','files'=>'Arquivos','sqlite'=>'Bancos de dados SQLite','sftp'=>'Acesso SFTP aos sites','python'=>'Aplicações Python','cloudflare'=>'Integração Cloudflare'] as $tab=>$title) {
         $_GET['tab']=$tab;
         ob_start();
         sitesPage($db,['username'=>'admin-test','csrf_token'=>'synthetic-csrf']);
@@ -133,6 +133,24 @@ try {
     }
     unset($_GET['tab']);
     $db->exec("UPDATE sites SET state='reserved' WHERE slug='fase4a'");
+    $key='ssh-ed25519 '.base64_encode(pack('N',11).'ssh-ed25519'.pack('N',32).str_repeat('a',32));
+    ensure(\VpsControl\SiteDataJobs::sftpKey($key.' fixture')===$key,'Chave publica nao canonizada.');
+    foreach ([$key."\n".$key,'ssh-rsa '.substr($key,12),'command="id" '.$key,'ssh-ed25519 AAAA',$key."\0"] as $invalidKey) {
+        try {\VpsControl\SiteDataJobs::sftpKey($invalidKey);throw new RuntimeException('Chave insegura aceita.');}catch(DomainException){}
+    }
+    $grant=\VpsControl\SiteDataJobs::sftpParams($db,['action'=>'grant','slug'=>'fase4a','confirm'=>'yes','public_key'=>$key.' fixture']);
+    ensure($grant===['action'=>'grant','slug'=>'fase4a','fingerprint'=>$pub['fingerprint'],'key'=>$key],'Grant sem fingerprint correto.');
+    $revoke=\VpsControl\SiteDataJobs::sftpParams($db,['action'=>'revoke','slug'=>'fase4a','confirm'=>'yes','domain_confirm'=>'fase4a.test']);
+    ensure($revoke===['action'=>'revoke','slug'=>'fase4a','fingerprint'=>$pub['fingerprint']],'Revogacao SFTP invalida.');
+    foreach ([['action'=>'revoke','slug'=>'fase4a','confirm'=>'yes','domain_confirm'=>'fase4b.test'],
+        ['action'=>'grant','slug'=>'fase4b','confirm'=>'yes','public_key'=>$key],
+        ['action'=>'grant','slug'=>'fase4a','confirm'=>'no','public_key'=>$key]] as $invalidSftp) {
+        try {\VpsControl\SiteDataJobs::sftpParams($db,$invalidSftp);throw new RuntimeException('SFTP incorreto aceito.');}catch(DomainException){}
+    }
+    ensure(\VpsControl\SiteDataJobs::sftpProof($job,$session)!==\VpsControl\SiteDataJobs::hostingProof($job,$session),'Provas SFTP nao separadas.');
+    $_GET['tab']='sftp';ob_start();sitesPage($db,['username'=>'admin-test','csrf_token'=>'synthetic-csrf']);$sftpPage=ob_get_clean();unset($_GET['tab']);
+    ensure(str_contains($sftpPage,'127.0.0.1:2222')&&str_contains($sftpPage,'data-live-panel="sftp"'),'SFTP QA sem estado/limite exibido.');
+
     try {
         \VpsControl\SiteDataJobs::hostingParams($db,['slug'=>'fase4a','action'=>'dns-create']);
         throw new RuntimeException('DNS Cloudflare aceitou site local.');

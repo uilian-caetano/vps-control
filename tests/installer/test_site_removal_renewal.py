@@ -1,8 +1,10 @@
-import sys
+import sys,os,json,tempfile
+from unittest.mock import patch
 from pathlib import Path
 import unittest
 sys.path.insert(0,str(Path(__file__).resolve().parents[2]/"installer/debian"))
 from site_removal_renewal import renewal_matches
+import site_removal_renewal as renewal
 
 class RenewalPolicyTests(unittest.TestCase):
     def setUp(self):
@@ -20,3 +22,29 @@ class RenewalPolicyTests(unittest.TestCase):
     def test_refuse_additional_names(self):
         self.config["renewalparams"]["webroot_map"]["other.example.net"]=self.c["webroot"]
         with self.assertRaises(RuntimeError):renewal_matches(self.c,self.config)
+
+
+    def test_backup_persisted_before_source_unlink(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);source=root/'renewal';source.mkdir(mode=0o700);backup=root/'history';backup.mkdir(mode=0o700)
+            path=source/'vps-control-alpha.conf';data=b'fixture renewal only';path.write_bytes(data);path.chmod(0o600);info=path.stat()
+            def read(p):return p.read_bytes(),p.stat()
+            with patch.object(renewal,'verify_renewal',return_value=(path,data,info)),patch.object(renewal,'read_renewal',side_effect=read):
+                self.assertEqual(renewal.disable_renewal(self.c,backup,renewal_dir=source),'disabled')
+            self.assertFalse(path.exists());self.assertEqual((backup/'renewal.conf').read_bytes(),data)
+            self.assertEqual((backup/'renewal.conf').stat().st_mode&0o777,0o600)
+            self.assertEqual(json.loads((backup/'renewal.json').read_text())['status'],'disabled')
+
+    def test_unlink_failure_keeps_source_and_exact_backup(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);source=root/'renewal';source.mkdir(mode=0o700);backup=root/'history';backup.mkdir(mode=0o700)
+            path=source/'vps-control-alpha.conf';data=b'fixture renewal only';path.write_bytes(data);path.chmod(0o600);info=path.stat()
+            real_unlink=Path.unlink
+            def deny(target,*args,**kwargs):
+                if target==path:raise OSError('injected failure')
+                return real_unlink(target,*args,**kwargs)
+            def read(p):return p.read_bytes(),p.stat()
+            with patch.object(renewal,'verify_renewal',return_value=(path,data,info)),patch.object(renewal,'read_renewal',side_effect=read),patch.object(Path,'unlink',deny):
+                with self.assertRaises(OSError):renewal.disable_renewal(self.c,backup,renewal_dir=source)
+            self.assertEqual(path.read_bytes(),data);self.assertEqual((backup/'renewal.conf').read_bytes(),data)
+            self.assertEqual(json.loads((backup/'renewal.json').read_text())['status'],'review')
