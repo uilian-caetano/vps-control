@@ -49,6 +49,29 @@ class CloudflareTests(unittest.TestCase):
         self.assertEqual(proofs[0]["zone_id"],"a"*32)
         self.assertEqual(proofs[0]["name"],self.site.domain)
 
+    def test_delete_only_exact_owned_id(self):
+        owned={"id":"b"*32,"zone_id":"a"*32,"type":"A","name":self.site.domain,"content":"8.8.8.8","ttl":300,"proxied":False}
+        self.records=[{k:v for k,v in owned.items() if k!="zone_id"},{"id":"c"*32,"name":self.site.domain,"type":"TXT","content":"keep"}]
+        def fake_delete(method,suffix,query=None,body=None):
+            if method!="DELETE":return self.fake(method,suffix,query,body)
+            self.calls.append((method,suffix));self.records=[r for r in self.records if r.get("id")!=owned["id"]]
+            return {"result":{"id":owned["id"]}}
+        with patch.object(self.client,"_request",side_effect=fake_delete):
+            with self.assertRaises(ValueError):self.client.delete_owned(self.site,self.ips,owned)
+            self.assertEqual(self.client.delete_owned(self.site,self.ips,owned,confirm=True),"deleted")
+            self.assertEqual(self.client.delete_owned(self.site,self.ips,owned,confirm=True),"already_absent")
+        self.assertEqual(self.records,[{"id":"c"*32,"name":self.site.domain,"type":"TXT","content":"keep"}])
+        self.assertEqual(self.calls.count(("DELETE","/dns_records/"+owned["id"])),1)
+
+    def test_delete_changed_or_preexisting_records_preserved(self):
+        owned={"id":"b"*32,"zone_id":"a"*32,"type":"A","name":self.site.domain,"content":"8.8.8.8","ttl":300,"proxied":False}
+        self.records=[{**{k:v for k,v in owned.items() if k!="zone_id"},"ttl":120}]
+        with patch.object(self.client,"_request",side_effect=self.fake):
+            with self.assertRaises(CloudflareError):self.client.delete_owned(self.site,self.ips,owned,confirm=True)
+            self.records=[{**{k:v for k,v in owned.items() if k!="zone_id"},"id":"c"*32}]
+            self.assertEqual(self.client.delete_owned(self.site,self.ips,owned,confirm=True),"already_absent")
+        self.assertFalse(any(method=="DELETE" for method,_ in self.calls))
+
     def test_conflicts_are_never_overwritten(self):
         for record in [
             {"type": "A", "name": self.site.domain, "content": "1.1.1.1", "proxied": False},

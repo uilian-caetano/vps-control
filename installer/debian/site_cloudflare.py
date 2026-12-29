@@ -136,3 +136,34 @@ class Cloudflare:
         if self.plan(site, approved_ips):
             raise CloudflareError("inventario DNS alterado durante criacao")
         return created
+
+
+    def delete_owned(self,site,approved_ips,owned,*,confirm=False):
+        """Delete only a previously recorded exact DNS-only A/AAAA identity.
+
+        Caller verifies private ownership fingerprint and explicit removal consent.
+        A matching value with a different ID is not owned. A changed record is
+        never overwritten or deleted. An uncertain response requires review.
+        """
+        from site_dns_ownership import KEYS,removal_match
+        if (confirm is not True or not isinstance(site,SiteSpec) or site.local
+                or not isinstance(owned,dict) or set(owned)!=KEYS or owned["zone_id"]!=self._zone_id
+                or owned["name"]!=site.domain or not isinstance(owned["id"],str) or not _ID.fullmatch(owned["id"])
+                or owned["proxied"] is not False or type(owned["ttl"]) is not int or owned["ttl"]!=300
+                or not isinstance(approved_ips,set) or not isinstance(owned["content"],str) or owned["content"] not in approved_ips):
+            raise ValueError("remocao DNS nao autorizada")
+        ip=ipaddress.ip_address(owned["content"])
+        if not ip.is_global or str(ip)!=owned["content"] or owned["type"]!=("A" if ip.version==4 else "AAAA"):
+            raise ValueError("registro DNS divergente")
+        self.verify_zone()
+        records=self.records(site.domain)
+        matches=[record for record in records if record.get("id")==owned["id"]]
+        if not matches:return "already_absent"
+        if len(matches)!=1 or not removal_match(owned,matches[0]):
+            raise CloudflareError("registro DNS alterado; revisar manualmente")
+        result=self._request("DELETE","/dns_records/"+owned["id"]).get("result")
+        if not isinstance(result,dict) or result.get("id")!=owned["id"]:
+            raise CloudflareError("remocao inconclusiva; revisar antes de repetir")
+        if any(record.get("id")==owned["id"] for record in self.records(site.domain)):
+            raise CloudflareError("remocao nao confirmada; revisar manualmente")
+        return "deleted"

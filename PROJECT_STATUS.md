@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Exclusao DNS com propriedade exata - build 000136
+
+Primeira fronteira da remocao: metodo Cloudflare exige confirmacao, zona/site/IP/ID/TTL/proxy iguais a prova de propriedade, reconsulta antes e apos DELETE, preserva registro alterado ou preexistente com outro ID, resposta incerta exige revisao. Testes apenas sinteticos; nenhum DELETE real e nenhuma exclusao via painel ainda. Proximo transacao de remocao que desativa recursos exclusivos e guarda arquivos em quarentena privada, tombstone UID e inventario.
+
 ## Contraste de links - build 000135
 
 Mantenedor observou links escuros no painel. Cores explicitas para links normais/visitados em tema claro e escuro, foco visivel e estado de navegacao preservado, nas telas Sites, admin e autenticacao. Teste de contraste numerico minimo 4.5:1 para fundos de conteudo, incluido no CI. Validacao local; aguardando homologacao junto das zonas DNS.
