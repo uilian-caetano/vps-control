@@ -250,7 +250,7 @@ final class SiteDataJobs
     {
         $params=self::removalParams($db,$post);$slug=$params['slug'];
         $site=SiteInventory::publicationTarget($db,$slug);
-        if ($site['state']!=='active'||(int)$site['local_only']!==0) throw new \DomainException('Remoção requer revisão manual.');
+        if ($site['runtime']!=='php'||$site['state']!=='active'||(int)$site['local_only']!==0) throw new \DomainException('Remoção requer revisão manual.');
         $values=self::request('hosting.publication-status',['slugs'=>[$slug]])['sites']??[];
         $status=self::publicationEntry($values[$slug]??null,$params['fingerprint'],time());
         if (($status['stage']??null)!=='remove'||($status['status']??null)!=='review') throw new \DomainException('Não existe uma remoção pendente de revisão.');

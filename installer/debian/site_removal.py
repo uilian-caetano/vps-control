@@ -55,7 +55,8 @@ def require_no_runtime(target):
            "/etc/systemd/system/vps-python-"+slug+".service","/etc/systemd/system/vps-python-"+slug+".socket",
            "/run/vps-python-"+slug+".sock","/etc/vps-control-sites/python/"+slug+".env",
            "/var/lib/vps-control-hosting/dns-owned/"+slug+".json","/var/lib/vps-control-hosting/"+slug+".json",
-           "/var/lib/vps-control-hosting/tls-"+slug+".json"]
+           "/var/lib/vps-control-hosting/tls-"+slug+".json",
+           "/var/lib/vps-control-hosting/python-runtime/"+slug+".json","/var/lib/vps-control-hosting/python-preparation/"+slug+".json"]
     require(all(not os.path.lexists(path) for path in paths),"recursos ativos requerem desativacao verificada")
 
 
@@ -76,16 +77,17 @@ def optional_runtime_absent(target):
     slug=target.site.slug
     paths=["/etc/systemd/system/vps-python-"+slug+".service","/etc/systemd/system/vps-python-"+slug+".socket",
            "/run/vps-python-"+slug+".sock","/etc/vps-control-sites/python/"+slug+".env",
-           "/var/lib/vps-control-python/"+slug+".json","/var/lib/vps-control-sftp/"+slug,
+           "/var/lib/vps-control-python/"+slug+".json","/var/lib/vps-control-hosting/python-runtime/"+slug+".json",
+           "/var/lib/vps-control-hosting/python-preparation/"+slug+".json","/var/lib/vps-control-sftp/"+slug,
            "/var/lib/vps-control-sftp/"+slug+".json"]
     require(all(not os.path.lexists(path) for path in paths),"runtime opcional exige adaptador de remocao")
 
 
-def publication_removable(pub,state,local):
+def publication_removable(pub,state,local,*,python=False):
     if pub is None:return True
-    if local:return state=="reserved" and pub["status"]=="done"
+    if local:return state=="reserved" and (pub["status"]=="done" or (python and pub["status"]=="failed" and pub["stage"]=="runtime"))
     if state=="active":return pub["status"]=="done" or (pub["status"]=="failed" and pub["stage"]=="ssl")
-    return pub["status"]=="failed" and pub["stage"] in {"reserve","dns","http"}
+    return pub["status"]=="failed" and pub["stage"] in ({"reserve","dns","http","runtime"} if python else {"reserve","dns","http"})
 
 
 def absent_public_http(target):
@@ -139,21 +141,30 @@ def remove_site(slug,fingerprint,job,*,public=True,expected_domain=None,resume=F
         account_fd=state_lock()
         try:
             target,state,occupied=load(slug);site=target.site
-            require(target.runtime=="php","remocao Python requer adaptador")
+            python=target.runtime!="php"
+            require(not python or not resume,"retomada Python requer revisao independente")
             require(target.fingerprint==fingerprint and (public or site.local) and (not site.local or state in {"draft","reserved"}),"identidade ou estado divergente")
             require(expected_domain is None or expected_domain==site.domain,"dominio principal nao confirmado")
             pub=PublicationJournal(target).read()
-            require(publication_removable(pub,state,site.local),"publicacao pendente ou incerta")
-            optional_runtime_absent(target)
+            require(publication_removable(pub,state,site.local,python=python),"publicacao pendente ou incerta")
+            if python:
+                from site_sftp_identity import require_revoked
+                require_revoked(site)
+            else:optional_runtime_absent(target)
             record_path=manifest_path(slug);record=None;gid=grp.getgrnam("www-data").gr_gid
             if state in {"reserved","active"}:
                 record=read_manifest(record_path);verify(site,record)
                 from site_removal_quarantine import expected_directory,no_nested_mounts
                 source=Path(site.root).parent;expected_directory(source,record["uid"],gid);expected_directory(Path(site.root),record["uid"],gid)
                 no_nested_mounts(source,Path("/proc/self/mountinfo").read_text(encoding="utf-8"))
-                if state!="active":require_idle_uid(record["uid"])
+                if state!="active" and not python:require_idle_uid(record["uid"])
             else:
                 require(not os.path.lexists(record_path) and not os.path.lexists(Path(site.root).parent),"rascunho possui recursos; revisar")
+            python_runtime=None
+            if python:
+                from site_python_removal import runtime_plan,public_resources,retire_runtime
+                from activate_python_http import syntax as python_syntax,reload_nginx as python_reload
+                python_runtime=runtime_plan(target,state,record)
             history=hosting.STATE/"removal";history.mkdir(mode=0o700,exist_ok=True);directory(history,private=True)
             path=history/(slug+".json");previous=None;backup=None
             if resume:
@@ -164,15 +175,22 @@ def remove_site(slug,fingerprint,job,*,public=True,expected_domain=None,resume=F
             else:require(not os.path.lexists(path),"remocao anterior exige revisao")
             with ExitStack() as locks:
                 runtime=None;dns=None;ips=None;renewal_review=None
-                if site.local:require_no_runtime(target)
+                if site.local:
+                    if python:
+                        absent_public_http(target);absent_certificate(slug)
+                        require(not os.path.lexists(hosting.STATE/"dns-owned"/(slug+".json")),"DNS publico em site local")
+                    else:require_no_runtime(target)
                 else:
                     from site_removal_public import resources,deactivate
                     from site_removal_renewal import certbot_locks,verify_renewal,disable_renewal,failed_rename_boundary
                     from site_removal_dns import prepare,apply
                     ips=hosting.read_ips()
                     if state=="active":
-                        hosting.services();hosting.syntax()
-                        runtime=resources(target,ips,occupied,disabled_backup=backup/"http" if resume else None)
+                        hosting.services()
+                        if python:
+                            python_syntax();runtime=public_resources(target,ips,occupied)
+                        else:
+                            hosting.syntax();runtime=resources(target,ips,occupied,disabled_backup=backup/"http" if resume else None)
                         if runtime["tls"] is not None:
                             locks.enter_context(certbot_locks())
                             from activate_hosting_tls import lineage
@@ -181,7 +199,10 @@ def remove_site(slug,fingerprint,job,*,public=True,expected_domain=None,resume=F
                         else:
                             require(not resume,"retomada sem TLS")
                             absent_certificate(slug)
-                    else:absent_public_http(target);absent_certificate(slug)
+                    else:
+                        if python:public_resources(target,ips,occupied,active=False)
+                        else:absent_public_http(target)
+                        absent_certificate(slug)
                     dns=prepare(target,ips)
                 require(load(slug)==(target,state,occupied),"inventario mudou antes de remover")
                 checkpoint={"slug":slug,"domain":site.domain,"fingerprint":fingerprint,"job":job,"status":"preparing","quarantine":None,
@@ -201,12 +222,26 @@ def remove_site(slug,fingerprint,job,*,public=True,expected_domain=None,resume=F
                         else:
                             backup=history/(slug+"."+job);backup.mkdir(mode=0o700);directory(backup,private=True)
                             # Keep certificate and renewal data until HTTP/FPM teardown proves safe.
-                            deactivate(runtime,backup/"http",syntax=hosting.syntax,reload_services=hosting.reload_services,
-                                       require_idle=lambda:wait_idle(record["uid"]))
+                            if python:
+                                deactivate(runtime,backup/"http",syntax=python_syntax,reload_services=python_reload,
+                                           require_idle=lambda:None)
+                                checkpoint["runtime"]="web-disabled";journal(path,checkpoint)
+                            else:
+                                deactivate(runtime,backup/"http",syntax=hosting.syntax,reload_services=hosting.reload_services,
+                                           require_idle=lambda:wait_idle(record["uid"]))
+                                checkpoint["runtime"]="disabled";journal(path,checkpoint)
+                        if python:
+                            retire_runtime(python_runtime,backup/"python")
+                            wait_idle(record["uid"])
                             checkpoint["runtime"]="disabled";journal(path,checkpoint)
                         if runtime["tls"] is not None:
                             disable_renewal(runtime["tls"],backup)
                             checkpoint["renewal"]="disabled";journal(path,checkpoint)
+                    if python and runtime is None and python_runtime["files"]:
+                        backup=history/(slug+"."+job);backup.mkdir(mode=0o700);directory(backup,private=True)
+                        retire_runtime(python_runtime,backup/"python")
+                        if record is not None:wait_idle(record["uid"])
+                        checkpoint["runtime"]="disabled";journal(path,checkpoint)
                     if dns is not None:
                         require(load(slug)==(target,state,occupied),"inventario mudou antes do DNS")
                         client,planned=dns;checkpoint["dns"]=apply(target,ips,client,planned,confirm=True);journal(path,checkpoint)

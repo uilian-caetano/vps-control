@@ -73,7 +73,7 @@ def deactivate(plan,backup,*,syntax,reload_services,require_idle):
     """
     backup=Path(backup);directory(backup.parent,private=True);backup.mkdir(mode=0o700);directory(backup,private=True)
     files=plan["files"];link=plan["link"];nginx=plan["nginx"]
-    require(len(files)==2 and nginx in files,"plano de desativacao invalido")
+    require(len(files)==(1 if plan.get("runtime")=="python" else 2) and nginx in files,"plano de desativacao invalido")
     for path,body in files.items():check_file(path,body)
     check_link(link,nginx)
     saved={path:backup/("nginx.conf" if path==nginx else "fpm.conf") for path in files}
