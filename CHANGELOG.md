@@ -1,5 +1,11 @@
 # Histórico de alterações
 
+## 0.4.0-alpha.1 · build 000078
+
+- Reserva de conta isolada a partir de rascunho local ou público validado, com domínios e aliases conferidos.
+- Reutiliza conta verificada em retomada; recusa manifesto ausente em inventário reservado.
+- CLI administrativa; publicação Nginx, DNS, SSL e integração web ainda pendentes.
+
 ## 0.4.0-alpha.1 · build 000077
 
 - Ajusta ensaios de carga ao bloqueio de identidades administrativas adicionais sem relaxar a política de segurança.

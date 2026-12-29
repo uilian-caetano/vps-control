@@ -46,6 +46,50 @@ class InventoryBindTests(unittest.TestCase):
                 bridge.commit(self.database, "fase4a", "other.test")
         self.assertEqual(self.state(), "draft")
 
+    def test_public_draft_requires_explicit_reservation(self):
+        with sqlite3.connect(self.database) as db:
+            db.execute("UPDATE sites SET primary_domain='alpha.example.com', local_only=0")
+            db.execute("UPDATE site_domains SET domain='alpha.example.com'")
+            db.execute("INSERT INTO site_domains VALUES (1, 'www.alpha.example.com')")
+        with self.assertRaises(RuntimeError):
+            bridge.draft(self.database, "fase4a")
+        site, state = bridge.draft(self.database, "fase4a", allow_public=True)
+        self.assertEqual((site.domain, site.local, state), ("alpha.example.com", False, "draft"))
+        with mock.patch.object(bridge, "safe_database"), mock.patch.object(bridge.os, "geteuid", return_value=986), \
+             mock.patch.object(bridge.pwd, "getpwnam") as account:
+            account.return_value.pw_uid = 986
+            with self.assertRaises(RuntimeError):
+                bridge.commit(self.database, "fase4a", site.domain)
+            self.assertEqual(self.state(), "draft")
+            bridge.commit(self.database, "fase4a", site.domain, local=False)
+        self.assertEqual(self.state(), "reserved")
+
+    def test_public_alias_with_reserved_tld_is_rejected(self):
+        with sqlite3.connect(self.database) as db:
+            db.execute("UPDATE sites SET primary_domain='alpha.example.com', local_only=0")
+            db.execute("UPDATE site_domains SET domain='alpha.example.com'")
+            db.execute("INSERT INTO site_domains VALUES (1, 'bad.test')")
+        with self.assertRaises(ValueError):
+            bridge.draft(self.database, "fase4a", allow_public=True)
+        with mock.patch.object(bridge, "safe_database"), mock.patch.object(bridge.os, "geteuid", return_value=986), \
+             mock.patch.object(bridge.pwd, "getpwnam") as account:
+            account.return_value.pw_uid = 986
+            with self.assertRaises(ValueError):
+                bridge.commit(self.database, "fase4a", "alpha.example.com", local=False)
+        self.assertEqual(self.state(), "draft")
+
+    def test_reserved_without_manifest_does_not_install(self):
+        with sqlite3.connect(self.database) as db:
+            db.execute("UPDATE sites SET state='reserved'")
+        with mock.patch.object(bridge, "safe_database"), mock.patch.object(bridge.os, "geteuid", return_value=0), \
+             mock.patch.object(bridge, "state_lock", return_value=0), \
+             mock.patch.object(bridge.os.path, "lexists", return_value=False), \
+             mock.patch.object(bridge.os, "close"), mock.patch.object(bridge, "install") as install:
+            with self.assertRaisesRegex(RuntimeError, "reserva sem manifesto"):
+                bridge.reserve(self.database, "fase4a")
+            install.assert_not_called()
+        self.assertEqual(self.state(), "reserved")
+
     def test_foreign_database_is_rejected(self):
         with sqlite3.connect(self.database) as db:
             db.execute("PRAGMA application_id=0")

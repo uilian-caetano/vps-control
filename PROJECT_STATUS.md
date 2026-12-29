@@ -1,6 +1,10 @@
 # Estado do projeto
 
-## Entrega experimental da Etapa 1 encerrada para QA · 0.4.0-alpha.1 · build 000077
+## Etapa 1 retomada para entrega agrupada · 0.4.0-alpha.1 · build 000078
+
+Build 000078: reserva administrativa de rascunhos locais ou públicos com validação de domínios e aliases, conta dedicada, associação transacional e retomada verificada. Testes de regressão e ensaio real no Debian descartável adicionados ao CI; resultado pendente. Próxima atividade: configuração genérica Nginx/PHP-FPM e integração com fila administrativa. A VPS de QA permanece na build 000074 por decisão do mantenedor; nenhuma modificação remota nesta entrega.
+
+CI da build 000077: quatro suítes aprovadas.
 
 Build 000077: corrige incompatibilidade dos ensaios de carga com a fronteira administrativa de 000076. As contas sintéticas adicionais autenticadas devem receber HTTP 403 nas rotas administrativas; o ensaio do dashboard usa duas sessões independentes do administrador único em banco descartável. O teste de login real com MFA do administrador continua no smoke de autenticação. Nenhuma permissão de produção foi ampliada. CI 000077 pendente. Publicação de sites, RBAC de hospedagem e atualização web assinada ainda pendentes.
 
