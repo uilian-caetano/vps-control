@@ -17,3 +17,4 @@ ProtectSystem=strict
 ReadWritePaths=-/srv/vps-control/sites -/var/lib/vps-control-sites -/var/lib/vps-control-agent-jobs /run/lock
 RestrictAddressFamilies=AF_UNIX
 CapabilityBoundingSet=CAP_SETUID CAP_SETGID CAP_DAC_OVERRIDE CAP_DAC_READ_SEARCH
+AmbientCapabilities=CAP_SETUID

@@ -29,6 +29,7 @@ class Maintenance(unittest.TestCase):
                      "agent/src/component_worker.py", "installer/debian/prepare_host.py",
                      "agent/src/site_data_worker.py", "agent/src/hosting_worker.py", "agent/src/server.py", "installer/debian/site_files.py", "installer/debian/site_sqlite.py",
              "installer/templates/vps-control-hosting-worker.service", "installer/templates/vps-control-hosting-worker.timer",
+             "installer/templates/vps-control-site-data-worker.service",
              "installer/debian/site_specs.py", "installer/debian/site_accounts.py", "installer/debian/provision_site_account.py",
              "installer/debian/bind_site_inventory.py", "installer/debian/activate_hosting_site.py", "installer/debian/hosting_runtime.py",
              "installer/debian/site_dns.py", "installer/debian/site_public_policy.py",
@@ -89,6 +90,27 @@ class Maintenance(unittest.TestCase):
         self.assertEqual(self.p.UNITS,("panel.service",))
         self.assertEqual(release.build(self.p.APP),51)
         self.assertTrue(all(not (self.p.UNIT_DIR/name).exists() for name in self.p.HOSTING_UNITS))
+
+    def test_repair_uid_worker_and_rollback(self):
+        name="vps-control-site-data-worker.service"
+        path=self.p.UNIT_DIR/name
+        old=b"[Service]\nNoNewPrivileges=yes\nCapabilityBoundingSet=CAP_SETUID\n"
+        path.write_bytes(old)
+        self.p.UNITS=("panel.service",name)
+        self.p.MONITORS=("vps-control-site-data-worker",)
+        release.publish_manifest(self.manifest, release.record(self.p.APP,[self.unit,path]))
+        (self.p.SOURCE/"installer/templates"/name).write_bytes(old+release.UID_CAP)
+        (self.p.SOURCE/"BUILD").write_text("000089")
+        release.transition("update",self.p)
+        self.assertEqual(path.read_bytes(),old+release.UID_CAP)
+        release.transition("rollback",self.p)
+        self.assertEqual(path.read_bytes(),old)
+        self.assertEqual(release.build(self.p.APP),51)
+
+    def test_uid_worker_rejects_unrelated_change(self):
+        self.assertTrue(release.uid_worker_change(b"x\n",b"x\n"+release.UID_CAP))
+        self.assertFalse(release.uid_worker_change(b"x\n",b"y\n"+release.UID_CAP))
+        self.assertFalse(release.uid_worker_change(b"x\n",b"x\nAmbientCapabilities=CAP_SYS_ADMIN\n"))
 
     def test_explicit_rollback(self):
         (self.p.SOURCE/"BUILD").write_text("000052")

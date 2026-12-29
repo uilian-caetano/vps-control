@@ -52,6 +52,7 @@ def stage(source, dest):
              "installer/debian/site_specs.py", "installer/debian/site_accounts.py", "installer/debian/provision_site_account.py",
              "installer/debian/bind_site_inventory.py", "installer/debian/activate_hosting_site.py", "installer/debian/hosting_runtime.py",
              "installer/templates/vps-control-hosting-worker.service", "installer/templates/vps-control-hosting-worker.timer",
+             "installer/templates/vps-control-site-data-worker.service",
              "installer/debian/site_dns.py", "installer/debian/site_public_policy.py",
              "installer/debian/site_hosting_plan.py", "installer/debian/site_hosting_guard.py", "installer/debian/site_hosting_transaction.py"]
     for name in files:
@@ -120,6 +121,15 @@ def reinstall(panel, app, units, expected):
     return app
 
 
+UID_WORKERS = ("vps-control-hosting-worker.service", "vps-control-site-data-worker.service")
+UID_CAP = b"AmbientCapabilities=CAP_SETUID\n"
+
+
+def uid_worker_change(before, after):
+    # Only the narrowly reviewed capability repair may change an existing unit.
+    return UID_CAP not in before and after == before.rstrip(b"\n") + b"\n" + UID_CAP
+
+
 def configure_units(panel, names):
     panel.UNITS = tuple(names)
     panel.MONITOR_SERVICES = tuple(name+".service" for name in panel.MONITORS if name+".service" in names)
@@ -170,7 +180,7 @@ def transition(action, panel):
     original_names = tuple(panel.UNITS)
     next_names = original_names
     hosting = tuple(panel.HOSTING_UNITS)
-    to_add, to_remove = [], []
+    to_add, to_remove, to_replace = [], [], []
     if action == "rollback":
         marker = history / "rollback.json"
         safe(marker, False)
@@ -187,7 +197,19 @@ def transition(action, panel):
         require(prior_names <= set(original_names) and removed_names in (set(), set(hosting)),
                 "conjunto anterior de unidades divergente")
         next_names = tuple(name for name in original_names if name in prior_names)
-        prior_units = [panel.UNIT_DIR / name for name in next_names]
+        prior_units = []
+        for name in next_names:
+            unit = panel.UNIT_DIR / name
+            if before["units"][name] != expected["units"][name]:
+                require(name in UID_WORKERS, "unidade anterior divergente")
+                source = prior / name
+                require(digest(source) == expected["units"][name] and
+                        uid_worker_change(source.read_bytes(), unit.read_bytes()),
+                        "backup de unidade incompatível")
+                to_replace.append((unit, source))
+                prior_units.append(source)
+            else:
+                prior_units.append(unit)
         to_remove = [unit for unit in units if unit.name in removed_names]
         require(record(prior / "app", prior_units) == expected, "backup divergente")
         require(build(prior / "app") < build(app), "versão anterior indisponível")
@@ -213,6 +235,17 @@ def transition(action, panel):
                 templates = [candidate / "installer/templates" / unit.name for unit in to_add]
                 panel.run("/usr/bin/systemd-analyze", "verify", *templates)
                 next_names = original_names + hosting
+            for name in UID_WORKERS:
+                if name not in original_names:
+                    continue
+                unit = panel.UNIT_DIR / name
+                source = candidate / "installer/templates" / name
+                if digest(source) == digest(unit):
+                    continue
+                require(uid_worker_change(unit.read_bytes(), source.read_bytes()),
+                        "alteração de unidade não autorizada")
+                panel.run("/usr/bin/systemd-analyze", "verify", source)
+                to_replace.append((unit, source))
     publish_manifest(backup / "previous.json", before)
     saved = backup / "app"
     removed, added = [], []
@@ -237,7 +270,14 @@ def transition(action, panel):
                 source = app / "installer/templates" / unit.name
                 create_unit(source, unit)
                 added.append((unit, digest(source)))
-            if to_add or to_remove:
+            for unit, source in to_replace:
+                if action == "update":
+                    source = app / "installer/templates" / unit.name
+                unit.rename(backup / unit.name)
+                removed.append(unit)
+                create_unit(source, unit)
+                added.append((unit, digest(source)))
+            if to_add or to_remove or to_replace:
                 configure_units(panel, next_names)
                 panel.systemctl("daemon-reload")
             activation_attempted = True

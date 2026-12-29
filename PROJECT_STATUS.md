@@ -1,8 +1,10 @@
 # Estado do projeto
 
-## Etapa 1 retomada para entrega agrupada · 0.4.0-alpha.1 · build 000088
+## Etapa 1 retomada para entrega agrupada · 0.4.0-alpha.1 · build 000089
 
 Em 29/12/2026 às 09:02 (America/Sao_Paulo), a build 000088 do commit 43acfb2297c2cb5654ec488a1dd9c8366f3e7c7f foi implantada na VPS QA autorizada, a partir do artefato CI do push [52515619146](https://github.com/uilian-caetano/vps-control/actions/runs/52515619146), com SHA-256 conferido. As quatro suítes PR passaram; o ensaio de transição da árvore exata 000074 e rollback usou callbacks simulados, e o ensaio real Nginx/PHP-FPM/SQLite entre aliases passou em Debian descartável. Antes da implantação, backup do SQLite e das configurações/código/agente foi verificado por extração em diretório privado. Após atualização, HTTPS loopback, socket do agente, timer/worker de hospedagem, Nginx, PHP-FPM isolado, SQLite íntegro e chave MFA preservada foram confirmados; zero serviços com falha, 673 MiB de RAM disponíveis, swap zero. Acesso HTTPS público mantém restrição de IP preexistente. DNS e produção não foram alterados. Aviso enviado ao mantenedor para validar login/TOTP, reserva e ativação HTTP de domínio que já aponte para a QA. A ativação real de site público e TLS automático não estão homologados; entrega alpha, não release estável. Evidências sensíveis da recuperação ficam em .local/reports.
+
+Build 000089: teste real da build 000088 confirmou login, dashboard, cadastro e alias. Reserva pelo agente resultou em revisão após criar conta isolada, porque o sandbox systemd do Debian remove CAP_SETUID do conjunto efetivo apesar de já estar no limite permitido. Unidade transitória com AmbientCapabilities=CAP_SETUID, NoNewPrivileges e os demais limites preservados confirmou UID/GID do painel e capacidades efetivas/permissivas/ambientais zeradas no filho, com transação SQLite revertida. Correção limitada às unidades de hospedagem e dados, com backup/rollback de unidade gerenciada; CI e reteste pendentes.
 
 Build 000088: ajuste da fixture CI 000074 para aplicar a mesma política de permissões do pacote real. Build 000087: três suítes PR passaram, incluindo o contador SQLite em Nginx/PHP-FPM; suíte base recusou diretório histórico com escrita de grupo. VPS sem alterações.
 
