@@ -73,6 +73,32 @@ final class SiteInventory
         });
     }
 
+    public static function domains(PDO $database, int $siteId): array
+    {
+        self::requireSchema($database);
+        $query=$database->prepare('SELECT domain FROM site_domains WHERE site_id=? ORDER BY domain LIMIT 100');
+        $query->execute([$siteId]);
+        return $query->fetchAll(PDO::FETCH_ASSOC);
+    }
+
+    public static function addDraftDomain(PDO $database, int $siteId, string $domain, int $now): void
+    {
+        self::requireSchema($database);
+        PanelDatabase::write($database, static function () use ($database,$siteId,$domain,$now): void {
+            $query=$database->prepare("SELECT local_only FROM sites WHERE id=? AND state='draft'");
+            $query->execute([$siteId]);
+            $local=$query->fetchColumn();
+            $query->closeCursor();
+            if ($local===false || $now<1) throw new DomainException('Rascunho obrigatório.');
+            self::domain($domain,(bool)$local);
+            $count=$database->prepare('SELECT COUNT(*) FROM site_domains WHERE site_id=?');
+            $count->execute([$siteId]);
+            if ((int)$count->fetchColumn()>=100) throw new DomainException('Limite de domínios.');
+            $insert=$database->prepare('INSERT INTO site_domains(site_id,domain,created_at) VALUES(?,?,?)');
+            $insert->execute([$siteId,$domain,$now]);
+        });
+    }
+
     public static function list(PDO $database): array
     {
         self::requireSchema($database);

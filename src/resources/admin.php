@@ -20,7 +20,7 @@ strong{font-size:32px;letter-spacing:-1px}svg{display:block;width:100%;color:#00
 article:nth-child(2) svg{color:#008473}article:nth-child(3) svg{color:#7956c5}article:nth-child(4) svg{color:#c66022}
 circle:hover{r:5}summary{font-weight:650}details form{margin-top:14px}.account{overflow-wrap:anywhere}
 @media(prefers-color-scheme:dark){body{background:#101b29;color:#e1eaf3}article,details{background:#192b3e;border-color:#33495e}nav{background:#25384d}button,input,select{background:#112133;color:#e1eaf3;border-color:#526881}.meta,small,.unit,.axis{color:#aabed0}.live{color:#62dbc4}.warn,#error{color:#ffc58c}svg{color:#67b9f2}article:nth-child(2) svg{color:#62dbc4}article:nth-child(3) svg{color:#bca6ff}article:nth-child(4) svg{color:#ffb57e}}
-@media(max-width:720px){.grid{grid-template-columns:1fr}article{padding:16px}main{padding-top:20px}.account{font-size:13px}}
+@media(min-width:1050px){header{position:fixed;inset:0 auto 0 0;width:216px}header>div{width:100%;padding:22px 16px;flex-direction:column;align-items:stretch}.section-nav{flex-direction:column;align-items:stretch}.account{justify-content:flex-start;margin-top:18px}main{margin-left:236px;width:calc(100% - 260px);max-width:1250px}}.tools{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin:12px 0 22px}.tools a{border:1px solid #8498ad66;padding:14px;text-align:center;border-radius:10px}.tools a:hover{background:#174a78;color:white}@media(max-width:720px){.grid{grid-template-columns:1fr}article{padding:16px}main{padding-top:20px}.account{font-size:13px}}
 </style></head><body>
 <header><div class="row"><b><span>▰</span> VPS Control</b><?= panelNavigation('admin') ?><div class="row account"><?= $name ?>
 <form method="post" action="/logout"><input type="hidden" name="csrf" value="<?= $token ?>"><button>Sair</button></form>
@@ -30,7 +30,7 @@ circle:hover{r:5}summary{font-weight:650}details form{margin-top:14px}.account{o
 <a href="/admin?range=<?= $key ?>"<?= $range === $key ? ' aria-current="page"' : '' ?>><?= $label ?></a>
 <?php endforeach ?>
 </nav></div>
-<div id="error" role="status"></div>
+<section aria-label="Ferramentas de hospedagem"><h2>Gerenciar hospedagem</h2><div class="tools"><a href="/sites#dominios">Domínios e subdomínios</a><a href="/sites#dados">Arquivos e SQLite</a><a href="/sites">PHP, HTML e aplicações</a><a href="#componentes">Componentes</a><a href="#seguranca">Segurança</a><a href="#atualizacoes">Atualizações</a></div></section><div id="error" role="status"></div>
 <div id="metrics"><?php dashboardContent($range); ?></div>
 <details id="componentes"<?= (isset($_GET['simular']) || isset($_GET['component_job'])) ? ' open' : '' ?>><summary>Servidor · Recomendações</summary>
 <?php
@@ -97,7 +97,7 @@ if ($job!==null):
 <form method="post" action="/recovery/codes"><input type="hidden" name="csrf" value="<?= $token ?>">
 <p><label>Código atual do autenticador <input name="code" inputmode="numeric" required maxlength="6" pattern="[0-9]{6}"></label></p>
 <button>Substituir códigos de recuperação</button></form>
-</details><footer class="meta">VPS Control · <?= html(panelReleaseLabel()) ?> · Entrega experimental</footer></main>
+</details><details id="atualizacoes"><summary>Sistema · Atualizações</summary><p><?= html(panelReleaseLabel()) ?> · Canal experimental.</p><p>Atualização de código com preservação de dados disponível pelo instalador. Execução pelo navegador ainda indisponível: exige worker administrativo, chave de assinatura confiável e pacote assinado. Nenhum comando root será executado por este formulário.</p><p><a href="https://github.com/uilian-caetano/vps-control/actions" rel="noreferrer noopener">Consultar testes e pacotes</a></p></details><footer class="meta">VPS Control · <?= html(panelReleaseLabel()) ?> · Entrega experimental</footer></main>
 <script nonce="<?= $nonce ?>">
 async function refresh(){
     try {

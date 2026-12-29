@@ -1,5 +1,12 @@
 # Histórico de alterações
 
+## 0.4.0-alpha.1 · build 000075
+
+- Navegação lateral responsiva e atalhos de hospedagem.
+- Cadastro de domínios públicos e aliases em rascunho; PHP com arquivos HTML/CSS/JS no mesmo site.
+- Área de atualizações com estado real de disponibilidade; execução pelo navegador ainda pendente.
+- Corrige fixture de teste de autenticação da build anterior.
+
 ## 0.4.0-alpha.1 · build 000074
 
 - Identidade visual responsiva para login, MFA e recuperação com CSS local e tema automático.

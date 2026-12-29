@@ -1,6 +1,8 @@
 # Estado do projeto
 
-## Entrega experimental da Etapa 1 encerrada para QA · 0.4.0-alpha.1 · build 000074
+## Entrega experimental da Etapa 1 encerrada para QA · 0.4.0-alpha.1 · build 000075
+
+Build 000075: navegação lateral responsiva, atalhos de hospedagem, cadastro de domínios públicos e subdomínios em rascunho, aliases de rascunho com validação e inventário. PHP 8.4 inclui HTML/CSS/JS. Estado público ainda não provisiona Nginx, contas, SSL ou DNS. Central de atualizações informa limitação real do executor; atualização pelo navegador não implementada. Corrigida fixture CI da build 000074 (auth_style.php ausente no ambiente de teste). QA da 000074 atualizou e mostrou dashboard escuro conforme mantenedor. CI 000075 pendente.
 
 Build 000074: identidade visual responsiva de login, MFA e recuperação, tema automático por preferência do navegador, navegação direta para componentes e segurança, versão/build no painel. Homologação QA da 000073 informada pelo mantenedor: atualização, login HTTPS por domínio com restrição IP, dashboard e Google Authenticator TOTP funcionaram. Medição observada em repouso: 285/963 MiB, CPU 1,5%, swap zero. Quatro suítes CI aprovadas na 000073. CI 000074 pendente. Atualização assinada pelo navegador, IP real confiável, renovação SSL e módulos restantes ainda pendentes. Não inclui mudanças de proxy nem dados privados.
 
