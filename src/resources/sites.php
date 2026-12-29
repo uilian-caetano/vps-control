@@ -20,6 +20,9 @@ $release=html(panelReleaseLabel());
 @media(min-width:1050px){header{position:fixed;inset:0 auto 0 0;width:216px}header>div{width:100%;padding:22px 16px;align-items:stretch;flex-direction:column}.section-nav{flex-direction:column}.account{margin-top:18px}main{margin-left:236px;width:calc(100% - 260px);max-width:1100px}}
 @media(prefers-color-scheme:dark){body{background:#101b29;color:#e1eaf3}article{background:#192b3e;border-color:#33495e}details,td,th,.tabs{border-color:#33495e}input,select,textarea,pre{background:#112133;color:#e1eaf3;border-color:#526881}.muted,footer,.tabs a{color:#afc2d5}.tabs a[aria-current=page]{color:white}.badge{background:#25415a;color:#b3ddff}.badge.active{background:#174834;color:#c1f4d7}.badge.reserved{background:#4d3c16;color:#ffe2a5}p[role=status]{background:#3e2f16;color:#ffd39c}}
 @media(max-width:600px){table{font-size:13px;overflow-wrap:anywhere}article{padding:15px}.tabs a{padding:8px 10px}}
+/* Keep ordinary and visited content links readable in either color scheme. */
+main a:not([aria-current]){color:#174a78}main a:visited:not([aria-current]){color:#5b3d88}main a:hover{text-decoration:underline}main a:focus-visible{outline:2px solid #008b83;outline-offset:3px}
+@media(prefers-color-scheme:dark){main a:not([aria-current]){color:#9bd7ff}main a:visited:not([aria-current]){color:#d2c1ff}main a:focus-visible{outline-color:#63e2cd}.tabs a[aria-current=page]{color:#fff}}
 </style></head><body>
 <header><div><b><span>▰</span> VPS Control</b><?= $navigation ?><div class="account"><?= $name ?><form method="post" action="/logout"><input type="hidden" name="csrf" value="<?= $token ?>"><button>Sair</button></form></div></div></header>
 <main><h1>Hospedagem</h1><p class="muted">Gerencie sites e seus recursos em um só lugar.</p>

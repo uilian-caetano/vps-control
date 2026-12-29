@@ -80,6 +80,7 @@ jobs:
           test ! -e /tmp/review/.local
           test -z "$(find /tmp/review -mindepth 1 -perm /022 -print -quit)"
           python3 -I -B tests/integration/panel_release_test.py
+          python3 -I -B tests/integration/test_link_contrast.py
           mkdir /tmp/legacy74
           git -c safe.directory="$PWD" archive 2f2367a059429aff23232e6134067877dc230d10 | tar -x -C /tmp/legacy74
           cmp /tmp/legacy74/composer.lock /tmp/review/composer.lock

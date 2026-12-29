@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Contraste de links - build 000135
+
+Mantenedor observou links escuros no painel. Cores explicitas para links normais/visitados em tema claro e escuro, foco visivel e estado de navegacao preservado, nas telas Sites, admin e autenticacao. Teste de contraste numerico minimo 4.5:1 para fundos de conteudo, incluido no CI. Validacao local; aguardando homologacao junto das zonas DNS.
+
 ## Tela de zonas Cloudflare - build 000134
 
 Aba integra zona sem exigir site, token cifrado/TOTP, lista modo scope e botao explicito para autorizar novos sites da zona legada reutilizando token existente. Nao cria DNS ao cadastrar zona. Uilian cadastrou uilian.cdns.dev.br na QA 131: conta/pasta isolada criada, status dns failed e plano read-only recusado devido escopo legado; site reservado preservado para retry apos autorizar zona. Nenhuma permissao real ampliada. Testes PHP locais e CI pendente.
