@@ -24,6 +24,8 @@ class SshdTests(unittest.TestCase):
         if probe.returncode and ('unknown option -- G' in probe.stderr or 'illegal option -- G' in probe.stderr):self.skipTest('legacy OpenSSH without -G; Debian 13 target supports it')
         self.assertEqual(probe.returncode,0,probe.stderr);self.assertTrue(verify_candidate(path,self.records))
         out=run(SSHD,'-G','-f',str(path/'sshd_config')).stdout
+        self.assertTrue(effective_policy(out.replace('subsystem sftp internal-sftp','subsystem   sftp\tinternal-sftp  '),self.records))
+        with self.assertRaises(RuntimeError):effective_policy(out.replace('subsystem sftp internal-sftp','subsystem sftp internal-sftp -R'),self.records)
         with self.assertRaises(RuntimeError):effective_policy(out.replace('passwordauthentication no','passwordauthentication yes'),self.records)
         with self.assertRaises(RuntimeError):effective_policy(out+'allowusers root\n',self.records)
         with self.assertRaises(RuntimeError):effective_policy(out.replace('127.0.0.1:2222','0.0.0.0:2222'),self.records)

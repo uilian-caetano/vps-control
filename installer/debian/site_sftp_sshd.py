@@ -62,7 +62,8 @@ def effective_policy(output,records,*,hostkey=HOSTKEY):
     fields={}
     for line in output.splitlines():
         if not line.strip():continue
-        key,sep,value=line.partition(' ');require(bool(sep) and bool(value),'saida sshd invalida');fields.setdefault(key,[]).append(value)
+        pieces=line.split(None,1);require(len(pieces)==2,'saida sshd invalida')
+        key,value=pieces[0],' '.join(pieces[1].split());fields.setdefault(key,[]).append(value)
     expected={'port':'2222','listenaddress':'127.0.0.1:2222','hostkey':hostkey,
               'permitrootlogin':'no','passwordauthentication':'no','kbdinteractiveauthentication':'no','pubkeyauthentication':'yes','authenticationmethods':'publickey','strictmodes':'yes','usepam':'yes','permitemptypasswords':'no','permituserenvironment':'no','permituserrc':'no','disableforwarding':'yes','allowtcpforwarding':'no','allowagentforwarding':'no','x11forwarding':'no','permittunnel':'no','permittty':'no','pubkeyacceptedalgorithms':'ssh-ed25519','authorizedkeysfile':KEYS+'/%u','chrootdirectory':ROOT+'/%u','forcecommand':'internal-sftp -d /public -u 0022 -P symlink,hardlink','subsystem':'sftp internal-sftp'}
     for key,value in expected.items():require(fields.get(key)==[value],'politica sshd divergente: '+key)

@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Compatibilidade da politica OpenSSH - build 000178
+
+CI Fase01 da 177 recusou representacao de subsystem pelo OpenSSH runner. Normaliza exclusivamente whitespace na saida efetiva, sem aceitar argumentos extras ou flexibilizar valores/usuarios. Teste real Debian 13 e regresao de whitespace/argumentos passam. CI exata da 178 e instalacao auto pendentes.
+
 ## Validacao OpenSSH SFTP dedicada - build 000177
 
 Chave Ed25519 de host exclusiva, nunca substituir chave existente; par verificado via ssh-keygen -y, root e confirmacao para gerar. OpenSSH -G real valida politica efetiva de bind loopback, usuarios exatos, chroot, sem senha/shell/forwarding; -t/-T antes de ativar servico. Testes locais com OpenSSH real e chaves descartaveis; ainda sem gerar chave ou iniciar daemon na VPS.
