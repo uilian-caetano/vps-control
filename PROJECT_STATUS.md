@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Transacao de atualizacao QA - build 000158
+
+Download verificado, stage privado e build crescente; lock de manutencao, fila vazia, inventario release/agent exato, backup SQLite root, atualizacao reversivel panel/agent, verificacao dos recursos e credenciais por identidade, rollback comprovado ou review. Ainda nao vinculado ao worker independente; nenhum deploy via GitHub executado. Teste stage CI Linux.
+
 ## Credencial QA exclusiva - build 000157
 
 Ingresso RSA separado, envelope cifrado, armazena token fine-grained read-only em root0600 apos verificar repo e Actions, nao sobrescreve, nunca inclui segredo em argumento ou log. Nenhuma credencial real criada; falta integracao UI e worker independente. Teste POSIX de permissao CI.
