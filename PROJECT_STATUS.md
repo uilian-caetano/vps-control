@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Remocao transacional local - build 000138
+
+Root adapter aceita apenas site local draft/reserved, fingerprint e job, locks manutencao/conta, sem runtime ou processos UID ativos; move pasta para quarentena root, marca manifesto retired preservando UID/slug, commit SQLite sob usuario do painel com FK e alvo exato. Journal root preserva estados preparing/quarantined/done/review. Nenhuma remocao publica ou permanente ainda. Testes portateis de identidade/aliases e UID, CI pendente. Uilian autorizou zona cdns.dev.br 13:25, plano uilian agora permitido; ultimo retry anterior falhou, orientado tentar novamente.
+
 ## Quarentena e UID aposentado - build 000137
 
 QA 000135 implantada 13:22 apos CI quatro PR/base push aprovados, backup privado, HTTPS anteriores e token/allowlist preservados; agente projeta zona cdns.dev.br allowlist, uilian DNS failed permanece intacto. Mantenedor orientado autorizar zona/TOTP e tentar novamente. Inicio de remocao: mover somente raiz verificada, sem seguir symlinks, mesmo filesystem, destino root 0700, rejeitar mounts dentro do site, verificar inode e sincronizar. Manifesto aceita retired para manter UID/slug reservados sem bloquear novo dominio com slug distinto. Falta transacao completa e UI. Testes sinteticos; nenhuma exclusao real.
