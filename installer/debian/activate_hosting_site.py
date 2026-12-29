@@ -1,0 +1,251 @@
+"""Debian root adapter for initial HTTP hosting activation (no DNS or TLS writes)."""
+import argparse
+from contextlib import closing
+import fcntl
+import http.client
+import ipaddress
+import json
+import os
+from pathlib import Path
+import pwd
+import secrets
+import stat
+import subprocess
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import bind_site_inventory as inventory
+from provision_site_account import manifest_path, read_manifest, state_lock, verify
+from site_dns import lookup
+from site_hosting_guard import occupied_nginx_names, safe_pool_inventory
+from site_hosting_plan import plan
+from site_hosting_transaction import activate
+from site_specs import SiteSpec
+
+STATE = Path("/var/lib/vps-control-hosting")
+IP_CONFIG = Path("/etc/vps-control-panel/public-hosting.json")
+LOCK = Path("/run/lock/vps-control-panel-dev.lock")
+UNITS = ("nginx.service", "php8.4-fpm.service",
+         "vps-control-panel-web.service", "vps-control-panel-fpm.service")
+ENV = {"PATH": "/usr/sbin:/usr/bin:/sbin:/bin", "LC_ALL": "C.UTF-8"}
+
+
+def require(ok, message):
+    if not ok:
+        raise RuntimeError(message)
+
+
+def run(*args, **kwargs):
+    return subprocess.run(list(args), check=True, timeout=kwargs.pop("timeout", 20), env=ENV, **kwargs)
+
+
+def read_ips(path=IP_CONFIG):
+    """Only the operator-controlled file is authoritative, not web inputs or DNS."""
+    parent = path.parent.lstat()
+    require(stat.S_ISDIR(parent.st_mode) and parent.st_uid == 0 and not parent.st_mode & 0o022,
+            "diretorio de IPs inseguro")
+    info = path.lstat()
+    require(stat.S_ISREG(info.st_mode) and info.st_uid == 0 and info.st_nlink == 1
+            and not info.st_mode & 0o022 and info.st_size <= 4096,
+            "inventario de IP publico inseguro")
+    value = json.loads(path.read_text(encoding="utf-8"))
+    require(isinstance(value, dict) and set(value) == {"approved_ips"}
+            and isinstance(value["approved_ips"], list) and 1 <= len(value["approved_ips"]) <= 4,
+            "inventario de IP publico invalido")
+    parsed = {str(ipaddress.ip_address(item)) for item in value["approved_ips"] if isinstance(item, str)}
+    require(len(parsed) == len(value["approved_ips"]) and all(ipaddress.ip_address(item).is_global for item in parsed),
+            "IP publico invalido")
+    return parsed
+
+
+def snapshot(db, slug, allowed=("reserved",)):
+    row = db.execute("SELECT id, primary_domain, local_only, state FROM sites WHERE slug=?", (slug,)).fetchone()
+    require(row is not None and row[2] == 0 and row[3] in allowed,
+            "site publico reservado obrigatorio")
+    site = SiteSpec(slug, row[1])
+    inventory.validate_domains(db, site)
+    names = sorted(item[0] for item in db.execute("SELECT domain FROM site_domains WHERE site_id=?", (row[0],)))
+    require(len(names) <= 10, "limite inicial de 10 nomes por hospedagem ativa")
+    occupied = {item[0] for item in db.execute("SELECT domain FROM site_domains WHERE site_id!=?", (row[0],))}
+    return site, names, occupied, row[3]
+
+
+def load(slug):
+    inventory.safe_database(inventory.DATABASE)
+    with closing(inventory.connect(inventory.DATABASE, True)) as db:
+        db.execute("BEGIN")
+        return snapshot(db, slug)
+
+
+def verify_account(site):
+    fd = state_lock()
+    try:
+        verify(site, read_manifest(manifest_path(site.slug)))
+    finally:
+        os.close(fd)
+
+
+def services():
+    for unit in UNITS:
+        run("/usr/bin/systemctl", "is-active", "--quiet", unit)
+
+
+def syntax():
+    run("/usr/sbin/php-fpm8.4", "-t", capture_output=True)
+    checked = run("/usr/sbin/nginx", "-t", capture_output=True, text=True)
+    require("conflicting server name" not in checked.stderr.lower(), "conflito Nginx")
+
+
+def reload_services():
+    run("/usr/bin/systemctl", "reload", "php8.4-fpm.service")
+    run("/usr/bin/systemctl", "reload", "nginx.service")
+
+
+def dns_answers(site, names):
+    return {name: lookup(SiteSpec(site.slug, name), timeout=1.0) for name in names}
+
+
+def runtime_conflicts(site, names):
+    dump = run("/usr/sbin/nginx", "-T", capture_output=True, text=True)
+    require("conflicting server name" not in dump.stderr.lower(), "conflito Nginx preexistente")
+    require(not (set(names) & occupied_nginx_names(dump.stdout)), "dominio ja configurado no Nginx")
+    pool_dir = Path("/etc/php/8.4/fpm/pool.d")
+    contents = []
+    for path in pool_dir.glob("*.conf"):
+        info = path.lstat()
+        require(stat.S_ISREG(info.st_mode) and info.st_uid == 0 and not info.st_mode & 0o022
+                and info.st_size <= 1024 * 1024, "pool FPM preexistente inseguro")
+        contents.append(path.read_text(encoding="utf-8"))
+    safe_pool_inventory(contents, site.user, site.socket)
+    require(not os.path.lexists(site.socket), "socket FPM ocupado")
+
+
+def transition(slug, domain, aliases, action):
+    """Only the panel UID writes SQLite. Compare the exact inventory in a transaction."""
+    require(os.geteuid() == pwd.getpwnam(inventory.PANEL).pw_uid, "conta do painel obrigatoria")
+    require(action in ("activate", "restore"), "acao invalida")
+    site = SiteSpec(slug, domain)
+    names = json.loads(aliases)
+    require(isinstance(names, list) and all(isinstance(name, str) for name in names)
+            and len(names) <= 100, "aliases invalidos")
+    inventory.safe_database(inventory.DATABASE)
+    with closing(inventory.connect(inventory.DATABASE, False)) as db:
+        with db:
+            db.execute("BEGIN IMMEDIATE")
+            current, current_names, _, state = snapshot(db, slug, ("reserved", "active"))
+            require(current == site and sorted(names) == current_names, "inventario alterado")
+            expected, target = ("reserved", "active") if action == "activate" else ("active", "reserved")
+            if action == "restore" and state == target:
+                return
+            cursor = db.execute("UPDATE sites SET state=? WHERE slug=? AND state=?", (target, slug, expected))
+            require(cursor.rowcount == 1, "estado de inventario alterado")
+
+
+def set_state(site, names, action):
+    run("/usr/sbin/runuser", "-u", inventory.PANEL, "--", "/usr/bin/python3", "-I", "-B",
+        str(Path(__file__).resolve()), "transition", site.slug, site.domain, json.dumps(names), action)
+
+
+_PROBE_SCRIPT = """import os,sys,stat
+path,nonce,action=sys.argv[1:]
+data=("<?php header('Content-Type: text/plain'); echo '"+nonce+"';").encode('ascii')
+if action=='create':
+    fd=os.open(path,os.O_WRONLY|os.O_CREAT|os.O_EXCL|os.O_NOFOLLOW,0o644)
+    try:
+        os.fchmod(fd,0o644)
+        with os.fdopen(fd,'wb',closefd=False) as out: out.write(data)
+    finally: os.close(fd)
+else:
+    fd=os.open(path,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK)
+    try:
+        info=os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode) or info.st_size!=len(data) or os.read(fd,len(data)+1)!=data:
+            raise RuntimeError('probe alterado')
+        os.unlink(path)
+    finally: os.close(fd)
+"""
+
+
+def probe(site, candidate):
+    """Run the transient verification PHP file under the site UID, never root."""
+    nonce = secrets.token_hex(16)
+    name = "vps-probe-" + nonce + ".php"
+    path = str(Path(site.root) / name)
+    args = ["/usr/sbin/runuser", "-u", site.user, "--", "/usr/bin/python3", "-I", "-B",
+            "-c", _PROBE_SCRIPT, path, nonce]
+    run(*args, "create")
+    try:
+        families = {ipaddress.ip_address(item).version for item in candidate["addresses"]}
+        hosts = (["127.0.0.1"] if 4 in families else []) + (["::1"] if 6 in families else [])
+        for address in hosts:
+            for domain in candidate["domains"]:
+                connection = http.client.HTTPConnection(address, 80, timeout=3)
+                try:
+                    connection.request("GET", "/" + name, headers={"Host": domain})
+                    result = connection.getresponse()
+                    require(result.status == 200 and result.read(128) == nonce.encode("ascii"),
+                            "probe HTTP/PHP divergente")
+                finally:
+                    connection.close()
+        services()
+    finally:
+        run(*args, "remove")
+
+
+def enable(slug):
+    require(os.geteuid() == 0, "requer root")
+    SiteSpec(slug, "probe.example.com")
+    fd = os.open(LOCK, os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600)
+    try:
+        info = os.fstat(fd)
+        require(stat.S_ISREG(info.st_mode) and info.st_uid == 0 and info.st_nlink == 1
+                and not info.st_mode & 0o022, "trava de manutencao insegura")
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        STATE.mkdir(mode=0o700, exist_ok=True)
+        site, names, occupied, _ = load(slug)
+        ips = read_ips()
+        answers = dns_answers(site, names)
+
+        def preflight(candidate):
+            require(load(slug) == (site, names, occupied, "reserved"), "inventario alterado")
+            verify_account(site)
+            services()
+            syntax()
+            runtime_conflicts(site, names)
+            require(plan(site, names, read_ips(), dns_answers(site, names), occupied) == candidate,
+                    "DNS ou IP aprovado alterado")
+
+        activate(site, names, ips, answers, occupied, base=Path("/"), state=STATE,
+                 preflight=preflight, syntax=syntax, reload_services=reload_services,
+                 probe=lambda candidate: probe(site, candidate),
+                 mark_active=lambda _: set_state(site, names, "activate"),
+                 restore_reserved=lambda _: set_state(site, names, "restore"),
+                 probe_previous=services)
+    finally:
+        os.close(fd)
+    print("OK hospedagem HTTP ativa; DNS e certificados preservados.")
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("action", choices=("activate", "transition"))
+    parser.add_argument("slug")
+    parser.add_argument("domain", nargs="?")
+    parser.add_argument("aliases", nargs="?")
+    parser.add_argument("change", nargs="?")
+    parser.add_argument("--confirm", action="store_true")
+    args = parser.parse_args()
+    if args.action == "activate":
+        require(args.confirm and args.domain is None and args.aliases is None and args.change is None,
+                "confirmacao administrativa obrigatoria")
+        enable(args.slug)
+    else:
+        require(not args.confirm and args.domain and args.aliases and args.change, "argumentos invalidos")
+        transition(args.slug, args.domain, args.aliases, args.change)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (OSError, RuntimeError, ValueError, subprocess.SubprocessError) as error:
+        sys.exit("FALHA: " + str(error))

@@ -49,7 +49,10 @@ def stage(source, dest):
              "agent/src/metrics_history.py", "agent/src/local_health.py", "agent/src/python_worker.py",
              "agent/src/component_worker.py", "installer/debian/prepare_host.py",
              "agent/src/site_data_worker.py", "agent/src/server.py", "installer/debian/site_files.py", "installer/debian/site_sqlite.py",
-             "installer/debian/site_specs.py", "installer/debian/site_accounts.py", "installer/debian/provision_site_account.py"]
+             "installer/debian/site_specs.py", "installer/debian/site_accounts.py", "installer/debian/provision_site_account.py",
+             "installer/debian/bind_site_inventory.py", "installer/debian/activate_hosting_site.py",
+             "installer/debian/site_dns.py", "installer/debian/site_public_policy.py",
+             "installer/debian/site_hosting_plan.py", "installer/debian/site_hosting_guard.py", "installer/debian/site_hosting_transaction.py"]
     for name in files:
         path = source / name
         for parent in path.relative_to(source).parents:

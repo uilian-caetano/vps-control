@@ -1,5 +1,11 @@
 # Histórico de alterações
 
+## 0.4.0-alpha.1 · build 000081
+
+- Adaptador Debian root para ativar hospedagem HTTP reservada, com IPs públicos aprovados em arquivo do operador, DNS revalidado e conflito conservador Nginx/FPM.
+- Probe PHP temporário executado sob UID do site e transição de inventário sob UID do painel.
+- Pacote de atualização inclui adaptador e dependências. Fila web, ativação da base FPM quando mascarada e SSL permanecem pendentes.
+
 ## 0.4.0-alpha.1 · build 000080
 
 - Transação de ativação HTTP: cria somente configurações ausentes, com diário privado, verificação de sintaxe e probes antes do commit de inventário.

@@ -1,6 +1,8 @@
 # Estado do projeto
 
-## Etapa 1 retomada para entrega agrupada · 0.4.0-alpha.1 · build 000080
+## Etapa 1 retomada para entrega agrupada · 0.4.0-alpha.1 · build 000081
+
+Build 000081: adaptador de ativação HTTP Debian para inventário reservado, com IPs aprovados por root, revalidação DNS, checagem de conflitos Nginx/PHP-FPM, probe temporário sob UID de site e transição SQLite sob UID do painel. Três testes de conflitos locais aprovados, testes POSIX do adaptador e pacote pendentes no CI. Limite inicial: até dez domínios por site. A CLI exige Nginx e PHP-FPM globais ativos, não desmascara unidades, não altera DNS ou SSL. Falta fila web de Super Admin, instalação segura da unidade de worker em QA existente, ativação controlada de FPM e validação integrada. Nenhuma alteração na VPS.
 
 CI das builds 000078 e 000079: quatro suítes de PR aprovadas, incluindo o ensaio de contas e Nginx/PHP no Debian.
 
