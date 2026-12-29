@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Renovacao TLS e remocao protegida - build 000147
+
+Modulo verifica linhagem Certbot gerenciada, webroot exato e ausencia de hooks externos; travas nativas do Certbot nos tres diretorios, move apenas metadata 0600 para backup root privado mesmo filesystem, journal e prova de inode. Certificados e chaves permanecem, nenhuma desativacao real; falta integracao na transacao de remocao. Testes sinteticos. QA 141 enquanto CI 146 pendente.
+
 ## Fixture de capacidade Linux - build 000146
 
 CI Fase04 build 144 encontrou identidade de classe duplicada no fixture apos descoberta de testes que recarregam site_specs. Fixture agora usa SiteSpec da mesma referencia de PublicationTarget. Nenhuma protecao de runtime alterada. Aguardar CI completo.

@@ -1,0 +1,95 @@
+"""Disable one verified Certbot renewal, preserving all certificate material.
+
+Caller holds the panel maintenance lock and the native Certbot locks for the
+entire removal transaction. No deletion or revocation of live/archive keys.
+"""
+from contextlib import contextmanager
+import os
+from pathlib import Path
+import stat
+
+from site_hosting_transaction import directory,require,sync_directory,digest,journal
+from site_specs import SiteSpec
+
+
+def lineage_paths(candidate):
+    site=SiteSpec(candidate["slug"],candidate["domains"][0]);slug=site.slug
+    name="vps-control-"+slug
+    live="/etc/letsencrypt/live/"+name;archive="/etc/letsencrypt/archive/"+name
+    root="/var/lib/vps-control-acme/challenges/"+slug
+    require(candidate["lineage"]==live and candidate["webroot"]==root,"linhagem divergente")
+    return name,live,archive,root
+
+
+def renewal_matches(candidate,config):
+    name,live,archive,root=lineage_paths(candidate)
+    expected={"archive_dir":archive,**{key:live+"/"+key+".pem" for key in ("cert","chain","fullchain","privkey")}}
+    require(set(config)==set(expected)|{"version","renewalparams"} and all(config[k]==v for k,v in expected.items()),"renovacao externa ou divergente")
+    params=config["renewalparams"]
+    require(isinstance(params,dict) and set(params)<={"account","authenticator","webroot_path","server","key_type","webroot_map"}
+            and params.get("authenticator")=="webroot" and params.get("webroot_path")==[root]
+            and params.get("webroot_map")=={name:root for name in candidate["domains"]},"metodo ou dominio de renovacao divergente")
+    return True
+
+
+@contextmanager
+def certbot_locks():
+    """Acquire Certbot's own nonblocking locks; never stop global renewal."""
+    from certbot._internal.lock import lock_dir
+    from certbot.errors import LockError
+    locks=[]
+    try:
+        for path in map(Path,("/etc/letsencrypt","/var/lib/letsencrypt","/var/log/letsencrypt")):
+            directory(path)
+            lock=path/".certbot.lock"
+            if os.path.lexists(lock):
+                info=lock.lstat();require(stat.S_ISREG(info.st_mode) and info.st_uid==0 and info.st_nlink==1 and stat.S_IMODE(info.st_mode)==0o600,"trava Certbot insegura")
+            try:locks.append(lock_dir(str(path)))
+            except LockError:raise RuntimeError("Certbot em uso; tente novamente depois") from None
+        yield
+    finally:
+        for lock in reversed(locks):lock.release()
+
+
+def read_renewal(path):
+    fd=os.open(path,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK)
+    try:
+        info=os.fstat(fd)
+        require(stat.S_ISREG(info.st_mode) and info.st_uid==0 and info.st_nlink==1
+                and stat.S_IMODE(info.st_mode)==0o600 and 0<info.st_size<=16384,"arquivo renovacao inseguro")
+        data=os.read(fd,16385);require(len(data)==info.st_size,"renovacao alterada")
+        return data,info
+    finally:os.close(fd)
+
+
+def verify_renewal(candidate,*,renewal_dir=Path("/etc/letsencrypt/renewal")):
+    from configobj import ConfigObj
+    name,_,_,_=lineage_paths(candidate);directory(renewal_dir)
+    path=renewal_dir/(name+".conf");data,info=read_renewal(path)
+    config=ConfigObj(data.decode("utf-8").splitlines(),interpolation=False,raise_errors=True)
+    renewal_matches(candidate,config)
+    return path,data,info
+
+
+def disable_renewal(candidate,backup,*,renewal_dir=Path("/etc/letsencrypt/renewal")):
+    """Move exact renewal metadata into root-private same-filesystem history.
+
+    Verify certificate lineage separately before calling. Hold certbot_locks
+    throughout. The backup folder is unique and private; live/archive stay.
+    """
+    backup=Path(backup);directory(backup,private=True)
+    path,data,info=verify_renewal(candidate,renewal_dir=renewal_dir)
+    saved=backup/"renewal.conf";record=backup/"renewal.json"
+    require(not os.path.lexists(saved) and not os.path.lexists(record) and backup.stat().st_dev==info.st_dev,"destino de renovacao ocupado ou em outro filesystem")
+    value={"slug":candidate["slug"],"status":"preparing","sha256":digest(data),"inode":info.st_ino}
+    journal(record,value,initial=True)
+    try:
+        current,same=read_renewal(path)
+        require(current==data and (same.st_dev,same.st_ino)==(info.st_dev,info.st_ino),"renovacao mudou")
+        os.rename(path,saved);sync_directory(renewal_dir);sync_directory(backup)
+        check,after=read_renewal(saved)
+        require(not os.path.lexists(path) and check==data and (after.st_dev,after.st_ino)==(info.st_dev,info.st_ino),"desativacao nao comprovada")
+        journal(record,{**value,"status":"disabled"})
+    except BaseException:
+        journal(record,{**value,"status":"review"});raise
+    return "disabled"
