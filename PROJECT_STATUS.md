@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Entrada amigavel do painel - build 000101
+
+Navegador externo autenticado confirmou build 000099 na porta 8443 apos separacao definitiva: dashboard, cinco abas e formulario Ativar SSL com confirmacao e TOTP. Entrada raiz retornava 404, embora /login e /admin funcionassem. Build 000101 acrescenta redirecionamento relativo somente na raiz administrativa para /login, preservando porta e regras de acesso dos demais caminhos. Seis testes locais aprovados; redirecionamento instalado na QA com backup, Nginx -t e 302 relativo /login verificados, site hospedado preservado. CI pendente. Continuar integracao generica ao instalador, status SSL e demais modulos.
+
 ## Porta administrativa e renovacao - build 000100
 
 Build 000099: quatro suites PR e base push aprovadas, pacote CI 18151648112 instalado na VPS QA com backup verificado, agente preservado. Fila real de SSL retornou done, journal ativo, certificado existente mantido e gancho root 0755 validado. Painel 8443 e site PHP/SQLite preservados. Usuario avisado. Certificado administrativo migrado de standalone para webroot exclusivo mediante certbot reconfigure (staging), backup e prova HTTPS, sem reemissao do certificado ativo. Build 000100 adiciona renderizacao inerte de desafio HTTP-01 exclusivo e rejeicao opcional do hostname administrativo em 443 (sem proxy), testes de caminho e isolamento. Gancho administrativo QA restrito a linhagem confirmou a renovacao a seco, recarga e fingerprint HTTPS; timer ativo. Modelo canonico com desafio HTTP-01, proxy 8443 e rejeicao do hostname administrativo na 443 instalado e validado localmente: TLS desconhecido e antigo recusados, login 8443 e site 443 aprovados. Backup e hashes privados. Integracao geral ao instalador, gancho generico e browser externo ainda pendentes. Cloudflare token nao configurado. Continuar modulos restantes.

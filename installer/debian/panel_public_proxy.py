@@ -41,6 +41,7 @@ def render(domain, port=8443, *, allow_ips=(), allow_public=False):
         "    ssl_protocols TLSv1.2 TLSv1.3;\n"
         "    server_tokens off;\n    client_max_body_size 4k;\n"
         f"    if ($host != {domain}) {{ return 444; }}\n"
+        "    location = / { absolute_redirect off; return 302 /login; }\n"
         "    location / {\n"
         + acl +
         "        proxy_pass https://127.0.0.1:18443;\n"

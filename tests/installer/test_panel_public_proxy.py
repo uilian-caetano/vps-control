@@ -15,6 +15,7 @@ class ProxyTests(unittest.TestCase):
         self.assertNotIn("listen 443 ", value)
         self.assertIn("proxy_pass https://127.0.0.1:18443;", value)
         self.assertIn("proxy_ssl_verify on;", value)
+        self.assertIn("location = / { absolute_redirect off; return 302 /login; }", value)
         self.assertIn("allow 203.0.113.1/32;", value)
         self.assertIn("deny all;", value)
         self.assertIn("if ($host != panel.example.net)", value)
