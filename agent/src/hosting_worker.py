@@ -21,7 +21,7 @@ ENV = {"PATH": "/usr/sbin:/usr/bin:/sbin:/bin", "LC_ALL": "C.UTF-8"}
 
 
 def command(params):
-    if not validate_hosting(params) or params["action"] in {"publish","remove","remove-resume"}:
+    if not validate_hosting(params) or params["action"] in {"publish","remove","remove-resume","schema-plan","schema-apply"}:
         raise ValueError("invalid single-stage hosting request")
     base = ROOT / "installer/debian"
     if params["action"] in ("dns-zone-configure","dns-zone-enable"):
@@ -100,6 +100,34 @@ def removal_command(params,job):
 def execute_removal(params,job):
     subprocess.run(removal_command(params,job),stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,
                    stderr=subprocess.DEVNULL,check=True,timeout=180,env=ENV)
+
+
+def schema_result(value,action):
+    """Only sanitized plan counts/digests and completion may leave root."""
+    import re
+    require_fields={"from","to","sites"}
+    if not isinstance(value,dict) or value.get("from")!=5 or value.get("to")!=6 or type(value.get("sites")) is not int or not 0<=value["sites"]<=100:
+        raise ValueError("invalid schema result")
+    if action=="schema-plan":
+        fields=require_fields|{"domains","digest","active_build","rollback_build","approval"}
+        if set(value)!=fields or type(value["domains"]) is not int or not 0<=value["domains"]<=1000 or not all(isinstance(value[k],str) and re.fullmatch("[a-f0-9]{64}",value[k]) for k in ("digest","approval")) or not all(type(value[k]) is int for k in ("active_build","rollback_build")) or not 999999>=value["active_build"]>value["rollback_build"]>=192:
+            raise ValueError("invalid schema plan")
+        return {"status":"done","schema_plan":value}
+    if action!="schema-apply" or set(value)!=require_fields|{"status"} or value["status"]!="done":
+        raise ValueError("invalid migration result")
+    return {"status":"done","schema_migrated":value}
+
+
+def execute_schema(params,job):
+    if not validate_hosting(params) or params["action"] not in {"schema-plan","schema-apply"} or not JOB_ID.fullmatch(job):
+        raise ValueError("invalid schema request")
+    args=["/usr/bin/python3","-I","-B",str(ROOT/"installer/debian/site_runtime_maintenance.py")]
+    if params["action"]=="schema-plan":args+=["plan",job]
+    else:args+=["apply",job,params["approval"],"--confirm"]
+    call=subprocess.run(args,stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,
+                        check=True,timeout=180,env=ENV)
+    if len(call.stdout)>4096:raise ValueError("oversized schema result")
+    return schema_result(json.loads(call.stdout),params["action"])
 
 
 def continuation_value(params,stage):
@@ -181,6 +209,8 @@ def process(path, uid):
             publish(result,{"status":"running",**params})
             publish_site_status(params,job,stage,"running")
             execute_removal(params,job);value={"status":"done","stage":"complete"}
+        elif params["action"] in {"schema-plan","schema-apply"}:
+            publish(result,{"status":"running"});value=execute_schema(params,job)
         else:
             publish(result,{"status":"running"})
             execute(params);value={"status":"done"}

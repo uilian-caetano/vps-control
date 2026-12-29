@@ -156,6 +156,11 @@ try {
         try {\VpsControl\SiteDataJobs::sftpParams($db,$invalidSftp);throw new RuntimeException('SFTP incorreto aceito.');}catch(DomainException){}
     }
     ensure(\VpsControl\SiteDataJobs::sftpProof($job,$session)!==\VpsControl\SiteDataJobs::hostingProof($job,$session),'Provas SFTP nao separadas.');
+    $schemaApproval=str_repeat('a',64);
+    ensure(\VpsControl\SiteDataJobs::schemaApplyParams(['approval'=>$schemaApproval],$schemaApproval)===['action'=>'schema-apply','approval'=>$schemaApproval],'Plano schema nao vinculado.');
+    try {\VpsControl\SiteDataJobs::schemaApplyParams(['approval'=>$schemaApproval],str_repeat('b',64));throw new RuntimeException('Plano incorreto aceito.');}catch(DomainException) {}
+    ensure(\VpsControl\SiteDataJobs::schemaProof($job,$session)!==\VpsControl\SiteDataJobs::hostingProof($job,$session),'Prova schema nao separada.');
+
     $pair=openssl_pkey_new(['private_key_type'=>OPENSSL_KEYTYPE_RSA,'private_key_bits'=>3072]);
     ensure($pair!==false,'Chave descartavel RSA ausente.');
     $details=openssl_pkey_get_details($pair);

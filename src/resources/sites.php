@@ -194,13 +194,33 @@ $sftpInfo=\VpsControl\SiteDataJobs::sftpInfo($sftpSites);
 <?php endforeach ?></tbody></table></div>
 <?php endif ?></article>
 <?php elseif($tab==='python'): ?>
-<article><h2>Aplicações Python</h2><p class="muted">Ative somente uma aplicação com unidades Python instaladas previamente.</p>
-<?php if(!$sites): ?><p>Adicione um site primeiro.</p><?php else: ?>
-<form method="post" action="/sites?tab=python"><input type="hidden" name="csrf" value="<?= $token ?>"><input type="hidden" name="operation" value="python.activate">
-<label>Site <select name="slug" required><?php foreach($sites as $s): ?><option value="<?= html($s['slug']) ?>"><?= html($s['primary_domain']) ?></option><?php endforeach ?></select></label>
-<label><input type="checkbox" name="confirm" value="yes" required> Confirmo esta operação.</label><label>Código do autenticador <input name="code" inputmode="numeric" required maxlength="6" pattern="[0-9]{6}" autocomplete="one-time-code"></label><button>Ativar aplicação</button></form><?php endif ?>
-<details><summary>Consultar ativação</summary><form method="post" action="/sites?tab=python"><input type="hidden" name="csrf" value="<?= $token ?>"><input type="hidden" name="operation" value="python.status"><label>Protocolo <input name="job" required maxlength="36"></label><button>Consultar</button></form></details></article>
+<article id="python" data-live-panel="python"><h2>Aplicações Python</h2>
+<p class="muted">A publicação de aplicações será preparada automaticamente ao escolher Python no cadastro, respeitando o isolamento e a memória disponível.</p>
+<?php
+$version=\VpsControl\PanelDatabase::version($database);$schemaResult=null;$schemaBusy=false;
+if(isset($_GET['schema_job'])||isset($_GET['schema_proof'])) {
+    try {
+        $schemaResult=\VpsControl\SiteDataJobs::schemaStatus($_GET['schema_job']??null,$_GET['schema_proof']??null,$session);
+        $schemaBusy=in_array($schemaResult['status'],['queued','running'],true);
+        echo '<p role="status">'.html(['queued'=>'Na fila','running'=>'Em execução','done'=>'Concluído','failed'=>'Falha','review'=>'Revisão necessária','unknown'=>'Resultado indisponível'][$schemaResult['status']]).'</p>';
+    } catch(Throwable) {echo '<p role="status">Consulta indisponível.</p>';}
+}
+?>
+<span hidden data-live-pending="<?= $schemaBusy?'1':'0' ?>"></span>
+<?php if($version===5): ?>
+<h3>Preparar o inventário para Python</h3><p>Uma migração independente do atualizador preservará todos os domínios e sites PHP. O servidor fará um backup privado antes de modificar o banco. Não prossiga durante operações de publicação ou atualização.</p>
+<?php if(!$schemaBusy): ?>
+<form method="post" action="/sites?tab=python"><input type="hidden" name="csrf" value="<?= $token ?>"><input type="hidden" name="operation" value="python.schema"><input type="hidden" name="action" value="schema-plan"><button>Verificar plano de migração</button></form>
+<?php if(is_array($schemaResult['plan']??null)): $plan=$schemaResult['plan']; ?>
+<p>Inventário: <?= html((string)$plan['sites']) ?> sites, <?= html((string)$plan['domains']) ?> endereços. Builds compatíveis: <?= html((string)$plan['active_build']) ?> e <?= html((string)$plan['rollback_build']) ?>. A migração adiciona somente o tipo de execução; os sites existentes permanecem PHP.</p>
+<form method="post" action="/sites?tab=python"><input type="hidden" name="csrf" value="<?= $token ?>"><input type="hidden" name="operation" value="python.schema"><input type="hidden" name="action" value="schema-apply">
+<input type="hidden" name="selection_job" value="<?= html($_GET['schema_job']) ?>"><input type="hidden" name="selection_proof" value="<?= html($_GET['schema_proof']) ?>"><input type="hidden" name="approval" value="<?= html($plan['approval']) ?>">
+<label><input type="checkbox" name="confirm" value="yes" required> Confirmo a migração do inventário de sites com backup privado.</label>
+<label>Código TOTP <input name="code" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" required autocomplete="one-time-code"></label><button>Confirmar migração</button></form>
+<?php endif; endif; elseif($version===6): ?><p><span class="badge active">Inventário preparado</span> Os sites PHP permanecem inalterados. A liberação do cadastro Python depende da preparação dos componentes e da homologação.</p>
+<?php else: ?><p>Inventário exige revisão.</p><?php endif ?>
+</article>
 <?php endif ?>
 <footer><?= $release ?></footer></main>
-<?php if(in_array($tab,['sites','updates','files','sqlite','sftp'],true)): ?><script nonce="<?= $nonce ?>"><?php readfile(__DIR__.'/site_status_poll.js'); ?></script><?php endif ?>
+<?php if(in_array($tab,['sites','updates','files','sqlite','sftp','python'],true)): ?><script nonce="<?= $nonce ?>"><?php readfile(__DIR__.'/site_status_poll.js'); ?></script><?php endif ?>
 </body></html>

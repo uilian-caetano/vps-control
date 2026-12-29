@@ -241,6 +241,9 @@ def validate_site_data(p):
 
 def validate_hosting(params):
     if not isinstance(params,dict):return False
+    if params.get("action")=="schema-plan":return set(params)=={"action"}
+    if params.get("action")=="schema-apply":
+        return set(params)=={"action","approval"} and isinstance(params["approval"],str) and re.fullmatch(r"[a-f0-9]{64}",params["approval"]) is not None
     if params.get("action")=="dns-zone-enable":return set(params)=={"action"}
     if params.get("action")=="dns-zone-configure":
         return (set(params)=={"action","zone_name","zone_id","ciphertext"}
@@ -409,7 +412,7 @@ def queue_site_job(request_id, params, results, suffix, limit):
         raise OSError("site data worker unavailable")
     with COMPONENT_LOCK:
         if os.path.lexists(QA_RESULTS/"auto-running"):raise OSError("QA automatic update pending")
-        if suffix in ("qa","sftp"):
+        if suffix in ("qa","sftp") or (suffix=="hosting" and params.get("action") in {"schema-plan","schema-apply"}):
             if any(any(COMPONENT_QUEUE.glob(pattern)) for pattern in ("*.hosting-request","*.data-request","*.component-request","*.request","*.qa-request","*.sftp-request")):raise OSError("operations pending")
         elif any(COMPONENT_QUEUE.glob("*.qa-request")) or any(COMPONENT_QUEUE.glob("*.sftp-request")):raise OSError("QA/SFTP update pending")
         target=COMPONENT_QUEUE/(request_id+"."+suffix+"-request")

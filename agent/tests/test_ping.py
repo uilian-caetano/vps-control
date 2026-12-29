@@ -118,6 +118,14 @@ class ProtocolTests(unittest.TestCase):
         self.assertEqual(server.parse_request(wire(request)),(REQUEST_ID,"hosting_status"))
         self.assertEqual(server.parse_request(wire(request|{"params":{"id":"../secret"}})),(REQUEST_ID,"invalid_request"))
 
+
+    def test_schema_maintenance_contract(self):
+        request=PING|{"operation":"hosting.submit","params":{"action":"schema-plan"}}
+        self.assertEqual(server.parse_request(wire(request)),(REQUEST_ID,"hosting_submit"))
+        self.assertEqual(server.parse_request(wire(request|{"params":{"action":"schema-apply","approval":"a"*64}})),(REQUEST_ID,"hosting_submit"))
+        for bad in ({"action":"schema-plan","slug":"sample"},{"action":"schema-apply","approval":"bad"},{"action":"schema-apply","approval":"a"*64,"command":"sql"}):
+            self.assertEqual(server.parse_request(wire(request|{"params":bad})),(REQUEST_ID,"invalid_request"))
+
     def test_zone_protocol_no_site_or_plain_token(self):
         p={"action":"dns-zone-configure","zone_name":"example.net","zone_id":"a"*32,"ciphertext":"A"*512}
         req=PING|{"operation":"hosting.submit","params":p}

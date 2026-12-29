@@ -400,6 +400,44 @@ final class SiteDataJobs
         return in_array($value,['queued','running','done','failed','review','unknown'],true)?$value:'unknown';
     }
 
+    public static function schemaProof(string $job,array $session): string
+    {
+        return hash_hmac('sha256','runtime-schema:'.$job,$session['csrf_token']);
+    }
+
+    public static function schemaStatus(mixed $job,mixed $proof,array $session): array
+    {
+        if (!is_string($job)||!preg_match('/\A[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\z/D',$job)
+            ||!is_string($proof)||!hash_equals(self::schemaProof($job,$session),$proof)) throw new \DomainException();
+        $value=self::request('hosting.status',['id'=>$job]);
+        $status=$value['status']??null;
+        if (!in_array($status,['queued','running','done','failed','review','unknown'],true)) return ['status'=>'unknown'];
+        if ($status!=='done') return ['status'=>$status];
+        $plan=$value['schema_plan']??null;
+        if (is_array($plan)) {
+            $keys=array_keys($plan);sort($keys);
+            if ($keys!==['active_build','approval','digest','domains','from','rollback_build','sites','to']
+                ||$plan['from']!==5||$plan['to']!==6||!is_int($plan['sites'])||$plan['sites']<0||$plan['sites']>100
+                ||!is_int($plan['domains'])||$plan['domains']<0||$plan['domains']>1000
+                ||!is_int($plan['active_build'])||!is_int($plan['rollback_build'])||$plan['active_build']>999999
+                ||$plan['active_build']<=$plan['rollback_build']||$plan['rollback_build']<192
+                ||!is_string($plan['digest'])||!preg_match('/\A[a-f0-9]{64}\z/D',$plan['digest'])
+                ||!is_string($plan['approval'])||!preg_match('/\A[a-f0-9]{64}\z/D',$plan['approval'])) return ['status'=>'review'];
+            return ['status'=>'done','plan'=>$plan];
+        }
+        $migrated=$value['schema_migrated']??null;
+        if (is_array($migrated)&&($migrated['status']??null)==='done'&&($migrated['from']??null)===5&&($migrated['to']??null)===6
+            &&is_int($migrated['sites']??null)&&$migrated['sites']>=0&&$migrated['sites']<=100) return ['status'=>'done','migrated'=>true];
+        return ['status'=>'unknown'];
+    }
+
+    public static function schemaApplyParams(array $plan,mixed $approval): array
+    {
+        if (!is_string($approval)||!preg_match('/\A[a-f0-9]{64}\z/D',$approval)
+            ||!is_string($plan['approval']??null)||!hash_equals($plan['approval'],$approval)) throw new \DomainException('Verifique novamente o plano antes de confirmar.');
+        return ['action'=>'schema-apply','approval'=>$approval];
+    }
+
     public static function tlsStatus(\PDO $db,array $sites): array
     {
         $active=array_filter($sites,static fn($s)=>$s['state']==='active'&&(int)$s['local_only']===0);

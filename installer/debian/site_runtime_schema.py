@@ -81,20 +81,27 @@ def plan(db):
     return {"from":5,"to":6,"sites":len(value["sites"]),"domains":len(value["domains"]),"digest":digest}
 
 
+def apply_in_transaction(db,expected_digest):
+    """Apply only inside the caller's locked and backed-up transaction."""
+    require(db.in_transaction,"transacao de migracao obrigatoria")
+    expected=plan(db)
+    require(expected["digest"]==expected_digest,"plano de migracao mudou")
+    before=evidence(db)
+    db.execute(ADD_RUNTIME)
+    db.execute("PRAGMA user_version=6")
+    validate_db(db,6)
+    require(evidence(db)==before and db.execute("SELECT count(*) FROM sites WHERE runtime!='php'").fetchone()==(0,),
+            "inventario ou identidade alterada")
+    return {**expected,"status":"done"}
+
+
 def migrate(db,expected_digest):
     """Transactional compare of approved inventory; rollback on any mismatch."""
     require(not db.in_transaction,"transacao externa inesperada")
     try:
         db.execute("BEGIN IMMEDIATE")
-        expected=plan(db)
-        require(expected["digest"]==expected_digest,"plano de migracao mudou")
-        before=evidence(db)
-        db.execute(ADD_RUNTIME)
-        db.execute("PRAGMA user_version=6")
-        validate_db(db,6)
-        require(evidence(db)==before and db.execute("SELECT count(*) FROM sites WHERE runtime!='php'").fetchone()==(0,),
-                "inventario ou identidade alterada")
+        result=apply_in_transaction(db,expected_digest)
         db.commit()
-        return {**expected,"status":"done"}
+        return result
     except BaseException:
         db.rollback();raise

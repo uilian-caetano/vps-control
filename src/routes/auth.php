@@ -118,6 +118,7 @@ function sitesPage(PDO $database, array $session, ?string $message = null, int $
     $operation=$_POST['operation']??null;
     if ($operation==='qa.submit'||isset($_GET['qa_job'])) $tab='updates';
     elseif ($operation==='sftp.submit'||isset($_GET['sftp_job'])) $tab='sftp';
+    elseif ($operation==='python.schema'||isset($_GET['schema_job'])) $tab='python';
     elseif ($operation==='domain.add') $tab='domains';
     elseif ($operation==='python.activate'||$operation==='python.status') $tab='python';
     elseif ($operation==='data.submit') $tab=($_POST['kind']??null)==='sqlite'?'sqlite':'files';
@@ -440,6 +441,30 @@ function authRequest(string $path, string $method): void
                 redirectTo('/sites?tab=updates&qa_job='.$job.'&qa_proof='.\VpsControl\SiteDataJobs::qaProof($job,$session));
             } catch (Throwable) {sitesPage($connection,$session,'Atualização QA recusada ou indisponível.',409);}
             finally {unset($_POST['github_token']);}
+            return;
+        }
+        if (($_POST['operation']??null)==='python.schema') {
+            try {
+                $action=$_POST['action']??null;
+                if (\VpsControl\PanelDatabase::version($connection)!==5) throw new DomainException('Inventário já preparado ou exige revisão.');
+                if ($action==='schema-plan') $params=['action'=>'schema-plan'];
+                elseif ($action==='schema-apply') {
+                    if (($_POST['confirm']??null)!=='yes') throw new DomainException('Confirmação obrigatória.');
+                    $selection=\VpsControl\SiteDataJobs::schemaStatus($_POST['selection_job']??null,$_POST['selection_proof']??null,$session);
+                    if (($selection['status']??null)!=='done'||!is_array($selection['plan']??null)) throw new DomainException('Plano de migração indisponível.');
+                    $params=\VpsControl\SiteDataJobs::schemaApplyParams($selection['plan'],$_POST['approval']??null);
+                    if (temporarilyLimited($limits->factor($session['username'],$origin,$now,(int)$session['administrator_id']))) return;
+                    $code=$_POST['code']??null;
+                    if (!is_string($code)||!preg_match('/\A[0-9]{6}\z/D',$code)||!$mfa->authorizeComponent($session,$code,$now)) {
+                        sitesPage($connection,$session,'TOTP inválido ou reutilizado.',401);return;
+                    }
+                } else throw new DomainException('Operação de migração inválida.');
+                $job=\VpsControl\SiteDataJobs::hostingSubmit($params);
+                error_log('VPS Control: schema maintenance administrator='.(int)$session['administrator_id'].' job='.$job.' action='.$params['action']);
+                redirectTo('/sites?tab=python&schema_job='.$job.'&schema_proof='.\VpsControl\SiteDataJobs::schemaProof($job,$session).'#python');
+            } catch (Throwable $error) {
+                sitesPage($connection,$session,\VpsControl\SiteDataJobs::userError($error,'Manutenção do inventário recusada; confira o plano.'),409);
+            }
             return;
         }
         if (($_POST['operation']??null)==='sftp.submit') {
