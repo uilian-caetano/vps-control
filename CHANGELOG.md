@@ -1,5 +1,11 @@
 # Histórico de alterações
 
+## 0.4.0-alpha.1 · build 000079
+
+- Gera candidatos HTTP Nginx/PHP-FPM com nome principal e aliases, pool isolado e validação DNS individual contra IPs aprovados.
+- Protege arquivos ocultos antes da rota PHP. Ensaio real de PHP, HTML, CSS e aliases somente no loopback descartável.
+- Planejamento sem ativar serviços; integração web, transação Nginx e SSL continuam pendentes.
+
 ## 0.4.0-alpha.1 · build 000078
 
 - Reserva de conta isolada a partir de rascunho local ou público validado, com domínios e aliases conferidos.

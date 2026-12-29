@@ -17,6 +17,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "installer/debian"))
 from provision_site_account import manifest_path, read_manifest, state_lock, verify
 from site_specs import SiteSpec
+from site_hosting_plan import plan as hosting_plan
 
 NGINX = "/usr/sbin/nginx"
 FPM = "/usr/sbin/php-fpm8.4"
@@ -106,6 +107,12 @@ def main():
         script.write_text("<?php file_put_contents(__DIR__ . '/owner.probe', 'x'); echo 'site ready';\n")
         os.chown(script, user.pw_uid, web_gid)
         script.chmod(0o640)
+        for name, content in (("demo.html", "<p>site static</p>"), ("style.css", "body{color:#123}"),
+                              (".private.php", "<?php echo 'must not run';")):
+            asset = public / name
+            asset.write_text(content, encoding="utf-8")
+            os.chown(asset, user.pw_uid, web_gid)
+            asset.chmod(0o640)
         runtime = work / "nginx"
         runtime.mkdir(mode=0o750)
         os.chown(runtime, web.pw_uid, web.pw_gid)
@@ -122,6 +129,18 @@ def main():
         server = replace_once(site.nginx_http(), "listen 127.0.0.1:8080;", f"listen 127.0.0.1:{port};")
         server = replace_once(server, site.root, str(public))
         server = replace_once(server, site.socket, str(endpoint))
+        # The actual generated public template is exercised exclusively on the
+        # isolated loopback port, with synthetic DNS evidence.
+        public_site = SiteSpec(site.slug, "fixture.example.com")
+        domains = [public_site.domain, "www.fixture.example.com"]
+        dns = {name: {"domain": name, "A": {"status": "resolvido", "addresses": ["8.8.8.8"]},
+                      "AAAA": {"status": "sem_registro", "addresses": []}} for name in domains}
+        candidate = hosting_plan(public_site, domains, {"8.8.8.8"}, dns, set())
+        virtualhosts = candidate["files"]["etc/nginx/sites-available/vps-site-" + site.slug + ".conf"]
+        require(virtualhosts.count("listen 80;") == 2, "listeners publicos inesperados")
+        virtualhosts = virtualhosts.replace("listen 80;", f"listen 127.0.0.1:{port};")
+        virtualhosts = virtualhosts.replace(site.root, str(public)).replace(site.socket, str(endpoint))
+        server += "\n" + virtualhosts
         nginx_file = work / "nginx.conf"
         paths = "\n".join(f"{kind}_temp_path {runtime}/{kind};" for kind in
                           ("client_body", "proxy", "fastcgi", "uwsgi", "scgi"))
@@ -151,6 +170,25 @@ def main():
                             "resposta PHP inesperada")
                 finally:
                     request.close()
+                for domain in domains:
+                    for asset, expected_status, expected_body in (
+                        ("/index.php", 200, b"site ready"),
+                        ("/demo.html", 200, b"<p>site static</p>"),
+                        ("/style.css", 200, b"body{color:#123}"),
+                        ("/.private.php", 403, None),
+                    ):
+                        connection = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+                        try:
+                            connection.request("GET", asset, headers={"Host": domain})
+                            result = connection.getresponse()
+                            data = result.read(4096)
+                            require(result.status == expected_status, f"resposta inesperada: {domain} {asset}")
+                            if expected_body is not None:
+                                require(data == expected_body, "arquivo ou PHP divergente")
+                            else:
+                                require(b"must not run" not in data, "arquivo privado executado")
+                        finally:
+                            connection.close()
                 marker = public / "owner.probe"
                 require(marker.is_file() and marker.stat().st_uid == user.pw_uid,
                         "PHP não executou sob UID do site")

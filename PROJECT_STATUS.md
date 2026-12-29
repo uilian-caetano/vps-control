@@ -1,6 +1,8 @@
 # Estado do projeto
 
-## Etapa 1 retomada para entrega agrupada · 0.4.0-alpha.1 · build 000078
+## Etapa 1 retomada para entrega agrupada · 0.4.0-alpha.1 · build 000079
+
+Build 000079: plano público HTTP para nomes exatos e aliases com IPs independentes aprovados, verificando DNS e colisões de inventário. Mantém PHP-FPM dedicado, bloqueia arquivos ocultos antes do PHP e gera candidatos inertes. Três testes locais aprovados; ensaio Nginx/PHP real em Debian descartável pendente no CI. Próximo: transação de ativação, validação de conflitos e integração com fila administrativa. Sem mudança na VPS.
 
 Build 000078: reserva administrativa de rascunhos locais ou públicos com validação de domínios e aliases, conta dedicada, associação transacional e retomada verificada. Testes de regressão e ensaio real no Debian descartável adicionados ao CI; resultado pendente. Próxima atividade: configuração genérica Nginx/PHP-FPM e integração com fila administrativa. A VPS de QA permanece na build 000074 por decisão do mantenedor; nenhuma modificação remota nesta entrega.
 
