@@ -1,6 +1,8 @@
 # Estado do projeto
 
-## Etapa 1 retomada para entrega agrupada · 0.4.0-alpha.1 · build 000082
+## Etapa 1 retomada para entrega agrupada · 0.4.0-alpha.1 · build 000083
+
+Build 000083: interface administrativa de reserva e ativação HTTP com TOTP, CSRF, Super Admin e resultado vinculado à sessão; testes de inventário ampliados e worker incluído no staging. Sintaxe PHP e as novas asserções de inventário/renderização chegaram ao teste legado de dashboard; este exige funções Linux/PHP 8.4 que não existem no PHP 8.0 do Windows. CI completo pendente. Instalação segura do worker e agente, FPM e homologação ainda pendentes. Sem alterações na VPS.
 
 Build 000082: protocolo de fila de hospedagem dedicado, com reserva/ativação por slug e CLI fixa, estado privado e recusa de repetição de mutações interrompidas. CI das builds 000080 e 000081 aprovado nas quatro suítes PR; nenhuma alteração na VPS. Nove testes portáteis de protocolo aprovados; teste POSIX do executor pendente no CI. Falta integrar interface, unidade/timer, atualização do agente, ativação limitada de PHP-FPM e homologação.
 

@@ -53,12 +53,23 @@ try {
     ensure(count(SiteInventory::list($db)) === 2 &&
         (int) $db->query('SELECT COUNT(*) FROM site_domains')->fetchColumn() === 3 &&
         $db->query('PRAGMA integrity_check')->fetchColumn() === 'ok', 'Transação parcial ou SQLite inválido.');
+    require_once __DIR__ . '/../../src/app/SiteDataJobs.php';
+    $job='4a1be4bf-8a33-4511-82fa-e9b6ce567193';
+    $session=['csrf_token'=>'synthetic-csrf'];
+    ensure(\VpsControl\SiteDataJobs::hostingParams($db,['slug'=>'fase4a','action'=>'reserve'])===['slug'=>'fase4a','action'=>'reserve'], 'Reserva não validada.');
+    ensure(\VpsControl\SiteDataJobs::hostingProof($job,$session)!==\VpsControl\SiteDataJobs::proof($job,$session), 'Protocolo não separado.');
+    foreach ([['slug'=>'fase4a','action'=>'activate'],['slug'=>'../fora','action'=>'reserve'],['slug'=>'fase4a','action'=>'shell']] as $params) {
+        try {
+            \VpsControl\SiteDataJobs::hostingParams($db,$params);
+            throw new RuntimeException('Operação de hospedagem inválida aceita.');
+        } catch (DomainException) {}
+    }
     ob_start();
     sitesPage($db, ['username' => 'admin-test', 'csrf_token' => 'synthetic-csrf']);
     $page = ob_get_clean();
     ensure(str_contains($page, 'aria-label="Menu principal"') &&
         str_contains($page, 'href="/admin"') && str_contains($page, 'href="/sites" aria-current="page"') &&
-        str_contains($page, 'fase4a.test'), 'Navegação ou inventário não renderizou.');
+        str_contains($page, 'fase4a.test') && str_contains($page, 'hosting.submit') && str_contains($page, 'Reservar conta isolada'), 'Navegação ou inventário não renderizou.');
     $name = 'admin-test';
     $token = 'synthetic-csrf';
     $nonce = 'synthetic-nonce';

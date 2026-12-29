@@ -63,6 +63,44 @@ final class SiteDataJobs
         return $reply['request_id'];
     }
 
+    public static function hostingParams(\PDO $db,array $post): array
+    {
+        $slug=$post['slug']??null;
+        $action=$post['action']??null;
+        if (!is_string($slug)||!is_string($action)||!in_array($action,['reserve','activate'],true)) {
+            throw new \DomainException('Operação de hospedagem inválida.');
+        }
+        SiteInventory::slug($slug);
+        $q=$db->prepare("SELECT state, local_only FROM sites WHERE slug=?");
+        $q->execute([$slug]);
+        $site=$q->fetch(\PDO::FETCH_ASSOC);
+        if (!$site || ($action==='reserve' && !in_array($site['state'],['draft','reserved'],true))
+            || ($action==='activate' && ($site['state']!=='reserved'||(int)$site['local_only']!==0))) {
+            throw new \DomainException('Estado do site incompatível.');
+        }
+        return ['slug'=>$slug,'action'=>$action];
+    }
+
+    public static function hostingProof(string $job,array $session): string
+    {
+        return hash_hmac('sha256','hosting:'.$job,$session['csrf_token']);
+    }
+
+    public static function hostingSubmit(array $params): string
+    {
+        $reply=self::request('hosting.submit',$params);
+        if (($reply['status']??null)!=='queued'||!is_string($reply['request_id']??null)) throw new \RuntimeException();
+        return $reply['request_id'];
+    }
+
+    public static function hostingStatus(mixed $job,mixed $proof,array $session): string
+    {
+        if (!is_string($job)||!preg_match('/\A[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\z/D',$job)
+            || !is_string($proof)||!hash_equals(self::hostingProof($job,$session),$proof)) throw new \DomainException();
+        $value=self::request('hosting.status',['id'=>$job])['status']??null;
+        return in_array($value,['queued','running','done','failed','review','unknown'],true)?$value:'unknown';
+    }
+
     private static function request(string $operation,array $params): array
     {
         $socket=@stream_socket_client('unix:///run/vps-control/agent.sock',$errno,$error,0.5);
@@ -75,7 +113,7 @@ final class SiteDataJobs
             $reply=json_decode((string)fgets($socket,8193),true,8);
             if (($reply['version']??null)!==1 || ($reply['request_id']??null)!==$id ||
                 ($reply['ok']??false)!==true || !is_array($reply['result']??null)) throw new \RuntimeException();
-            if ($operation==='site.data.submit' && ($reply['result']['request_id']??null)!==$id) throw new \RuntimeException();
+            if (in_array($operation,['site.data.submit','hosting.submit'],true) && ($reply['result']['request_id']??null)!==$id) throw new \RuntimeException();
             return $reply['result'];
         } finally { fclose($socket); }
     }
