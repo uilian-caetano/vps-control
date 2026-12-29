@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Identidade SFTP e guarda de remocao - build 000175
+
+Preflight independente do inventario/fingerprint e manifesto ativo, UID/GID real e arvore public verificada; revalida registros SFTP existentes, nome mount com systemd-escape e bind exato sem mounts aninhados. Impede exclusao enquanto houver chave, chroot, unidade ou registro SFTP. Sem ativacao do daemon, proximo adaptador transacional de servico e teste local de duas contas.
+
 ## Inventario SFTP protegido - build 000174
 
 Atualizacao automatica real 173 homologada em 29/12: transacao sem job manual concluida, SQLite e HTTPS preservados, cloud/Windows sincronizados. Usuario quer avisos somente apos novas atualizacoes validadas; desenvolvimento continua cloud. SFTP agora tem registro 0600 atomico compare-and-swap sob lock e projecao privada exata de chaves, unit e binds, recusa symlink/hardlink e mudancas inesperadas. Sem daemon ativado; proximo adaptador de ciclo de vida e prova local de duas contas. Depois do modulo cron/agendamento, permitir frequencia e horario diario noturno de atualizacao.

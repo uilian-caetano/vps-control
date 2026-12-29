@@ -71,6 +71,8 @@ def require_idle_uid(uid,*,proc=Path("/proc")):
 
 
 def optional_runtime_absent(target):
+    from site_sftp_identity import require_revoked
+    require_revoked(target.site)
     slug=target.site.slug
     paths=["/etc/systemd/system/vps-python-"+slug+".service","/etc/systemd/system/vps-python-"+slug+".socket",
            "/run/vps-python-"+slug+".sock","/etc/vps-control-sites/python/"+slug+".env",
