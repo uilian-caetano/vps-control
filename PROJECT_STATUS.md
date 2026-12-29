@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Plano SFTP isolado - build 000162
+
+Daemon separado apenas loopback para homologacao, porta alternativa, AllowUsers exato, chroot por UID/site, somente public, chave Ed25519 canonica sem opcoes, sem senha/shell/forwarding, sem links. Nao altera SSH administrativo nem firewall. Falta operacoes root/mount, gestao TOTP e teste real isolado. QA updater 161 aguardando CI.
+
 ## Aba de atualizacao QA via GitHub - build 000161
 
 Pagina atualizacoes separada, configure token fine-grained por envelope RSA dedicado e TOTP, confirme SHA exato + TOTP para enfileirar, status HMAC vinculado sessao, nenhum segredo exibido. Worker independente requer bootstrap e CI. Sem token real, deploy real ainda pendente. Testes sintaxe/conversao PHP.
