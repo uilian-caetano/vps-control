@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Desativacao reversivel de hospedagem publica - build 000140
+
+Plano de remocao reconstrui config canonica do IP aprovado sem depender de DNS vivo; verifica journals HTTP/TLS, hashes, pool e symlink exatos. Backup privado antes de retirar somente os dois arquivos gerenciados e link. Teste sintaxe/reload/UID, rollback sem sobrescrever destinos, journal disabled/rolled_back/review. Ainda nao integra SSL renewal, DNS, conta e inventario. Testes portateis e POSIX CI pendentes. Sem remocao real.
+
 ## Propagacao DNS automatica - build 000139
 
 Retry real do usuario em uilian.cdns.dev.br criou A autorizado no Cloudflare e comprovou propriedade; plano API missing=[] mas resolver VPS ainda nao propagou e janela anterior marcou falha. Corrigido: checkpoint DNS wait com prazo persistente de 600s, continuacao mesma fila e apenas reconsulta read-only do DNS confirmado (nenhum POST repetido), status Aguardando propagacao, timeout permite retry seguro. Proxima etapa HTTP/SSL somente apos resolver IP exato. Testes de nao repeticao e deadline. Sem nova alteracao remota.
