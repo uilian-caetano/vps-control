@@ -1,7 +1,9 @@
 from pathlib import Path
 import sys
+import os,stat,tempfile
+from types import SimpleNamespace
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock,patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "installer/debian"))
 from site_cloudflare_admin import operation, validate_config
@@ -50,6 +52,26 @@ class AdminDnsTests(unittest.TestCase):
         for names in (["outside-example.net"], ["site.example.net"] * 2, []):
             with self.assertRaises(ValueError):
                 validate_config({**self.config, "allowed_domains": names})
+
+    def test_fingerprinted_python_dns_preflight_rejects_wrong_identity(self):
+        from site_cloudflare_admin import execute
+        from site_publication_plan import PublicationTarget
+        target=PublicationTarget(1,2,self.site,tuple(self.names),"python-wsgi")
+        with tempfile.TemporaryDirectory() as folder, \
+             patch("activate_hosting_site.LOCK",Path(folder)/"lock"), \
+             patch("site_cloudflare_admin.os.geteuid",return_value=0), \
+             patch("site_cloudflare_admin.os.fstat",return_value=SimpleNamespace(st_mode=stat.S_IFREG|0o600,st_uid=0,st_nlink=1)), \
+             patch("site_publication_inventory.load",return_value=(target,"reserved",set())), \
+             patch("activate_python_http.verify_runtime") as runtime, \
+             patch("activate_hosting_site.verify_account"), \
+             patch("activate_hosting_site.read_ips",return_value=self.ips), \
+             patch("site_cloudflare_registry.select_credentials",return_value=(self.config,"synthetic-token")) as credentials, \
+             patch("site_cloudflare_admin.operation",return_value={"written":False}) as provider:
+            with self.assertRaises(ValueError):execute(self.site.slug,False,expected_fingerprint="0"*64)
+            credentials.assert_not_called();provider.assert_not_called();runtime.assert_not_called()
+            self.assertEqual(execute(self.site.slug,False,expected_fingerprint=target.fingerprint),{"written":False})
+            runtime.assert_called_once_with(target);provider.assert_called_once()
+            self.assertFalse(provider.call_args.kwargs["apply"])
 
 
 if __name__ == "__main__":

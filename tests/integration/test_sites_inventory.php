@@ -103,6 +103,12 @@ try {
     ensure(\VpsControl\SiteDataJobs::publicationEntry($status,'bad',150)===null,'Status de outro inventario aceito.');
     $capacity=$status; $capacity['stage']='http-capacity'; $capacity['status']='failed';
     ensure(\VpsControl\SiteDataJobs::publicationEntry($capacity,$expected,150)!==null,'Falha de capacidade invalida.');
+    $runtime=$status; $runtime['stage']='runtime';
+    ensure(\VpsControl\SiteDataJobs::publicationEntry($runtime,$expected,150)!==null,'Status Python invalido.');
+    $runtime['stage']='runtime-capacity';
+    ensure(\VpsControl\SiteDataJobs::publicationEntry($runtime,$expected,150)===null,'Capacidade Python em execucao aceita.');
+    $runtime['status']='failed';
+    ensure(\VpsControl\SiteDataJobs::publicationEntry($runtime,$expected,150)!==null,'Falha capacidade Python invalida.');
     $capacity['status']='running';
     ensure(\VpsControl\SiteDataJobs::publicationEntry($capacity,$expected,150)===null,'Capacidade em execucao aceita.');
     ensure(\VpsControl\SiteDataJobs::hostingParams($db,['slug'=>'fase4a','action'=>'reserve'])===['slug'=>'fase4a','action'=>'reserve'], 'Reserva não validada.');

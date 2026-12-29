@@ -54,7 +54,7 @@ if ($job!==null||$proof!==null) {
         if ($queueBusy) echo '<p><a href="/sites?tab=sites&amp;hosting_job='.html($job).'&amp;hosting_proof='.html($proof).'#hospedagem">Atualizar estado</a></p>';
     } catch(Throwable) { echo '<p role="status">Consulta indisponível.</p>'; }
 }
-$steps=['starting'=>'Preparando','reserve'=>'Criando conta e pasta','dns'=>'Configurando DNS','dns-wait'=>'Aguardando propagação DNS','http'=>'Publicando HTTP','http-capacity'=>'Memória insuficiente para publicar; preserve a margem de segurança','ssl'=>'Ativando SSL','remove'=>'Removendo site','complete'=>'Concluído'];
+$steps=['starting'=>'Preparando','reserve'=>'Criando conta e pasta','runtime'=>'Preparando Python','runtime-capacity'=>'Memória insuficiente para Python; preserve a margem de segurança','dns'=>'Configurando DNS','dns-wait'=>'Aguardando propagação DNS','http'=>'Publicando HTTP','http-capacity'=>'Memória insuficiente para publicar; preserve a margem de segurança','ssl'=>'Ativando SSL','remove'=>'Removendo site','complete'=>'Concluído'];
 ?>
 <span hidden data-live-pending="<?= $queueBusy||array_filter($publicationStatus,static fn($item)=>($item['status']??null)==='running')?'1':'0' ?>"></span>
 <p class="muted" data-live-notice aria-live="polite">O status é atualizado automaticamente.</p>

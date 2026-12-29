@@ -10,6 +10,7 @@ import json
 from site_specs import SiteSpec, domain_name
 
 STAGES=("reserve", "dns", "http", "ssl", "complete")
+PYTHON_STAGES=("reserve","runtime","dns","http","ssl","complete")
 
 
 @dataclass(frozen=True)
@@ -38,7 +39,20 @@ class PublicationTarget:
         return hashlib.sha256(json.dumps(value,sort_keys=True,separators=(",",":")).encode("ascii")).hexdigest()
 
 
-def next_stage(target, state, *, account, dns, http, ssl):
+def stages_for(target):
+    if not isinstance(target,PublicationTarget):raise ValueError("site invalido")
+    return STAGES if target.runtime=="php" else PYTHON_STAGES
+
+
+def successor(target,stage):
+    stages=stages_for(target)
+    if stage not in stages:raise ValueError("etapa invalida")
+    if stage=="complete":return stage
+    if target.site.local and stage==("reserve" if target.runtime=="php" else "runtime"):return "complete"
+    return stages[stages.index(stage)+1]
+
+
+def next_stage(target, state, *, account, dns, http, ssl, runtime_ready=None):
     """Return the first incomplete safe step; contradictory state fails closed.
 
     An active site must already have a verified HTTP journal. DNS changes are
@@ -46,12 +60,17 @@ def next_stage(target, state, *, account, dns, http, ssl):
     exact domain set and current certificate validity. Local sites stop after
     reservation and never contact Cloudflare/ACME.
     """
-    if not isinstance(target,PublicationTarget) or target.runtime!="php" or state not in ("draft","reserved","active"):
+    if not isinstance(target,PublicationTarget) or state not in ("draft","reserved","active"):
         raise ValueError("estado de publicacao invalido")
+    python=target.runtime!="php"
+    if (python and type(runtime_ready) is not bool) or (not python and runtime_ready is not None):
+        raise ValueError("evidencia de runtime divergente")
     if any(type(v) is not bool for v in (account,dns,http,ssl)):
         raise ValueError("evidencias invalidas")
     if (ssl and not http) or (http and (not account or state != "active")):
         raise ValueError("evidencias divergentes")
+    if python and ((runtime_ready and (not account or state=="draft")) or (state=="active" and not runtime_ready)):
+        raise ValueError("runtime Python sem conta ou prova")
     if state=="draft":
         if dns or http or ssl:
             raise ValueError("rascunho com publicacao inesperada")
@@ -61,8 +80,9 @@ def next_stage(target, state, *, account, dns, http, ssl):
     if target.site.local:
         if state!="reserved" or dns or http or ssl:
             raise ValueError("site local nao pode publicar na internet")
-        return "complete"
+        return "runtime" if python and not runtime_ready else "complete"
     if state=="reserved":
+        if python and not runtime_ready:return "runtime"
         return "http" if dns else "dns"
     if not dns or not http:
         raise ValueError("site ativo sem DNS/HTTP verificado; revisar")

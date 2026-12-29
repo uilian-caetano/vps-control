@@ -96,15 +96,96 @@ def hosting_facts(target,state,occupied,ips,answers,*,base=Path("/"),journal_dir
     return ready,True,verified
 
 
+def runtime_facts(target,state,*,registry=None,preparation=None):
+    """Prove one runtime or a clean inactive boundary. Unknown partial
+    preparation is never treated as a fresh retry. No file/service writes."""
+    from site_python_runtime import (STATE,PREPARATION,app_for,check_record,verify_live,
+                                     clean_boundary,preparation_record,verify_app,app_paths)
+    from site_hosting_transaction import directory
+    app=app_for(target)
+    registry=Path(registry or STATE);preparation=Path(preparation or PREPARATION)
+    marker=registry/(app.site.slug+".json");prep=preparation/(app.site.slug+".json")
+    for root in (registry,preparation):
+        if os.path.lexists(root):directory(root,private=True)
+    if os.path.lexists(prep):
+        require(state in {"reserved","active"} and read_record(prep)==preparation_record(target,"prepared"),
+                "preparo Python parcial exige revisao")
+        from provision_site_account import manifest_path,read_manifest,verify
+        account=read_manifest(manifest_path(app.site.slug));verify(app.site,account)
+        verify_app(app,account["uid"])
+    else:
+        paths=app_paths(app)
+        require(not os.path.lexists(paths[0]) and not os.path.lexists(paths[-1]),
+                "preparo Python sem diario")
+    if not os.path.lexists(marker):
+        require(state!="active","site Python ativo sem runtime")
+        clean_boundary(target);return False
+    require(os.path.lexists(prep),"runtime sem preparo comprovado")
+    value=read_record(marker)
+    if value.get("phase")=="rolled_back":
+        require(state=="reserved","rollback Python em site nao reservado")
+        check_record(target,value,"rolled_back");clean_boundary(target)
+        return False
+    require(state in {"reserved","active"} and value.get("phase")=="active","runtime Python incerto")
+    require(verify_live(target,value)==app.memory,"runtime Python divergente")
+    return True
+
+
+def python_hosting_facts(target,state,occupied,ips,answers,*,base=Path("/"),journal_dir=None):
+    """Read-only proof of exact Python web/TLS state; no PHP pool."""
+    from site_python_runtime import app_for
+    from site_python_publication import plan
+    from site_python_http_transaction import record_for
+    from activate_hosting_tls import contact,verify_certificate
+    base=Path(base);journal_dir=Path(journal_dir or base/"var/lib/vps-control-hosting")
+    ready=dns_ready(target,ips,answers)
+    if state!="active":return ready,False,False
+    require(ready and not target.site.local,"site ativo sem DNS verificavel")
+    site=target.site;names=list(target.names)
+    candidate=plan(app_for(target),names,ips,answers,occupied,contact=contact())
+    expected=record_for(target,candidate,"active")
+    require(read_record(journal_dir/(site.slug+".json"))==expected,"diario HTTP Python divergente")
+    config=base/candidate["nginx_file"];link=base/expected["enabled"]
+    check_link(link,config)
+    tls_record=journal_dir/("tls-"+site.slug+".json")
+    backup=journal_dir/("tls-"+site.slug+"-http.conf")
+    if not os.path.lexists(tls_record):
+        require(not os.path.lexists(backup),"backup TLS sem diario")
+        check_file(config,candidate["original"].encode("ascii"))
+        return ready,True,False
+    record=read_record(tls_record)
+    check_private_backup(backup,candidate["original"].encode("ascii"))
+    if record in (tls_record_for(candidate,"rolled_back"),tls_record_for(candidate,"rolled_back_certificate")):
+        check_file(config,candidate["original"].encode("ascii"))
+        if record["status"]=="rolled_back_certificate":verify_certificate(candidate)
+        return ready,True,False
+    require(record==tls_record_for(candidate,"active"),"diario TLS Python anterior exige revisao")
+    check_file(config,candidate["https"].encode("ascii"))
+    from site_tls_status import STATE as metadata_state
+    metadata_path=metadata_state/(site.slug+".json")
+    info=metadata_path.lstat()
+    require(stat.S_ISREG(info.st_mode) and info.st_uid==0 and info.st_nlink==1
+            and stat.S_IMODE(info.st_mode)==0o640 and info.st_size<=4096,"status TLS inseguro")
+    import json
+    metadata=json.loads(metadata_path.read_text(encoding="utf-8"))
+    require(metadata.get("slug")==site.slug and sorted(metadata.get("domains",[]))==names
+            and type(metadata.get("expires_at")) is int and type(metadata.get("checked_at")) is int,
+            "status TLS divergente")
+    verified=metadata["expires_at"]>int(time.time())
+    if verified:verify_certificate(candidate)
+    return ready,True,verified
+
+
 def inspect(slug):
     import activate_hosting_site as hosting
     from provision_site_account import manifest_path
     target,state,occupied=load(slug)
-    require(target.runtime=="php","publicacao Python ainda indisponivel")
     account=os.path.lexists(manifest_path(slug))
     if account:hosting.verify_account(target.site)
+    runtime_ready=None if target.runtime=="php" else runtime_facts(target,state)
     if target.site.local or state=="draft":dns,http,ssl=False,False,False
     else:
         ips=hosting.read_ips();answers=hosting.dns_answers(target.site,list(target.names))
-        dns,http,ssl=hosting_facts(target,state,occupied,ips,answers)
-    return target,next_stage(target,state,account=account,dns=dns,http=http,ssl=ssl)
+        facts=hosting_facts if target.runtime=="php" else python_hosting_facts
+        dns,http,ssl=facts(target,state,occupied,ips,answers)
+    return target,next_stage(target,state,account=account,dns=dns,http=http,ssl=ssl,runtime_ready=runtime_ready)

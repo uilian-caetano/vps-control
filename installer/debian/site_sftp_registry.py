@@ -54,21 +54,26 @@ def change(records, site, uid, gid, key=None):
     return validate(result)
 
 
-def render(records):
-    """Empty inventory means stopped daemon, not an unrestricted sshd."""
-    records = validate(records)
-    if not records:
-        return None
-    sites = [SiteSpec(r["slug"], r["domain"], local=r["local"]) for r in records]
-    units = sorted(mount_unit(site)[0] for site in sites)
-    deps = " ".join(units)
-    unit = ("[Unit]\nDescription=VPS Control isolated SFTP (QA loopback)\n"
+def unit_for(sites):
+    """Shared canonical unit; identical to legacy key-only projection."""
+    units=sorted(mount_unit(site)[0] for site in sites)
+    if not units:raise ValueError("inventario SFTP vazio")
+    deps=" ".join(units)
+    return ("[Unit]\nDescription=VPS Control isolated SFTP (QA loopback)\n"
             f"BindsTo={deps}\nAfter={deps}\n"
             "[Service]\nType=simple\nUMask=0077\nRuntimeDirectory=vps-control-sftp\nRuntimeDirectoryMode=0755\n"
             f"ExecStartPre=/usr/sbin/sshd -t -f {CONFIG}\n"
             f"ExecStart=/usr/sbin/sshd -D -e -f {CONFIG}\n"
             "ExecReload=/bin/kill -HUP $MAINPID\nRestart=on-failure\nRestartSec=5s\n"
             "[Install]\nWantedBy=multi-user.target\n")
-    return {"config": daemon_config(sites), "unit": unit,
+
+
+def render(records):
+    """Empty inventory means stopped daemon, not an unrestricted sshd."""
+    records = validate(records)
+    if not records:
+        return None
+    sites = [SiteSpec(r["slug"], r["domain"], local=r["local"]) for r in records]
+    return {"config": daemon_config(sites), "unit": unit_for(sites),
             "keys": {r["user"]: r["key"] + "\n" for r in records},
             "mounts": dict(mount_unit(site) for site in sites)}

@@ -12,7 +12,7 @@ import sys
 import time
 
 sys.path.insert(0,str(Path(__file__).resolve().parent))
-from site_publication_plan import STAGES
+from site_publication_plan import stages_for,successor
 from site_publication_journal import PublicationJournal,JOB
 from site_publication_inventory import inspect,load
 from site_hosting_transaction import require
@@ -27,11 +27,6 @@ class SafeStageFailure(RuntimeError):
 
 class SafeCapacityFailure(SafeStageFailure):
     """Verified preflight declined HTTP for memory headroom."""
-
-
-def successor(target,stage):
-    if stage=="complete" or (target.site.local and stage=="reserve"):return "complete"
-    return STAGES[STAGES.index(stage)+1]
 
 
 def same_target(slug,fingerprint):
@@ -50,9 +45,9 @@ def step(slug,fingerprint,job,*,retry=False,inspector=inspect,journal_factory=Pu
             and isinstance(job,str) and JOB.fullmatch(job) and type(retry) is bool,"requisicao invalida")
     def observe():
         target,observed=inspector(slug)
-        require(target.fingerprint==fingerprint and observed in STAGES,"identidade mudou")
+        require(target.fingerprint==fingerprint and observed in stages_for(target),"identidade mudou")
         return target,observed
-    target,observed=observe();store=journal_factory(target);previous=store.read()
+    target,observed=observe();stages=stages_for(target);store=journal_factory(target);previous=store.read()
     verified_retry=False
     if previous is None:
         require(not retry,"nao existe tentativa anterior")
@@ -65,27 +60,27 @@ def step(slug,fingerprint,job,*,retry=False,inspector=inspect,journal_factory=Pu
         if previous["status"] in {"failed","review"}:
             require(retry and job!=previous["job"],"nova tentativa autorizada obrigatoria")
             if previous["status"]=="review":
-                require(stage in {"http","ssl"},"mutacao incerta requer revisao manual")
+                require(stage in {"runtime","http","ssl"},"mutacao incerta requer revisao manual")
                 verified_retry=(retry_check or safe_retry)(target,stage)
             else:
-                verified_retry=(STAGES.index(observed)>STAGES.index(stage) or (retry_check or safe_retry)(target,stage))
+                verified_retry=(stages.index(observed)>stages.index(stage) or (retry_check or safe_retry)(target,stage))
             require(verified_retry,"etapa anterior ainda exige revisao")
         else:
             require(previous["status"]=="pending" and previous["job"]==job and not retry,
                     "etapa anterior interrompida ou incerta")
-    require(STAGES.index(observed)>=STAGES.index(stage),"evidencias anteriores deixaram de ser validas")
+    require(stages.index(observed)>=stages.index(stage),"evidencias anteriores deixaram de ser validas")
     store.begin(stage,job,verified_retry=verified_retry)
     nxt=successor(target,stage)
     # Re-observe after claiming this stage so a changed inventory fails closed.
     try:
         _,observed=observe()
-        require(STAGES.index(observed)>=STAGES.index(stage),"evidencias regrediram")
+        require(stages.index(observed)>=stages.index(stage),"evidencias regrediram")
         if observed==stage and stage!="complete":
             if stage=="dns" and previous is not None and "dns_wait_until" in previous:
                 (wait_check or verify_dns_wait)(target)
             else:(action or execute)(target,stage,verified_retry=verified_retry)
             _,observed=observe()
-        if STAGES.index(observed)<STAGES.index(nxt):
+        if stages.index(observed)<stages.index(nxt):
             # Only DNS propagation lag after the API returned confirmed success
             # is known to be safe; no blind retry of uncertain API writes.
             return store.end(job,stage,wait_dns=stage=="dns" and observed=="dns")
@@ -168,11 +163,54 @@ def tls_retry_boundary(target):
     return True
 
 
+def runtime_retry_boundary(target):
+    from site_python_runtime import STATE
+    current,observed=inspect(target.site.slug)
+    require(target.runtime!="php" and current==target and observed=="runtime","limite de runtime nao comprovado")
+    # inspect() already refuses partial preparation, unverified units and
+    # records other than a clean rollback or absent boundary.
+    return True
+
+
+def python_http_rollback(target):
+    import fcntl
+    import activate_hosting_site as hosting
+    from activate_python_http import verify_runtime,syntax,conflict
+    from site_python_runtime import app_for
+    from site_python_publication import plan
+    from site_python_http_transaction import record_for
+    from site_hosting_tls_transaction import read_record
+    from site_hosting_transaction import directory,lock
+    from activate_hosting_tls import contact
+    fd=os.open(hosting.LOCK,os.O_RDWR|os.O_CREAT|os.O_NOFOLLOW,0o600)
+    try:
+        info=os.fstat(fd);require(stat.S_ISREG(info.st_mode) and info.st_uid==0 and info.st_nlink==1 and not info.st_mode&0o022,"trava insegura")
+        fcntl.flock(fd,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        current,state,occupied=load(target.site.slug)
+        require(current==target and state=="reserved" and not target.site.local,"inventario diverge do rollback Python")
+        verify_runtime(target);hosting.services();syntax();conflict(target)
+        app=app_for(target);ips=hosting.read_ips();answers=hosting.dns_answers(target.site,list(target.names))
+        candidate=plan(app,list(target.names),ips,answers,occupied,contact=contact())
+        expected=record_for(target,candidate,"rolled_back")
+        slug=target.site.slug
+        require(not any(os.path.lexists(path) for path in (
+            Path("/")/candidate["nginx_file"],Path("/")/expected["enabled"],
+            hosting.STATE/("tls-"+slug+".json"),hosting.STATE/("tls-"+slug+"-http.conf"))),
+            "rollback HTTP Python incompleto")
+        directory(hosting.STATE,private=True)
+        with lock(hosting.STATE):
+            marker=hosting.STATE/(slug+".json")
+            if os.path.lexists(marker):require(read_record(marker)==expected,"diario HTTP Python divergente")
+            return True
+    finally:os.close(fd)
+
+
 def safe_retry(target,stage):
     # DNS only becomes failed after a read-only preflight or confirmed API
     # response with resolver lag. HTTP requires exact clean rollback proof.
     if stage=="dns":return True
-    if stage=="http":return http_rollback(target)
+    if stage=="runtime":return runtime_retry_boundary(target)
+    if stage=="http":return http_rollback(target) if target.runtime=="php" else python_http_rollback(target)
     if stage=="ssl":return tls_retry_boundary(target)
     return False
 
@@ -191,6 +229,17 @@ def execute(target,stage,*,verified_retry=False):
             same_target(slug,target.fingerprint)
             inventory.reserve(inventory.DATABASE,slug)
         finally:os.close(fd)
+    elif stage=="runtime":
+        from site_python_runtime import activate_selected_runtime,STATE
+        from hosting_runtime import CapacityError
+        try:activate_selected_runtime(slug,target.fingerprint,confirm=True,
+                                      retry=verified_retry and os.path.lexists(STATE/(slug+".json")))
+        except FAILURES as error:
+            try:verified=runtime_retry_boundary(target)
+            except FAILURES:raise error
+            if verified and isinstance(error,CapacityError):raise SafeCapacityFailure("capacidade insuficiente") from None
+            if verified:raise SafeStageFailure("limite de runtime comprovado") from None
+            raise
     elif stage=="dns":
         import site_cloudflare_admin as dns
         try:dns.execute(slug,False,expected_fingerprint=target.fingerprint)
@@ -204,17 +253,31 @@ def execute(target,stage,*,verified_retry=False):
             time.sleep(1)
     elif stage=="http":
         from hosting_runtime import CapacityError
-        if verified_retry:http_rollback(target,archive=True)
-        try:hosting.enable(slug,expected_fingerprint=target.fingerprint)
+        if target.runtime=="php":
+            if verified_retry:http_rollback(target,archive=True)
+            invoke=lambda:hosting.enable(slug,expected_fingerprint=target.fingerprint)
+            rollback=lambda:http_rollback(target)
+        else:
+            from activate_python_http import enable
+            if verified_retry:python_http_rollback(target)
+            invoke=lambda:enable(slug,target.fingerprint,confirm=True,
+                                 retry=verified_retry and os.path.lexists(hosting.STATE/(slug+".json")))
+            rollback=lambda:python_http_rollback(target)
+        try:invoke()
         except FAILURES as error:
-            try:verified=http_rollback(target)
+            try:verified=rollback()
             except FAILURES:raise error
             if verified and isinstance(error,CapacityError):raise SafeCapacityFailure("capacidade insuficiente") from None
             if verified:raise SafeStageFailure("rollback HTTP comprovado") from None
             raise
     elif stage=="ssl":
-        from activate_hosting_tls import activate
-        try:activate(slug,expected_fingerprint=target.fingerprint,retry=verified_retry)
+        if target.runtime=="php":
+            from activate_hosting_tls import activate
+            invoke=lambda:activate(slug,expected_fingerprint=target.fingerprint,retry=verified_retry)
+        else:
+            from activate_python_tls import activate
+            invoke=lambda:activate(slug,target.fingerprint,confirm=True,retry=verified_retry)
+        try:invoke()
         except FAILURES as error:
             try:verified=tls_retry_boundary(target)
             except FAILURES:raise error
@@ -233,7 +296,7 @@ def main():
         # The protocol returns only a bounded status/step, never adapter output.
         with open(os.devnull,"w") as sink,contextlib.redirect_stdout(sink):
             value=step(args.slug,args.fingerprint,args.job,retry=args.retry)
-        print(json.dumps({"stage":"http-capacity" if value.get("reason")=="capacity" else ("dns-wait" if "dns_wait_until" in value else value["stage"]),"status":value["status"]},separators=(",",":")))
+        print(json.dumps({"stage":value["stage"]+"-capacity" if value.get("reason")=="capacity" else ("dns-wait" if "dns_wait_until" in value else value["stage"]),"status":value["status"]},separators=(",",":")))
     except FAILURES:
         sys.exit("FALHA: publicacao recusada; revisar estado")
 

@@ -208,10 +208,10 @@ final class SiteDataJobs
     {
         if (!is_array($value)||!is_string($value['fingerprint']??null)||!hash_equals($fingerprint,$value['fingerprint'])
             ||!is_string($value['job']??null)||!preg_match('/\A[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\z/D',$value['job'])
-            ||!in_array($value['stage']??null,['starting','reserve','dns','dns-wait','http','http-capacity','ssl','remove','complete'],true)
+            ||!in_array($value['stage']??null,['starting','reserve','runtime','runtime-capacity','dns','dns-wait','http','http-capacity','ssl','remove','complete'],true)
             ||!in_array($value['status']??null,['running','done','failed','review'],true)
             ||(($value['stage']==='complete')!==($value['status']==='done'))
-            ||($value['stage']==='http-capacity'&&$value['status']!=='failed')
+            ||(in_array($value['stage'],['http-capacity','runtime-capacity'],true)&&$value['status']!=='failed')
             ||!is_int($value['updated_at']??null)||$value['updated_at']<1||$value['updated_at']>$now+300) return null;
         return array_intersect_key($value,array_flip(['fingerprint','job','stage','status','updated_at']));
     }

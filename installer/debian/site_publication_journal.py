@@ -11,7 +11,7 @@ import re
 import stat
 import time
 
-from site_publication_plan import PublicationTarget, STAGES
+from site_publication_plan import PublicationTarget, stages_for, successor
 from site_hosting_transaction import directory, journal, lock, require
 
 STATE=Path("/var/lib/vps-control-hosting/publication")
@@ -23,7 +23,7 @@ DNS_WAIT_SECONDS=600
 
 def validate(value,target):
     require(isinstance(target,PublicationTarget) and isinstance(value,dict) and set(value) in (KEYS,KEYS|{"dns_wait_until"},KEYS|{"reason"})
-            and value["fingerprint"]==target.fingerprint and value["stage"] in STAGES
+            and value["fingerprint"]==target.fingerprint and value["stage"] in stages_for(target)
             and value["status"] in STATUS and isinstance(value["job"],str) and JOB.fullmatch(value["job"])
             and type(value["attempts"]) is int and 1<=value["attempts"]<=1000
             and type(value["updated_at"]) is int and value["updated_at"]>0,
@@ -35,19 +35,19 @@ def validate(value,target):
                 and type(value["dns_wait_until"]) is int and 0<value["dns_wait_until"]<=value["updated_at"]+DNS_WAIT_SECONDS,
                 "prazo DNS invalido")
     if "reason" in value:
-        require(value["stage"]=="http" and value["status"]=="failed" and value["reason"]=="capacity","motivo invalido")
+        require(value["stage"] in {"http","runtime"} and value["status"]=="failed" and value["reason"]=="capacity","motivo invalido")
     return value
 
 
 def start_record(target,stage,job,previous=None,*,verified_retry=False,now=None):
-    require(stage in STAGES and type(verified_retry) is bool,"etapa invalida")
+    require(stage in stages_for(target) and type(verified_retry) is bool,"etapa invalida")
     attempts=1
     if previous is not None:
         validate(previous,target)
         require(previous["status"] in {"pending","failed","review"},"publicacao em execucao ou concluida")
         require(previous["stage"]==stage,"etapa divergente; verificar evidencias")
         if previous["status"] in {"failed","review"}:
-            if previous["status"]=="review":require(stage in {"http","ssl"},"mutacao DNS incerta exige revisao manual")
+            if previous["status"]=="review":require(stage in {"runtime","http","ssl"},"mutacao DNS incerta exige revisao manual")
             require(verified_retry and previous["job"]!=job,"nova tentativa verificada obrigatoria")
             attempts=previous["attempts"]+1
         else:
@@ -65,7 +65,7 @@ def end_record(target,previous,job,stage,*,next_stage=None,safe_failure=False,wa
     require(previous["status"]=="running" and previous["job"]==job and previous["stage"]==stage,
             "execucao de publicacao divergente")
     require(type(safe_failure) is bool and type(wait_dns) is bool,"falha invalida")
-    require(reason is None or (reason=="capacity" and stage=="http" and safe_failure and not wait_dns and next_stage is None),"motivo invalido")
+    require(reason is None or (reason=="capacity" and stage in {"http","runtime"} and safe_failure and not wait_dns and next_stage is None),"motivo invalido")
     result=dict(previous,updated_at=int(time.time() if now is None else now))
     if wait_dns:
         require(stage=="dns" and next_stage is None and not safe_failure,"espera DNS invalida")
@@ -80,12 +80,11 @@ def end_record(target,previous,job,stage,*,next_stage=None,safe_failure=False,wa
         result["status"]="failed" if safe_failure else "review"
         if reason is not None:result["reason"]=reason
     else:
-        require(not safe_failure and next_stage in STAGES,"transicao invalida")
+        require(not safe_failure and next_stage in stages_for(target),"transicao invalida")
         if stage=="complete":
             require(next_stage=="complete","estado final divergente")
         else:
-            expected=STAGES[STAGES.index(stage)+1]
-            if stage=="reserve" and target.site.local:expected="complete"
+            expected=successor(target,stage)
             require(next_stage==expected,"etapa incompleta ou saltada")
         result.update(stage=next_stage,status="done" if next_stage=="complete" else "pending")
     return validate(result,target)

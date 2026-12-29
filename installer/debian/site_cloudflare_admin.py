@@ -81,7 +81,18 @@ def execute(slug, apply, *, expected_fingerprint=None):
                 or info.st_nlink != 1 or info.st_mode & 0o022):
             raise ValueError("trava de manutencao insegura")
         fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        site, names, _, _ = load(slug)
+        if expected_fingerprint is None:
+            site,names,_,_=load(slug)  # legacy direct CLI remains PHP only
+            target=None
+        else:
+            from site_publication_inventory import load as load_target
+            target,state,_=load_target(slug)
+            if state!="reserved" or target.site.local or target.fingerprint!=expected_fingerprint:
+                raise ValueError("inventario mudou apos autorizacao")
+            site,names=target.site,list(target.names)
+            if target.runtime!="php":
+                from activate_python_http import verify_runtime
+                verify_runtime(target)
         verify_account(site)
         # Parse errors are reported generically, not with the file's contents.
         try:
@@ -94,16 +105,17 @@ def execute(slug, apply, *, expected_fingerprint=None):
         if apply:
             from contextlib import closing
             import bind_site_inventory as inventory
-            from site_publication_plan import PublicationTarget
+            from site_publication_inventory import snapshot
             from site_dns_ownership import DnsOwnership
             inventory.safe_database(inventory.DATABASE)
             with closing(inventory.connect(inventory.DATABASE,True)) as db:
-                row=db.execute("SELECT id,created_at,primary_domain,state FROM sites WHERE slug=?",(slug,)).fetchone()
-                if row is None or row[2:]!=(site.domain,"reserved"):
+                db.execute("BEGIN")
+                current,state,_=snapshot(db,slug)
+                if current.site!=site or state!="reserved" or list(current.names)!=sorted(names):
                     raise ValueError("inventario alterado")
-                current=[v[0] for v in db.execute("SELECT domain FROM site_domains WHERE site_id=? ORDER BY domain",(row[0],))]
-                if current!=sorted(names):raise ValueError("nomes alterados")
-                target=PublicationTarget(row[0],row[1],site,tuple(current))
+                if (target is None and current.runtime!="php") or (target is not None and current!=target):
+                    raise ValueError("inventario mudou apos autorizacao")
+                target=current
             if expected_fingerprint is not None and target.fingerprint!=expected_fingerprint:
                 raise ValueError("inventario mudou apos autorizacao")
             # Only the returned and independently re-queried ID of a new

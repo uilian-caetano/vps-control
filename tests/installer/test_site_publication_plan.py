@@ -48,3 +48,23 @@ class PublicationPlanTests(unittest.TestCase):
             with self.assertRaises(ValueError):next_stage(candidate,"draft",account=False,dns=False,http=False,ssl=False)
         self.assertNotEqual(PublicationTarget(t.id,t.created_at,t.site,t.names,"python-wsgi").fingerprint,
                             PublicationTarget(t.id,t.created_at,t.site,t.names,"python-asgi").fingerprint)
+
+    def test_python_sequence_requires_independent_runtime_evidence(self):
+        t=self.target()
+        from site_publication_plan import successor
+        py=PublicationTarget(t.id,t.created_at,t.site,t.names,"python-asgi")
+        for state,facts,stage in (
+            ("draft",(False,False,False,False,False),"reserve"),
+            ("reserved",(True,False,False,False,False),"runtime"),
+            ("reserved",(True,True,False,False,False),"runtime"),
+            ("reserved",(True,False,False,False,True),"dns"),
+            ("reserved",(True,True,False,False,True),"http"),
+            ("active",(True,True,True,False,True),"ssl"),
+            ("active",(True,True,True,True,True),"complete")):
+            self.assertEqual(next_stage(py,state,**dict(zip(("account","dns","http","ssl","runtime_ready"),facts))),stage)
+        with self.assertRaises(ValueError):next_stage(py,"active",account=True,dns=True,http=True,ssl=False,runtime_ready=False)
+        with self.assertRaises(ValueError):next_stage(py,"draft",account=False,dns=False,http=False,ssl=False,runtime_ready=True)
+        self.assertEqual(successor(py,"reserve"),"runtime")
+        local=self.target(True);py=PublicationTarget(local.id,local.created_at,local.site,local.names,"python-wsgi")
+        self.assertEqual(successor(py,"runtime"),"complete")
+        self.assertEqual(next_stage(py,"reserved",account=True,dns=False,http=False,ssl=False,runtime_ready=True),"complete")

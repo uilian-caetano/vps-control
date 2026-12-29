@@ -63,7 +63,7 @@ def execute(params):
             os.close(lock)
 
 
-PUBLICATION_STAGES={"reserve","dns","dns-wait","http","http-capacity","ssl","complete"}
+PUBLICATION_STAGES={"reserve","runtime","runtime-capacity","dns","dns-wait","http","http-capacity","ssl","complete"}
 
 
 def publication_command(params,job,*,continuation=False):
@@ -85,7 +85,7 @@ def run_publication(params,job,*,continuation=False):
             or not isinstance(value["status"],str) or value["status"] not in {"pending","failed","review","done"}
             or not isinstance(value["stage"],str) or value["stage"] not in PUBLICATION_STAGES
             or (value["stage"]=="complete")!=(value["status"]=="done")
-            or (value["stage"]=="http-capacity" and value["status"]!="failed")):
+            or (value["stage"] in {"http-capacity","runtime-capacity"} and value["status"]!="failed")):
         raise ValueError("invalid publication result")
     return value
 

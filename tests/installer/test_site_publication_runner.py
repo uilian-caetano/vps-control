@@ -90,3 +90,40 @@ class RunnerTests(unittest.TestCase):
         self.store.begin("reserve",A)
         with self.assertRaises(RuntimeError):self.run_step()
         self.assertEqual(self.calls,[])
+
+class PythonRunnerTests(unittest.TestCase):
+    run_step=RunnerTests.run_step
+    # Only the Python-specific scenarios below; legacy cases are separately
+    # covered by RunnerTests and assume the existing PHP sequence.
+    def setUp(self):
+        site=SiteSpec("sample","sample.example.net")
+        self.t=PublicationTarget(1,100,site,(site.domain,),"python-asgi");self.observed="reserve";self.calls=[];self.store=Store(self.t)
+    def action(self,target,stage,**kw):
+        from site_publication_plan import successor
+        self.calls.append(stage);self.observed=successor(target,stage)
+    def test_one_stage_per_run(self):
+        for index,expected in enumerate(("runtime","dns","http","ssl","complete")):
+            value=self.run_step();self.assertEqual(value["stage"],expected);self.assertEqual(len(self.calls),index+1)
+        self.assertEqual(value["status"],"done")
+    def test_dns_preexisting_skips_remote_write(self):
+        self.run_step();self.run_step();self.observed="http"
+        self.assertEqual(self.run_step()["stage"],"http");self.assertEqual(self.calls,["reserve","runtime"])
+    def test_runtime_capacity_and_retry_proof(self):
+        self.run_step()
+        def fail(*a,**k):raise SafeCapacityFailure("memory")
+        value=self.run_step(action=fail)
+        self.assertEqual((value["status"],value["stage"],value["reason"]),("failed","runtime","capacity"))
+        with self.assertRaises(RuntimeError):self.run_step(B,retry=True,retry_check=lambda *_:False)
+        self.assertEqual(self.run_step(B,retry=True,retry_check=lambda _,s:s=="runtime")["stage"],"dns")
+    def test_runtime_unknown_not_repeated(self):
+        self.run_step()
+        def fail(*a,**k):raise RuntimeError("unknown side effects")
+        self.assertEqual(self.run_step(action=fail)["status"],"review")
+        with self.assertRaises(RuntimeError):self.run_step(B,retry=True,retry_check=lambda *_:False)
+        self.assertEqual(self.calls,["reserve"])
+    def test_local_python_stops_after_runtime(self):
+        site=SiteSpec("sample","sample.test",local=True)
+        self.t=PublicationTarget(1,100,site,(site.domain,),"python-wsgi");self.store=Store(self.t)
+        self.run_step()
+        self.assertEqual(self.run_step()["status"],"done")
+        self.assertEqual(self.calls,["reserve","runtime"])

@@ -139,6 +139,9 @@ class ProtocolTests(unittest.TestCase):
         self.assertIsNotNone(server.publication_metadata(val,"sample",150))
         self.assertIsNone(server.publication_metadata(val|{"stage":"complete"},"sample",150))
         self.assertIsNone(server.publication_metadata(val|{"secret":"x"},"sample",150))
+        self.assertIsNotNone(server.publication_metadata(val|{"stage":"runtime"},"sample",150))
+        self.assertIsNone(server.publication_metadata(val|{"stage":"runtime-capacity"},"sample",150))
+        self.assertIsNotNone(server.publication_metadata(val|{"stage":"runtime-capacity","status":"failed"},"sample",150))
 
     def test_tls_status_contract(self):
         req=PING|{"operation":"hosting.tls-status","params":{"slugs":["sample","site-two"]}}
