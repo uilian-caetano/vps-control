@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Inventario SFTP protegido - build 000174
+
+Atualizacao automatica real 173 homologada em 29/12: transacao sem job manual concluida, SQLite e HTTPS preservados, cloud/Windows sincronizados. Usuario quer avisos somente apos novas atualizacoes validadas; desenvolvimento continua cloud. SFTP agora tem registro 0600 atomico compare-and-swap sob lock e projecao privada exata de chaves, unit e binds, recusa symlink/hardlink e mudancas inesperadas. Sem daemon ativado; proximo adaptador de ciclo de vida e prova local de duas contas. Depois do modulo cron/agendamento, permitir frequencia e horario diario noturno de atualizacao.
+
 ## Diagnostico de atualizacao automatica - build 000173
 
 Prioridade do mantenedor: desenvolvimento e homologacao sem PC antes de 17h20. Diagnostico root legivel apenas ao agente projeta resultado/horario sem credenciais, espaco insuficiente adia consulta com margem, fila ocupada preserva outras operacoes. Painel mostra ultima verificacao; selecao antiga nao permite instalar build ja ativa/superada. Guia operacional de QA. Build172 em homologacao; 173 deve servir como primeira atualizacao automatica apos opt-in TOTP.
