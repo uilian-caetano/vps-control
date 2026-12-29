@@ -6,6 +6,8 @@ namespace VpsControl;
 use PDO;
 use RuntimeException;
 
+require_once __DIR__ . "/DisplayTime.php";
+
 final class Dashboard
 {
     public const WINDOWS = ['1h' => [60, 1], '24h' => [1440, 10], '7d' => [10080, 60]];
@@ -81,12 +83,12 @@ final class Dashboard
         if ($stale) {
             $alerts[] = 'Coleta atrasada há ' . intdiv($now - $last, 60) . ' min';
         } elseif ($resumed !== null) {
-            $alerts[] = 'Coleta retomada em ' . gmdate('d/m H:i', $resumed) . ' UTC';
+            $alerts[] = 'Coleta retomada em ' . DisplayTime::format('d/m H:i', $resumed) . ' (Brasília)';
         }
         if ($high !== null) {
-            $alerts[] = 'Disco em alerta desde ' . gmdate('d/m H:i', $high) . ' UTC';
+            $alerts[] = 'Disco em alerta desde ' . DisplayTime::format('d/m H:i', $high) . ' (Brasília)';
         } elseif ($resolved !== null) {
-            $alerts[] = 'Disco normalizado em ' . gmdate('d/m H:i', $resolved) . ' UTC';
+            $alerts[] = 'Disco normalizado em ' . DisplayTime::format('d/m H:i', $resolved) . ' (Brasília)';
         }
         if ($disk === null) {
             $alerts[] = 'Leitura do disco indisponível';

@@ -1,6 +1,8 @@
 <?php
 declare(strict_types=1);
 
+require_once __DIR__ . "/../app/DisplayTime.php";
+
 use VpsControl\Dashboard;
 
 require_once __DIR__ . '/../app/Dashboard.php';
@@ -24,7 +26,7 @@ function chart(array $series, string $label, int $start, int $width): string
         $y = round(110 - $value, 2);
         $line .= ($connected ? 'L' : 'M') . "$x $y ";
         $connected = true;
-        $tip = gmdate('d/m H:i', ($start + $index * $width) * 60) . ' UTC · ' . round($value, 1) . '%';
+        $tip = \VpsControl\DisplayTime::format('d/m H:i', ($start + $index * $width) * 60) . ' (Brasília) · ' . round($value, 1) . '%';
         $radius = ($series[$index - 1] ?? $series[$index + 1] ?? null) === null ? 3 : 1.3;
         $svg .= "<circle cx='$x' cy='$y' r='$radius' fill='currentColor'><title>$tip</title></circle>";
     }
@@ -42,11 +44,11 @@ function dashboardContent(string $range): void
         $load = $sample['load_average'] ?? null;
         $inodes = $sample['root_filesystem']['inodes']['free'] ?? null;
         $warning = $data['stale'] || $data['high'] !== null;
-        $stamp = gmdate('d/m/Y H:i:s', $data['last']);
+        $stamp = \VpsControl\DisplayTime::format('d/m/Y H:i:s', $data['last']);
         $step = $data['width'];
         $format = $range === '1h' ? 'H:i' : 'd/m H:i';
 ?>
-<div class="row meta"><span class="<?= $data['stale'] ? 'warn' : 'live' ?>">● Última coleta <?= $stamp ?> UTC</span>
+<div class="row meta"><span class="<?= $data['stale'] ? 'warn' : 'live' ?>">● Última coleta <?= $stamp ?> (Brasília)</span>
 <span>Pico por intervalo de <?= $step ?> min · Escala em %</span></div>
 <section class="grid" aria-label="Histórico">
 <?php foreach (Dashboard::LABELS as $i => $label):
@@ -63,7 +65,7 @@ if ($capacity !== null) {
 } ?></span></div>
 <strong><?= $value === null ? '—' : number_format($value, 1, ',', '.') . '%' ?></strong>
 <?= chart($data['points'][$i], $label, $data['start'], $step) ?>
-<div class="row axis"><span><?= gmdate($format, $data['start']*60) ?></span><span><?= gmdate($format, $now) ?> UTC</span></div>
+<div class="row axis"><span><?= \VpsControl\DisplayTime::format($format, $data['start']*60) ?></span><span><?= \VpsControl\DisplayTime::format($format, $now) ?> (Brasília)</span></div>
 </article>
 <?php endforeach ?>
 </section>

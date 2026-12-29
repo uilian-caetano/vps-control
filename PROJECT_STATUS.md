@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Horario do painel - build 000149
+
+VPS QA timezone America/Sao_Paulo e NTP sincronizado comprovados as 14:03. Usuario pediu ajuste; UI converte horarios de painel/saude/sites para Brasilia, mantendo UTC no armazenamento, auditoria, backup e calculo de expiracao. QA 146 homologada 14:02; margem RAM oscilante em torno de 640 MiB impede retry prematuro.
+
 ## Remocao DNS por propriedade - build 000148
 
 Preflight read-only valida todos registros privados exatos e zona, conta registros externos preservados, nao adota registros com ID diferente e recusa divergencia antes de DELETE. Sem journal nao consulta Cloudflare. Mutacao so explicitamente confirmada dentro da futura transacao root. Testes sinteticos; nenhuma remocao real.

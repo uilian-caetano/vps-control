@@ -6,6 +6,8 @@ namespace VpsControl;
 use PDO;
 use RuntimeException;
 
+require_once __DIR__ . "/DisplayTime.php";
+
 final class LocalHealth
 {
     private const STATES = [
@@ -62,7 +64,7 @@ final class LocalHealth
             $state = $stale ? 'Verificação atrasada' : self::STATES[$outcome];
             $event = '';
             if (!$stale && ($failed || $recovered)) {
-                $event = ($failed ? 'Falha desde ' : 'Recuperado em ') . gmdate('d/m H:i', $since) . ' UTC';
+                $event = ($failed ? 'Falha desde ' : 'Recuperado em ') . DisplayTime::format('d/m H:i', $since) . ' (Brasília)';
             }
             $certificate = '';
             $warning = $stale || $failed;
@@ -70,7 +72,7 @@ final class LocalHealth
                 $days = (int)ceil(($expires - $now) / 86400);
                 $warning = $warning || $days <= 30;
                 $level = $days <= 0 ? 'Vencido' : ($days <= 7 ? 'Crítico' : ($days <= 30 ? 'Atenção' : 'Válido'));
-                $certificate = $level . ' · ' . gmdate('d/m/Y H:i', $expires) . ' UTC';
+                $certificate = $level . ' · ' . DisplayTime::format('d/m/Y H:i', $expires) . ' (Brasília)';
                 if ($days > 0) {
                     $certificate .= ' · ' . $days . ($days === 1 ? ' dia' : ' dias');
                 }

@@ -8,6 +8,8 @@ use VpsControl\SiteInventory;
 require_once __DIR__ . '/../../src/app/AdministratorBootstrap.php';
 require_once __DIR__ . '/../../src/app/SiteInventory.php';
 require_once __DIR__ . '/../../src/routes/auth.php';
+require_once __DIR__ . '/../../src/app/DisplayTime.php';
+
 
 function ensure(bool $ok, string $message): void
 {
@@ -15,6 +17,8 @@ function ensure(bool $ok, string $message): void
         throw new RuntimeException($message);
     }
 }
+
+ensure(\VpsControl\DisplayTime::format('Y-m-d H:i', strtotime('2026-12-29T17:03:00Z'))==='2026-12-29 14:03','Fuso de Brasilia invalido.');
 
 function dashboardContent(string $range): void
 {

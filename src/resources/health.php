@@ -1,6 +1,8 @@
 <?php
 declare(strict_types=1);
 
+require_once __DIR__ . "/../app/DisplayTime.php";
+
 require_once __DIR__ . '/../app/LocalHealth.php';
 
 function healthContent(string $range): void
@@ -20,7 +22,7 @@ function healthContent(string $range): void
 <article>
 <div class="row"><h2><?= $scheme ?> local</h2>
 <b class="<?= $card['warning'] ? 'warn' : 'live' ?>"><?= html($card['state']) ?></b></div>
-<p>Última verificação <?= gmdate('d/m H:i:s', $card['last']) ?> UTC · <?= $card['ms'] ?> ms</p>
+<p>Última verificação <?= \VpsControl\DisplayTime::format('d/m H:i:s', $card['last']) ?> (Brasília) · <?= $card['ms'] ?> ms</p>
 <?php if ($card['event']): ?><p><?= html($card['event']) ?></p><?php endif ?>
 <?php if ($card['certificate']): ?><p class="<?= $card['warning'] ? 'warn' : 'live' ?>">Certificado · <?= html($card['certificate']) ?></p><?php endif ?>
 <small>Período selecionado · <?= $card['total'] ?> verificações · <?= $card['errors'] ?> falhas</small>
