@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Reativacao isolada da chave de ingresso - build 000113
+
+Correcao preventiva para reativacao/reparo via Python -I: acrescenta somente diretorio root do proprio instalador ao caminho de importacao antes de inicializar a chave de ingresso, mantendo idempotencia. Nenhuma alteracao remota. Builds 000108/109/110/111 quatro suites PR aprovadas; 000112/113 aguardam CI. Proximo: deploy agrupado, validar chave root, recusa de envelope invalido, interoperabilidade PHP, status SSL e aba autenticada, liberar configuracao ao mantenedor.
+
 ## Aba Cloudflare protegida - build 000112
 
 Aba Cloudflare no painel autenticado, estado local nao revela credencial, campo password, zona/ID/site publico reservado, confirmacao e TOTP/CSRF; PHP cifra token com chave publica RSA OAEP e remove campo do POST apos processamento, fila recebe apenas envelope. Configuracao inicial nao altera DNS e recusa sobrescrita. Testes PHP de envelope/aba e sites-only aprovados (OpenSSL_CONF local XAMPP, sem alteracao global), CI pendente. Implantar agrupado somente apos CI completo, testar falha com token sintetico (sem gravar credencial nem criar DNS) e confirmar interface. Conta QA cf-teste reservada, DNS real ainda nao alterado.

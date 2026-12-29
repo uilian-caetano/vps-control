@@ -267,6 +267,8 @@ def prepare_hosting_state():
 def activate():
     prepare_hosting_state()
     if set(HOSTING_UNITS) <= set(UNITS):
+        # -I excludes the script directory during standalone reactivation.
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
         from cloudflare_ingress import initialize
         initialize()
     systemctl("enable", "--now", WEB_UNIT)
