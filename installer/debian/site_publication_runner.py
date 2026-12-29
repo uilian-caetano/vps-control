@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import re
+import secrets
 import stat
 import subprocess
 import sys
@@ -18,6 +19,10 @@ from site_hosting_transaction import require
 
 FAILURES=(OSError,ValueError,RuntimeError,subprocess.SubprocessError)
 FINGERPRINT=re.compile(r"[0-9a-f]{64}\Z")
+
+
+class SafeStageFailure(RuntimeError):
+    """Independent evidence proves this stage may be retried."""
 
 
 def successor(target,stage):
@@ -76,16 +81,65 @@ def step(slug,fingerprint,job,*,retry=False,inspector=inspect,journal_factory=Pu
             # is known to be safe; no blind retry of uncertain API writes.
             return store.end(job,stage,safe_failure=stage=="dns" and observed=="dns")
         return store.end(job,stage,next_stage=nxt)
+    except SafeStageFailure:
+        return store.end(job,stage,safe_failure=True)
     except FAILURES:
         return store.end(job,stage,safe_failure=False)
 
 
-def safe_retry(target,stage):
-    """Only DNS lag after a successful operation is marked failed today.
-    The next attempt rechecks provider plan and independent DNS; other failed
-    mutations remain in review until a separate proven recovery is added.
+def rollback_record(candidate):
+    from site_hosting_transaction import digest
+    slug=candidate["slug"]
+    return {"slug":slug,"domains":candidate["domains"],"status":"rolled_back",
+            "files":{key:digest(body.encode("ascii")) for key,body in candidate["files"].items()},
+            "enabled":"etc/nginx/sites-enabled/vps-site-"+slug+".conf"}
+
+
+def http_rollback(target,*,archive=False):
+    """Prove a clean HTTP boundary; preserve exact rolled-back evidence.
+
+    No config, service, account, DNS or site file is changed here. Only a
+    previously rolled-back record may be moved to a root-private history
+    directory. Holds the same lock as the activation adapter.
     """
-    return stage=="dns"
+    import fcntl
+    import activate_hosting_site as hosting
+    from site_hosting_plan import plan
+    from site_hosting_tls_transaction import read_record
+    from site_hosting_transaction import directory,lock,sync_directory
+    fd=os.open(hosting.LOCK,os.O_RDWR|os.O_CREAT|os.O_NOFOLLOW,0o600)
+    try:
+        info=os.fstat(fd);require(stat.S_ISREG(info.st_mode) and info.st_uid==0 and info.st_nlink==1 and not info.st_mode&0o022,"trava insegura")
+        fcntl.flock(fd,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        current,state,occupied=load(target.site.slug)
+        require(current==target and state=="reserved" and not target.site.local,"inventario diverge do rollback")
+        site=target.site;names=list(target.names)
+        hosting.verify_account(site);hosting.services();hosting.syntax();hosting.runtime_conflicts(site,names)
+        candidate=plan(site,names,hosting.read_ips(),hosting.dns_answers(site,names),occupied)
+        expected=rollback_record(candidate)
+        require(all(not os.path.lexists("/"+name) for name in [*expected["files"],expected["enabled"]])
+                and not os.path.lexists(site.socket),"rollback HTTP incompleto")
+        directory(hosting.STATE,private=True)
+        with lock(hosting.STATE):
+            record=hosting.STATE/(site.slug+".json")
+            if not os.path.lexists(record):return True
+            require(read_record(record)==expected,"diario HTTP anterior nao revertido")
+            if archive:
+                history=hosting.STATE/"rollback-history";history.mkdir(mode=0o700,exist_ok=True)
+                directory(history,private=True)
+                destination=history/(site.slug+".http."+secrets.token_hex(12)+".json")
+                require(not os.path.lexists(destination),"historico ocupado")
+                os.rename(record,destination);sync_directory(history);sync_directory(hosting.STATE)
+            return True
+    finally:os.close(fd)
+
+
+def safe_retry(target,stage):
+    # DNS only becomes failed after a read-only preflight or confirmed API
+    # response with resolver lag. HTTP requires exact clean rollback proof.
+    if stage=="dns":return True
+    if stage=="http":return http_rollback(target)
+    return False
 
 
 def execute(target,stage,*,verified_retry=False):
@@ -104,6 +158,8 @@ def execute(target,stage,*,verified_retry=False):
         finally:os.close(fd)
     elif stage=="dns":
         import site_cloudflare_admin as dns
+        try:dns.execute(slug,False,expected_fingerprint=target.fingerprint)
+        except FAILURES:raise SafeStageFailure("preflight DNS recusado, nenhum registro alterado") from None
         dns.execute(slug,True,expected_fingerprint=target.fingerprint)
         # Bounded independent resolver wait, no additional writes.
         deadline=time.monotonic()+20
@@ -112,7 +168,13 @@ def execute(target,stage,*,verified_retry=False):
             if observed!="dns":break
             time.sleep(1)
     elif stage=="http":
-        hosting.enable(slug,expected_fingerprint=target.fingerprint)
+        if verified_retry:http_rollback(target,archive=True)
+        try:hosting.enable(slug,expected_fingerprint=target.fingerprint)
+        except FAILURES as error:
+            try:verified=http_rollback(target)
+            except FAILURES:raise error
+            if verified:raise SafeStageFailure("rollback HTTP comprovado") from None
+            raise
     elif stage=="ssl":
         from activate_hosting_tls import activate
         activate(slug,expected_fingerprint=target.fingerprint)

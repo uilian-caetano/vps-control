@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Tentativa segura de DNS e HTTP - build 000129
+
+DNS executa plano API somente leitura antes de mutacao; erro de preflight ou propagacao confirmada permite retry expresso, erro apos chamada de escrita permanece review. HTTP recupera apenas quando inventario reservado e journal rolled_back canonico, arquivos/symlink/socket comprovadamente ausentes, servicos e DNS saudaveis. Historico movido atomicamente sob trava para pasta root privada antes de nova tentativa, sem apagar evidencia. Testes portateis, CI pendente. TLS retry ainda exige distinguir rollback e emissao incerta.
+
 ## Tela e cadastro automatico - build 000128
 
 Cadastro exige confirmacao/TOTP uma vez antes de registrar e solicita fila publish; falha preserva rascunho. Tela lista pasta publica, etapa/SSL e tentativa apenas quando incompleto ou falha segura; remove etapas manuais, mantem integracao DNS dedicada. Site local sem DNS/SSL, HTTPS verificado nao recebe retry. Teste da tela adaptado. CI 124–127 quatro suites PR aprovadas; 128 testes locais e CI a verificar. Nao implantado.

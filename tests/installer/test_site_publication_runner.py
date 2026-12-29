@@ -2,7 +2,7 @@ from pathlib import Path
 import sys
 import unittest
 sys.path.insert(0,str(Path(__file__).resolve().parents[2]/"installer/debian"))
-from site_publication_runner import step
+from site_publication_runner import step,SafeStageFailure,rollback_record
 from site_publication_journal import start_record,end_record
 from site_publication_plan import PublicationTarget,STAGES
 from site_specs import SiteSpec
@@ -41,6 +41,22 @@ class RunnerTests(unittest.TestCase):
         def fail(*a,**k):raise RuntimeError("unknown side effects")
         self.assertEqual(self.run_step(B,action=fail)["status"],"review")
         with self.assertRaises(RuntimeError): self.run_step(B,retry=True)
+    def test_preflight_failure_is_retryable(self):
+        self.run_step()
+        def fail(*a,**k):raise SafeStageFailure("read-only DNS denied")
+        value=self.run_step(action=fail)
+        self.assertEqual((value["status"],value["stage"]),("failed","dns"))
+        self.assertEqual(self.run_step(B,retry=True)["stage"],"http")
+
+    def test_rollback_record_is_exact_candidate(self):
+        from site_hosting_plan import plan
+        answers={self.t.site.domain:{"domain":self.t.site.domain,"A":{"status":"resolvido","addresses":["8.8.8.8"]},"AAAA":{"status":"sem_registro","addresses":[]}}}
+        record=rollback_record(plan(self.t.site,list(self.t.names),{"8.8.8.8"},answers,set()))
+        self.assertEqual(record["status"],"rolled_back")
+        self.assertEqual(record["domains"],list(self.t.names))
+        self.assertEqual(len(record["files"]),2)
+        self.assertTrue(all(len(value)==64 for value in record["files"].values()))
+
     def test_fingerprint_refusal_and_interruption(self):
         with self.assertRaises(RuntimeError):step("sample","0"*64,A,inspector=lambda _: (self.t,self.observed),journal_factory=lambda _:self.store,action=self.action)
         self.store.begin("reserve",A)
