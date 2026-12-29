@@ -179,7 +179,7 @@ final class SiteDataJobs
     {
         if (!is_array($value)||!is_string($value['fingerprint']??null)||!hash_equals($fingerprint,$value['fingerprint'])
             ||!is_string($value['job']??null)||!preg_match('/\A[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\z/D',$value['job'])
-            ||!in_array($value['stage']??null,['starting','reserve','dns','dns-wait','http','http-capacity','ssl','complete'],true)
+            ||!in_array($value['stage']??null,['starting','reserve','dns','dns-wait','http','http-capacity','ssl','remove','complete'],true)
             ||!in_array($value['status']??null,['running','done','failed','review'],true)
             ||(($value['stage']==='complete')!==($value['status']==='done'))
             ||($value['stage']==='http-capacity'&&$value['status']!=='failed')
@@ -205,6 +205,15 @@ final class SiteDataJobs
         return $found;
     }
 
+    public static function removalParams(\PDO $db,array $post): array
+    {
+        $slug=$post['slug']??null;$domain=$post['domain_confirm']??null;
+        if (!is_string($slug)||!is_string($domain)||($post['confirm']??null)!=='yes') throw new \DomainException('Confirmação obrigatória.');
+        $site=SiteInventory::publicationTarget($db,$slug);
+        if (!hash_equals($site['primary_domain'],$domain)) throw new \DomainException('Confirme o domínio principal.');
+        return ['slug'=>$slug,'action'=>'remove','fingerprint'=>$site['fingerprint'],'domain'=>$site['primary_domain']];
+    }
+
     public static function publicationParams(\PDO $db,string $slug,bool $initial): array
     {
         $site=SiteInventory::publicationTarget($db,$slug);$retry=false;
@@ -215,6 +224,7 @@ final class SiteDataJobs
             $values=self::request('hosting.publication-status',['slugs'=>[$slug]])['sites']??[];
             if (!is_array($values)) throw new \RuntimeException();
             $value=self::publicationEntry($values[$slug]??null,$site['fingerprint'],time());
+            if (($value['stage']??null)==='remove') throw new \DomainException('Remoção exige revisão.');
             if ($value!==null&&$value['status']!=='failed'&&!($value['status']==='review'&&in_array($value['stage'],['http','ssl'],true))) throw new \DomainException('Publicacao em curso, concluida ou exige revisao.');
             $retry=$value!==null;
             if ((int)$site['local_only']===1&&$site['state']!=='draft'&&!$retry) throw new \DomainException('Conta local ja preparada.');

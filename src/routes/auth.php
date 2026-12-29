@@ -414,8 +414,11 @@ function authRequest(string $path, string $method): void
                 $action=$_POST['action']??null;
                 $configure=in_array($action,['dns-configure','dns-zone-configure','dns-zone-enable'],true);
                 if (!$configure) {
-                    if (($_POST['action']??null)!=='publish'||!is_string($_POST['slug']??null)) throw new DomainException();
-                    $params=\VpsControl\SiteDataJobs::publicationParams($connection,$_POST['slug'],false);
+                    if ($action==='remove') $params=\VpsControl\SiteDataJobs::removalParams($connection,$_POST);
+                    else {
+                        if ($action!=='publish'||!is_string($_POST['slug']??null)) throw new DomainException();
+                        $params=\VpsControl\SiteDataJobs::publicationParams($connection,$_POST['slug'],false);
+                    }
                 }
                 if (($_POST['confirm']??null)!=='yes') throw new DomainException();
                 if (temporarilyLimited($limits->factor($session['username'],$origin,$now,(int)$session['administrator_id']))) return;

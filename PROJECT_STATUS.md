@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Exclusao pelo painel - build 000152
+
+Acao Excluir site na listagem exige texto exato do dominio principal, confirmacao, TOTP e fingerprint root. Aviso de aliases, quarentena e DNS externo preservado; em review/running oculta repeticao. Teste PHP de identidade e renderizacao local; homologacao real descartavel pendente.
+
 ## Fila de remocao - build 000151
 
 Protocolo remove estrito exige slug/fingerprint/dominio principal, job UUID e CLI fixa. Worker projeta etapa removal e review, nunca repete mutacao interrompida. Testes contrato e fila POSIX CI. Falta formulario TOTP e teste descartavel.

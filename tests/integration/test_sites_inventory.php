@@ -78,6 +78,12 @@ try {
     ensure(SiteInventory::publicationFingerprint($synthetic,['alias.example.net','sample.example.net'])!==$expected,'Alias nao altera fingerprint.');
     $pub=\VpsControl\SiteDataJobs::publicationParams($db,'fase4a',true);
     ensure($pub['action']==='publish'&&$pub['retry']===false&&strlen($pub['fingerprint'])===64,'Publicacao inicial invalida.');
+    $removal=\VpsControl\SiteDataJobs::removalParams($db,['slug'=>'fase4a','domain_confirm'=>'fase4a.test','confirm'=>'yes']);
+    ensure($removal['action']==='remove'&&$removal['domain']==='fase4a.test'&&$removal['fingerprint']===$pub['fingerprint'],'Exclusao nao vinculada.');
+    foreach (['outro.test',''] as $invalid) {
+        try { \VpsControl\SiteDataJobs::removalParams($db,['slug'=>'fase4a','domain_confirm'=>$invalid,'confirm'=>'yes']);throw new RuntimeException('Dominio errado aceito.'); }
+        catch (DomainException) {}
+    }
     $status=['fingerprint'=>$expected,'job'=>$job,'stage'=>'dns','status'=>'running','updated_at'=>100];
     ensure(\VpsControl\SiteDataJobs::publicationEntry($status,$expected,150)!==null,'Status de publicacao invalido.');
     ensure(\VpsControl\SiteDataJobs::publicationEntry($status,'bad',150)===null,'Status de outro inventario aceito.');
@@ -98,7 +104,7 @@ try {
     $page = ob_get_clean();
     ensure(str_contains($page, 'aria-label="Menu principal"') &&
         str_contains($page, 'href="/admin"') && str_contains($page, 'href="/sites" aria-current="page"') &&
-        str_contains($page, 'fase4a.test') && str_contains($page, 'hosting.submit') && str_contains($page,'Tentar novamente') && !str_contains($page, 'Preparar e publicar'), 'Navegação ou inventário não renderizou.');
+        str_contains($page, 'fase4a.test') && str_contains($page, 'hosting.submit') && str_contains($page,'Tentar novamente') && str_contains($page,'Excluir site') && str_contains($page,'domain_confirm') && !str_contains($page, 'Preparar e publicar'), 'Navegação ou inventário não renderizou.');
     ensure(SiteInventory::suggestSlug($db,'loja.exemplo.com.br',false)==='loja-exemplo-com-br','Nome interno não gerado.');
     ensure(strlen(SiteInventory::suggestSlug($db,'uma-loja-com-nome-muito-longo.example.com',false))<=20,'Nome longo não limitado.');
     ensure(preg_match('/\A[a-z][a-z0-9-]{1,18}[a-z0-9]\z/D',SiteInventory::suggestSlug($db,'12loja.exemplo.com.br',false))===1,'Nome numérico inválido.');
