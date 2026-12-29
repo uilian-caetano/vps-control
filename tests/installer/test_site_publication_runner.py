@@ -1,6 +1,7 @@
 from pathlib import Path
 import sys
 import unittest
+from unittest.mock import patch
 import time
 sys.path.insert(0,str(Path(__file__).resolve().parents[2]/"installer/debian"))
 from site_publication_runner import step,SafeStageFailure,SafeCapacityFailure,rollback_record
@@ -105,6 +106,12 @@ class PythonRunnerTests(unittest.TestCase):
         for index,expected in enumerate(("runtime","dns","http","ssl","complete")):
             value=self.run_step();self.assertEqual(value["stage"],expected);self.assertEqual(len(self.calls),index+1)
         self.assertEqual(value["status"],"done")
+    def test_real_root_path_refuses_unhomologated_python_before_journal(self):
+        with patch("site_python_ready.check",return_value=False),patch("site_publication_runner.execute") as mutation:
+            with self.assertRaises(RuntimeError):
+                step("sample",self.t.fingerprint,A,inspector=lambda _: (self.t,self.observed),
+                     journal_factory=lambda _:self.store)
+            mutation.assert_not_called();self.assertIsNone(self.store.value)
     def test_dns_preexisting_skips_remote_write(self):
         self.run_step();self.run_step();self.observed="http"
         self.assertEqual(self.run_step()["stage"],"http");self.assertEqual(self.calls,["reserve","runtime"])

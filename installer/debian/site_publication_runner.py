@@ -69,6 +69,11 @@ def step(slug,fingerprint,job,*,retry=False,inspector=inspect,journal_factory=Pu
             require(previous["status"]=="pending" and previous["job"]==job and not retry,
                     "etapa anterior interrompida ou incerta")
     require(stages.index(observed)>=stages.index(stage),"evidencias anteriores deixaram de ser validas")
+    if action is None and target.runtime!="php" and stage in {"reserve","runtime"}:
+        # The real root executor, not the UI or agent metadata, authorizes
+        # first-time Python account/runtime preparation.
+        from site_python_ready import check as python_ready
+        require(python_ready(),"Python ainda nao homologado na VPS")
     store.begin(stage,job,verified_retry=verified_retry)
     nxt=successor(target,stage)
     # Re-observe after claiming this stage so a changed inventory fails closed.

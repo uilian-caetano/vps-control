@@ -87,33 +87,25 @@ if ($job!==null):
 <p>Instala somente os pacotes autorizados. Não ativa aplicações ou serviços; novas unidades permanecem mascaradas. Configuração existente ou parcial requer revisão manual. Exige capacidade livre, confirmação e snapshot.</p>
 <h3>Manutenção revisada: Python ou SFTP por senha</h3>
 <p>Primeiro simule o plano de pacotes e versões. A instalação só começa após confirmar o plano exato, o snapshot de recuperação e o TOTP. Não inicia aplicações nem abre portas. Uso exclusivo no ambiente de homologação.</p>
-<?php if (isset($_GET['maintenance_error'])): ?><p class="warn" role="alert">Não foi possível iniciar a manutenção. Verifique a fila, o snapshot e simule novamente.</p><?php endif ?>
+<?php if (isset($_GET['maintenance_error'])): ?><p id="maintenance-error" class="warn" role="alert">Não foi possível iniciar a manutenção. Verifique a fila, o snapshot e simule novamente.</p><?php endif ?>
 <form method="post" action="/admin">
 <input type="hidden" name="csrf" value="<?= $token ?>">
 <input type="hidden" name="operation" value="components.maintenance-plan">
 <label>Componente <select name="component"><option value="python">Python (venv, Gunicorn, Uvicorn)</option><option value="sftp-password">SFTP por senha (PAM dedicado)</option></select></label>
 <button>Verificar plano de pacotes</button>
 </form>
-<h4>Homologar SFTP por senha na VPS de teste</h4>
-<p>Depois de preparar o pacote PAM, confirme este ensaio. Ele usa duas contas fictícias, testa chave e senha, isolamento, transferência e revogação. Exige nenhuma conta SFTP ativa; se tudo passar, libera o método por senha no painel, somente em loopback. Não abre acesso externo nem modifica SSH administrativo.</p>
-<form method="post" action="/admin">
-<input type="hidden" name="csrf" value="<?= $token ?>"><input type="hidden" name="operation" value="components.sftp-smoke">
-<p><label><input type="checkbox" name="snapshot" value="yes" required> Possuo snapshot de recuperação.</label></p>
-<p><label><input type="checkbox" name="confirm" value="yes" required> Autorizo o ensaio isolado e a liberação por senha apenas se todos os testes passarem.</label></p>
-<p><label>Código TOTP atual <input name="code" inputmode="numeric" required maxlength="6" pattern="[0-9]{6}" autocomplete="one-time-code"></label></p><button>Homologar SFTP (local)</button>
-</form>
 <?php
 $maintenanceJob=$_GET['maintenance_job']??null;$maintenanceProof=$_GET['proof']??null;
 if ($maintenanceJob!==null):
     try {$maintenance=\VpsControl\ComponentJobs::maintenanceStatus($maintenanceJob,$maintenanceProof,$session);}
     catch (Throwable) {$maintenance=['status'=>'unknown'];}
-    $maintenanceLabel=['queued'=>'Na fila','running'=>'Em manutenção','plan'=>'Plano pronto para revisar','prepared'=>'Pacotes preparados, sem ativação','sftp-ready'=>'SFTP por senha homologado e disponível em loopback','refused'=>'Operação recusada: capacidade, dependências ou fila exigem revisão','review'=>'Revisão administrativa necessária; não repita a operação','unknown'=>'Indisponível'][$maintenance['status']];
+    $maintenanceLabel=['queued'=>'Na fila','running'=>'Em manutenção','plan'=>'Plano pronto para revisar','prepared'=>'Pacotes preparados, sem ativação','sftp-ready'=>'SFTP por senha homologado e disponível em loopback','python-ready'=>'Runtime Python homologado; cadastro disponível conforme memória','refused'=>'Operação recusada: capacidade, dependências ou fila exigem revisão','review'=>'Revisão administrativa necessária; não repita a operação','unknown'=>'Indisponível'][$maintenance['status']];
 ?>
-<p role="status" id="maintenance-state"<?= in_array($maintenance['status'],['queued','running'],true) ? ' data-poll="1" data-job="'.html($maintenanceJob).'" data-proof="'.html($maintenanceProof).'"' : '' ?>><?= html($maintenanceLabel) ?></p>
+<section id="maintenance-result" aria-label="Resultado da manutenção"><h4>Resultado da manutenção</h4><p role="status" aria-live="polite" id="maintenance-state"<?= in_array($maintenance['status'],['queued','running'],true) ? ' data-poll="1" data-job="'.html($maintenanceJob).'" data-proof="'.html($maintenanceProof).'"' : '' ?>><?= html($maintenanceLabel) ?></p>
 <?php if ($maintenance['status']==='plan'):
     $plan=$maintenance['plan'];
 ?>
-<p>Build ativa <?= (int)$plan['active_build'] ?> · Rollback <?= (int)$plan['rollback_build'] ?></p>
+<p><b><?= $plan['component']==='python'?'Python':'SFTP por senha' ?></b> · Build ativa <?= (int)$plan['active_build'] ?> · Rollback <?= (int)$plan['rollback_build'] ?></p>
 <?php if ($plan['upgrades']): ?><h4>Atualizações coordenadas</h4><ul>
 <?php foreach ($plan['upgrades'] as $pkg): ?><li><?= html($pkg['name']) ?>: <?= html($pkg['from']) ?> → <?= html($pkg['to']) ?></li><?php endforeach ?>
 </ul><?php endif ?>
@@ -126,7 +118,24 @@ if ($maintenanceJob!==null):
 <p><label><input type="checkbox" name="snapshot" value="yes" required> Revisei as versões e possuo snapshot do provedor para recuperação.</label></p>
 <p><label>Código TOTP atual <input name="code" inputmode="numeric" required maxlength="6" pattern="[0-9]{6}" autocomplete="one-time-code"></label></p>
 <button>Confirmar e preparar pacotes</button>
-</form><?php endif; endif ?>
+</form><?php endif; ?></section><?php endif ?>
+<h4>Homologar SFTP por senha na VPS de teste</h4>
+<p>Depois de preparar o pacote PAM, confirme este ensaio. Ele usa duas contas fictícias, testa chave e senha, isolamento, transferência e revogação. Exige nenhuma conta SFTP ativa; se tudo passar, libera o método por senha no painel, somente em loopback. Não abre acesso externo nem modifica SSH administrativo.</p>
+<form method="post" action="/admin">
+<input type="hidden" name="csrf" value="<?= $token ?>"><input type="hidden" name="operation" value="components.sftp-smoke">
+<p><label><input type="checkbox" name="snapshot" value="yes" required> Possuo snapshot de recuperação.</label></p>
+<p><label><input type="checkbox" name="confirm" value="yes" required> Autorizo o ensaio isolado e a liberação por senha apenas se todos os testes passarem.</label></p>
+<p><label>Código TOTP atual <input name="code" inputmode="numeric" required maxlength="6" pattern="[0-9]{6}" autocomplete="one-time-code"></label></p><button>Homologar SFTP (local)</button>
+</form>
+<h4>Homologar hospedagem Python na VPS</h4>
+<p>Depois de preparar o inventário e os pacotes Python, o ensaio usa duas contas fictícias para testar WSGI e ASGI com systemd, UID, socket e dados privados. O cadastro Python só será liberado se o ensaio passar. Não publica endereços na internet.</p>
+<form method="post" action="/admin">
+<input type="hidden" name="csrf" value="<?= $token ?>"><input type="hidden" name="operation" value="components.python-smoke">
+<p><label><input type="checkbox" name="snapshot" value="yes" required> Possuo snapshot de recuperação.</label></p>
+<p><label><input type="checkbox" name="confirm" value="yes" required> Autorizo o ensaio e a liberação do cadastro Python somente se todos os testes passarem.</label></p>
+<p><label>Código TOTP atual <input name="code" inputmode="numeric" required maxlength="6" pattern="[0-9]{6}" autocomplete="one-time-code"></label></p><button>Homologar Python (local)</button>
+</form>
+
 <form method="post" action="/admin">
 <input type="hidden" name="csrf" value="<?= $token ?>">
 <input type="hidden" name="operation" value="components.prepare">
@@ -167,7 +176,7 @@ async function maintenancePoll(){
         const value=await response.json();
         if(value.status==='queued'||value.status==='running'){
             node.textContent=value.status==='queued'?'Na fila':'Em manutenção';
-        }else if(['plan','prepared','sftp-ready','refused','review'].includes(value.status)){location.reload();return;}
+        }else if(['plan','prepared','sftp-ready','python-ready','refused','review'].includes(value.status)){location.reload();return;}
     }catch{node.textContent='Não foi possível consultar o status; tentando novamente.';}
     setTimeout(maintenancePoll,3000);
 }

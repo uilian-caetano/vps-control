@@ -61,11 +61,12 @@ class ComponentWorkerTests(unittest.TestCase):
             plan={"component":"python","action":"plan"}
             apply={"component":"sftp-password","action":"apply","approval":"a"*64,"snapshot":True}
             smoke={"component":"sftp-password","action":"sftp-smoke","snapshot":True}
-            for valid in (plan,apply,smoke):
+            python_smoke={"component":"python","action":"python-smoke","snapshot":True}
+            for valid in (plan,apply,smoke,python_smoke):
                 path.write_text(json.dumps(valid))
                 self.assertEqual(worker.read_request(path,os.geteuid()),valid)
             for bad in (plan|{"package":"curl"},apply|{"snapshot":False},apply|{"approval":"bad"},apply|{"component":"redis"},
-                        smoke|{"external":True},smoke|{"snapshot":False}):
+                        smoke|{"external":True},smoke|{"snapshot":False},python_smoke|{"entry":"arbitrary"}):
                 path.write_text(json.dumps(bad))
                 with self.assertRaises(RuntimeError):worker.read_request(path,os.geteuid())
 
@@ -97,6 +98,17 @@ class ComponentWorkerTests(unittest.TestCase):
                 verify.assert_called_once()
             self.assertFalse(path.exists());self.assertFalse((state/"needs-review").exists())
             self.assertEqual(json.loads((state/(job+".json")).read_text()),{"status":"sftp-ready"})
+
+    def test_python_smoke_requires_root_proof(self):
+        job="12345678-1234-1234-1234-123456789012"
+        with tempfile.TemporaryDirectory() as tmp:
+            state=Path(tmp);path=state/(job+".component-request")
+            path.write_text(json.dumps({"component":"python","action":"python-smoke","snapshot":True}));path.chmod(0o600)
+            with patch.object(worker,"STATE",state),patch("site_python_qa_smoke.preflight") as preflight,patch("site_python_ready.verify_and_enable",return_value={"status":"done","python_ready":True}) as verify:
+                worker.process(path,os.geteuid())
+                preflight.assert_called_once_with(job,confirm=True,snapshot_confirmed=True)
+                verify.assert_called_once_with(job,confirm=True,snapshot_confirmed=True)
+            self.assertEqual(json.loads((state/(job+".json")).read_text()),{"status":"python-ready"})
 
 
 if __name__=="__main__":

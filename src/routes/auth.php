@@ -603,6 +603,10 @@ function authRequest(string $path, string $method): void
             }
             if (trim($slug)==='') $slug=SiteInventory::suggestSlug($connection,$domain,$visibility==='local');
             SiteInventory::slug($slug);SiteInventory::domain($domain,$visibility==='local');
+            $runtime=SiteInventory::runtime($_POST['runtime']??'php');
+            if ($runtime!=='php'&&!\VpsControl\SiteDataJobs::pythonAvailable($connection)) {
+                sitesPage($connection,$session,'Python ainda não homologado. Prepare os componentes e o inventário primeiro.',409);return;
+            }
             if (($_POST['confirm']??null)!=='yes') {
                 sitesPage($connection,$session,'Confirme a criacao e publicacao do site.',400);return;
             }
@@ -611,7 +615,7 @@ function authRequest(string $path, string $method): void
             if (!is_string($code)||!preg_match('/\A[0-9]{6}\z/D',$code)||!$mfa->authorizeComponent($session,$code,$now)) {
                 sitesPage($connection,$session,'TOTP inválido ou reutilizado.',401);return;
             }
-            SiteInventory::register($connection, $slug, $domain, $visibility==='local', (int) $session['administrator_id'], $now);
+            SiteInventory::register($connection, $slug, $domain, $visibility==='local', (int) $session['administrator_id'], $now,$runtime);
         } catch (DomainException) {
             sitesPage($connection, $session, $prefixMode?'Subdomínio inválido ou zona Cloudflare não autorizada. Verifique o nome e a zona.':'Endereço ou nome interno inválido. Informe o domínio completo, sem https://.', 400);
             return;
@@ -648,7 +652,7 @@ function authRequest(string $path, string $method): void
     if ($path==='/admin' && $method==='POST') {
         require_once __DIR__.'/../app/ComponentJobs.php';
         $operation=$_POST['operation']??null;
-        if (in_array($operation,['components.maintenance-plan','components.maintenance-apply','components.sftp-smoke'],true)) {
+        if (in_array($operation,['components.maintenance-plan','components.maintenance-apply','components.sftp-smoke','components.python-smoke'],true)) {
             try {
                 if ($operation==='components.maintenance-plan') {
                     $job=\VpsControl\ComponentJobs::maintenancePlan($_POST['component']??null);
@@ -673,12 +677,14 @@ function authRequest(string $path, string $method): void
                     if (!is_string($code)||!preg_match('/\A[0-9]{6}\z/D',$code)||!$mfa->authorizeComponent($session,$code,$now)) {
                         http_response_code(401);echo '{"status":"invalid_factor"}';return;
                     }
-                    $job=\VpsControl\ComponentJobs::sftpSmoke($_POST['snapshot'],$_POST['confirm']);
-                    error_log('VPS Control: SFTP loopback smoke administrator='.(int)$session['administrator_id'].' job='.$job);
+                    $job=$operation==='components.sftp-smoke'
+                        ?\VpsControl\ComponentJobs::sftpSmoke($_POST['snapshot'],$_POST['confirm'])
+                        :\VpsControl\ComponentJobs::pythonSmoke($_POST['snapshot'],$_POST['confirm']);
+                    error_log('VPS Control: runtime loopback smoke administrator='.(int)$session['administrator_id'].' job='.$job);
                 }
-                redirectTo('/admin?maintenance_job='.$job.'&proof='.\VpsControl\ComponentJobs::proof($job,$session).'#componentes');
+                redirectTo('/admin?maintenance_job='.$job.'&proof='.\VpsControl\ComponentJobs::proof($job,$session).'#maintenance-result');
             } catch (Throwable) {
-                redirectTo('/admin?maintenance_error=1#componentes');
+                redirectTo('/admin?maintenance_error=1#maintenance-error');
             }
             return;
         }

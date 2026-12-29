@@ -272,6 +272,8 @@ def activate_selected_runtime(slug,fingerprint,*,confirm=False,retry=False):
     from site_publication_inventory import load
     require(confirm is True and type(retry) is bool and os.geteuid()==0
             and isinstance(fingerprint,str) and re.fullmatch(r'[a-f0-9]{64}',fingerprint),'confirmacao Python invalida')
+    from site_python_ready import check as python_ready
+    require(python_ready(),"Python ainda nao homologado na VPS")
     target,site_state,_=load(slug);require(target.fingerprint==fingerprint and site_state=='reserved','inventario Python divergente')
     app=app_for(target)
     # The preparer obtains both locks and writes a root-owned checkpoint. It
@@ -283,6 +285,7 @@ def activate_selected_runtime(slug,fingerprint,*,confirm=False,retry=False):
         require(stat.S_ISREG(info.st_mode) and info.st_uid==0 and info.st_nlink==1 and not info.st_mode&0o022,'trava insegura')
         fcntl.flock(fd,fcntl.LOCK_EX|fcntl.LOCK_NB);account_fd=state_lock()
         try:
+            require(python_ready(),"homologacao Python divergente")
             current,state_now,_=load(slug);require(current==target and state_now=='reserved','inventario mudou depois de preparar')
             path=STATE/(slug+'.json')
             if os.path.lexists(path):

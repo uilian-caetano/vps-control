@@ -34,6 +34,7 @@ ensure(!\VpsControl\ComponentJobs::validPlan(array_replace($dependencyPlan,['rol
 try {\VpsControl\ComponentJobs::maintenanceApply($dependencyPlan,str_repeat('b',64),'yes');throw new RuntimeException('Aprovacao divergente aceito.');}catch(DomainException){}
 try {\VpsControl\ComponentJobs::maintenanceApply($dependencyPlan,$dependencyPlan['approval'],'no');throw new RuntimeException('Snapshot ausente aceito.');}catch(DomainException){}
 try {\VpsControl\ComponentJobs::sftpSmoke('yes','no');throw new RuntimeException('Ensaio SFTP sem confirmacao aceito.');}catch(DomainException){}
+try {\VpsControl\ComponentJobs::pythonSmoke('no','yes');throw new RuntimeException('Ensaio Python sem snapshot aceito.');}catch(DomainException){}
 
 function dashboardContent(string $range): void
 {
@@ -266,6 +267,7 @@ try {
     ensure(str_contains($dashboard,'components.maintenance-plan')&&str_contains($dashboard,'Verificar plano de pacotes')
         &&str_contains($dashboard,'maintenancePoll'), 'Manutencao revisada ou polling ausente.');
     ensure(str_contains($dashboard,'components.sftp-smoke')&&str_contains($dashboard,'Homologar SFTP (local)'), 'Ensaio SFTP separado ausente.');
+    ensure(str_contains($dashboard,'components.python-smoke')&&str_contains($dashboard,'Homologar Python (local)'), 'Ensaio Python separado ausente.');
     echo "OK inventário, unicidade, transação, migração e autenticação preservados.\n";
 } finally {
     unset($db);

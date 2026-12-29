@@ -173,6 +173,9 @@ def process(path, uid):
                 if component["action"]=="sftp-smoke":
                     from site_sftp_password_maintenance import preflight
                     preflight(job,confirm=True,snapshot_confirmed=component["snapshot"])
+                elif component["action"]=="python-smoke":
+                    from site_python_qa_smoke import preflight
+                    preflight(job,confirm=True,snapshot_confirmed=component["snapshot"])
                 else:
                     from site_dependency_maintenance import root_plan
                     require(root_plan(component["component"],job)["approval"]==component["approval"],
@@ -196,6 +199,11 @@ def process(path, uid):
                     value=verify_and_enable(job,confirm=True,snapshot_confirmed=component["snapshot"])
                     require(value=={"status":"done","password_ready":True},"ensaio SFTP nao confirmado")
                     success="sftp-ready"
+                elif component["action"]=="python-smoke":
+                    from site_python_ready import verify_and_enable
+                    value=verify_and_enable(job,confirm=True,snapshot_confirmed=component["snapshot"])
+                    require(value=={"status":"done","python_ready":True},"ensaio Python nao confirmado")
+                    success="python-ready"
                 else:
                     from site_dependency_maintenance import apply
                     value=apply(component["component"],component["approval"],snapshot_confirmed=component["snapshot"],

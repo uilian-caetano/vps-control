@@ -270,7 +270,7 @@ final class SiteDataJobs
     public static function publicationParams(\PDO $db,string $slug,bool $initial): array
     {
         $site=SiteInventory::publicationTarget($db,$slug);$retry=false;
-        if ($site['runtime']!=='php') throw new \DomainException('Publicação Python ainda indisponível.');
+        if ($site['runtime']!=='php'&&!self::pythonAvailable($db)) throw new \DomainException('Publicação Python ainda indisponível.');
         if ($initial) {
             if ($site['state']!=='draft') throw new \DomainException('Novo cadastro obrigatorio.');
         } else {
@@ -279,7 +279,7 @@ final class SiteDataJobs
             if (!is_array($values)) throw new \RuntimeException();
             $value=self::publicationEntry($values[$slug]??null,$site['fingerprint'],time());
             if (($value['stage']??null)==='remove') throw new \DomainException('Remoção exige revisão.');
-            if ($value!==null&&$value['status']!=='failed'&&!($value['status']==='review'&&in_array($value['stage'],['http','ssl'],true))) throw new \DomainException('Publicacao em curso, concluida ou exige revisao.');
+            if ($value!==null&&$value['status']!=='failed'&&!($value['status']==='review'&&in_array($value['stage'],$site['runtime']==='php'?['http','ssl']:['runtime','http','ssl'],true))) throw new \DomainException('Publicacao em curso, concluida ou exige revisao.');
             $retry=$value!==null;
             if ((int)$site['local_only']===1&&$site['state']!=='draft'&&!$retry) throw new \DomainException('Conta local ja preparada.');
             if ($site['state']==='active'&&!$retry) {
@@ -288,6 +288,14 @@ final class SiteDataJobs
             }
         }
         return ['slug'=>$slug,'action'=>'publish','fingerprint'=>$site['fingerprint'],'retry'=>$retry];
+    }
+
+    public static function pythonAvailable(\PDO $db): bool
+    {
+        if (PanelDatabase::version($db)!==6) return false;
+        try {$value=self::request('hosting.python-info',[]);}
+        catch (\Throwable) {return false;}
+        return ($value['available']??null)===true;
     }
 
     public static function sftpKey(mixed $key): string

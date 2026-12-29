@@ -142,6 +142,8 @@ def validate_dependency_request(params):
     if params.get("action")=="plan":return set(params)=={"component","action"}
     if params.get("action")=="sftp-smoke":
         return set(params)=={"component","action","snapshot"} and params["component"]=="sftp-password" and params["snapshot"] is True
+    if params.get("action")=="python-smoke":
+        return set(params)=={"component","action","snapshot"} and params["component"]=="python" and params["snapshot"] is True
     return (params.get("action")=="apply" and set(params)=={"component","action","approval","snapshot"}
             and params.get("snapshot") is True and isinstance(params.get("approval"),str)
             and re.fullmatch(r"[a-f0-9]{64}",params["approval"]) is not None)
@@ -208,7 +210,7 @@ def component_status(job):
                 return {"status": "unknown"}
             value = json.load(source)
         status = value.get("status") if isinstance(value, dict) else None
-        if status in ("running", "prepared", "sftp-ready", "refused", "review") and set(value)=={"status"}:
+        if status in ("running", "prepared", "sftp-ready", "python-ready", "refused", "review") and set(value)=={"status"}:
             return {"status": status}
         if status=="plan" and set(value)=={"status","plan"}:
             return {"status":"plan","plan":dependency_plan(value["plan"])}
@@ -219,6 +221,23 @@ def component_status(job):
 
 DATA_RESULTS = Path("/var/lib/vps-control-site-data-worker")
 HOSTING_RESULTS = Path("/var/lib/vps-control-hosting-worker")
+
+
+def python_readiness():
+    try:
+        info=HOSTING_RESULTS.lstat()
+        if not stat.S_ISDIR(info.st_mode) or info.st_uid!=0 or info.st_gid!=os.getegid() or stat.S_IMODE(info.st_mode)!=0o750:
+            return {"available":False}
+        fd=os.open(HOSTING_RESULTS/"python-ready.json",os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK)
+        with os.fdopen(fd) as source:
+            info=os.fstat(source.fileno())
+            if (not stat.S_ISREG(info.st_mode) or info.st_uid!=0 or info.st_gid!=os.getegid()
+                    or info.st_nlink!=1 or stat.S_IMODE(info.st_mode)!=0o640 or not 0<info.st_size<=128):
+                return {"available":False}
+            value=json.load(source)
+        return {"available":isinstance(value,dict) and set(value)=={"version","python_ready"}
+                and type(value["version"]) is int and value["version"]==1 and value["python_ready"] is True}
+    except (OSError,ValueError):return {"available":False}
 DATA_ACTIONS = {
     ("files", "list"): {"path", "offset"}, ("files", "download"): {"path"},
     ("files", "mkdir"): {"path"}, ("files", "upload"): {"path", "content"},
@@ -656,6 +675,8 @@ def parse_request(frame):
         return request_id,"hosting_zones" if set(p)=={"offset"} and type(p["offset"]) is int and 0<=p["offset"]<=50 else "invalid_request"
     if request["operation"] == "hosting.publication-status":
         return request_id,"hosting_publication_status" if valid_tls_slugs(request["params"]) and len(request["params"]["slugs"])<=20 else "invalid_request"
+    if request["operation"] == "hosting.python-info":
+        return request_id,"hosting_python_info" if not request["params"] else "invalid_request"
     if request["operation"] == "hosting.tls-status":
         return request_id,"hosting_tls_status" if valid_tls_slugs(request["params"]) else "invalid_request"
     if request["operation"] == "hosting.status":
@@ -743,6 +764,7 @@ def handle_connection(conn, allowed_uid, deadline):
             hosting_query = outcome == "hosting_status"
             hosting_tls_query = outcome == "hosting_tls_status"
             hosting_publication_query=outcome=="hosting_publication_status"
+            python_info_query=outcome=="hosting_python_info"
             zones_query=outcome=="hosting_zones"
             data_submit = outcome == "data_submit"
             data_query = outcome == "data_status"
@@ -764,11 +786,13 @@ def handle_connection(conn, allowed_uid, deadline):
                 operation = "hosting.tls-status"
             if hosting_publication_query:
                 operation = "hosting.publication-status"
+            if python_info_query:
+                operation="hosting.python-info"
             if zones_query:
                 operation="hosting.zones"
             if data_submit or data_query:
                 operation = "site.data.submit" if data_submit else "site.data.status"
-            if outcome in ("inventory", "activation", "status", "component_prepare", "component_maintenance", "component_status", "data_submit", "data_status", "hosting_submit", "hosting_status", "hosting_tls_status", "hosting_publication_status", "hosting_zones", "qa_submit", "qa_status", "qa_info", "sftp_submit", "sftp_status", "sftp_info"):
+            if outcome in ("inventory", "activation", "status", "component_prepare", "component_maintenance", "component_status", "data_submit", "data_status", "hosting_submit", "hosting_status", "hosting_tls_status", "hosting_publication_status", "hosting_python_info", "hosting_zones", "qa_submit", "qa_status", "qa_info", "sftp_submit", "sftp_status", "sftp_info"):
                 outcome = "ok"
             response = {"version": VERSION, "request_id": request_id, "ok": outcome == "ok"}
             try:
@@ -798,6 +822,8 @@ def handle_connection(conn, allowed_uid, deadline):
                         response["result"] = hosting_tls_status(json.loads(frame)["params"]["slugs"])
                     if hosting_publication_query:
                         response["result"]=hosting_publication_status(json.loads(frame)["params"]["slugs"])
+                    if python_info_query:
+                        response["result"]=python_readiness()
                     if zones_query:
                         response["result"]=hosting_zones(json.loads(frame)["params"]["offset"])
                     if data_submit:

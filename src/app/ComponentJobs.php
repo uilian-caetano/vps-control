@@ -96,6 +96,12 @@ final class ComponentJobs
         return self::request('components.maintenance',['action'=>'sftp-smoke','component'=>'sftp-password','snapshot'=>true]);
     }
 
+    public static function pythonSmoke(mixed $snapshot,mixed $confirm): string
+    {
+        if ($snapshot!=='yes'||$confirm!=='yes') throw new \DomainException('Confirmação e snapshot obrigatórios');
+        return self::request('components.maintenance',['action'=>'python-smoke','component'=>'python','snapshot'=>true]);
+    }
+
     private static function request(string $operation, array $params,bool $detailed=false): string|array
     {
         $socket=@stream_socket_client('unix:///run/vps-control/agent.sock',$errno,$error,0.5);
@@ -113,7 +119,7 @@ final class ComponentJobs
                 if ($status!=='queued' || ($reply['result']['request_id']??null)!==$id) throw new \RuntimeException();
                 return $id;
             }
-            if (!in_array($status,['queued','running','prepared','sftp-ready','refused','review','unknown','plan'],true)) throw new \RuntimeException();
+            if (!in_array($status,['queued','running','prepared','sftp-ready','python-ready','refused','review','unknown','plan'],true)) throw new \RuntimeException();
             if ($detailed) return $status==='plan'?['status'=>$status,'plan'=>$reply['result']['plan']??null]:['status'=>$status];
             if ($status==='plan') throw new \RuntimeException();
             return $status;
