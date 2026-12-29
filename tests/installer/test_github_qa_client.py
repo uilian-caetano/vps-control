@@ -18,3 +18,12 @@ class GithubClientTests(unittest.TestCase):
             g._get("productionresultssa17.blob.core.windows.net","/file?sig=x",authorized=False,limit=100)
             self.assertNotIn('Authorization',conn.return_value.request.call_args.kwargs['headers'])
             with self.assertRaises(ValueError):g._get("evil.net","/",authorized=True,limit=100)
+
+    def test_latest_skips_unapproved_and_never_applies(self):
+        from github_qa_policy import BASE,BRANCH
+        g=GithubQA("github_pat_"+"A"*50)
+        dummy=lambda sha:{"head_sha":sha,"head_branch":BRANCH,"event":"push","workflow_id":BASE,"status":"completed","conclusion":"success"}
+        rows={"workflow_runs":[dummy("a"*40),dummy("b"*40)]}
+        with patch.object(g,"verify_access",return_value=True),patch.object(g,"json",return_value=rows),patch.object(g,"download",side_effect=[ValueError("pending"),({"sha":"b"*40},{"build":"000167"})]) as fetch:
+            self.assertEqual(g.latest("000166"),{"latest":True,"build":"000167","sha":"b"*40})
+            self.assertEqual(fetch.call_count,2)

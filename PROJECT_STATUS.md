@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Descoberta de build aprovada - build 000167
+
+Cliente GitHub consulta recentes execucoes base push bem-sucedidas e verifica integralmente CI, artefato, SHA/digest/BUILD antes de indicar uma versao posterior. Busca nao instala nem altera VPS. Usuario quer evitar colar SHA manual em toda atualizacao. Falta projecao por worker e botao TOTP.
+
 ## Permissao da atualizacao independente - build 000166
 
 Primeiro deploy real via painel job 54cbb7de-ec4b-f63f-8e5a-80dbd9f1b6ba baixou build164, fez backup e tentou trocar; services PHP/metrics/health recusaram arquivos gerados sob umask0077. Rollback automatico comprovado, QA161 ativa. Stage normaliza somente codigo aprovado para diretorios0755 e arquivos0644 (executaveis preservados), root:root, sem alterar segredos ou backups. Regressao POSIX umask0077. Aguardar CI e nova autorizacao TOTP. Usuario quer lista de builds aprovadas em vez de SHA manual, depois desta correcao.

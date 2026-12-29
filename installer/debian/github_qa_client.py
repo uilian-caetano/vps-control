@@ -5,7 +5,7 @@ body, token or signed download URL is included in logs/errors.
 """
 import http.client,json,re,ssl
 from urllib.parse import urlencode,urlsplit
-from github_qa_policy import REPOSITORY,REPOSITORY_ID,BRANCH,SHA,LIMIT,release_run,artifact,verified_archive,require
+from github_qa_policy import REPOSITORY,REPOSITORY_ID,BRANCH,SHA,BUILD,BASE,LIMIT,release_run,artifact,verified_archive,require
 
 API="api.github.com"
 TOKEN=re.compile(r"github_pat_[A-Za-z0-9_]{30,240}\Z")
@@ -73,3 +73,20 @@ class GithubQA:
         status,_,data=self._get(host,path,authorized=False,limit=LIMIT)
         require(status==200,"download incompleto")
         return approved,verified_archive(data,approved)
+
+
+    def latest(self,current_build):
+        """Find one newer fully verified release. Browsing never applies it."""
+        require(isinstance(current_build,str) and BUILD.fullmatch(current_build),"build atual invalida")
+        self.verify_access()
+        value=self.json("/actions/workflows/"+str(BASE)+"/runs",{"branch":BRANCH,"event":"push","status":"success","per_page":5})
+        runs=value.get("workflow_runs") if isinstance(value,dict) else None
+        require(isinstance(runs,list) and len(runs)<=5,"lista de builds invalida")
+        for run in runs:
+            sha=run.get("head_sha") if isinstance(run,dict) else None
+            if not isinstance(sha,str) or not SHA.fullmatch(sha) or run.get("head_branch")!=BRANCH or run.get("event")!="push" or run.get("workflow_id")!=BASE or run.get("status")!="completed" or run.get("conclusion")!="success":continue
+            try:approved,archive=self.download(sha)
+            except (OSError,ValueError):continue  # Another suite may still be pending.
+            require(approved["sha"]==sha,"revisao divergente")
+            if int(archive["build"])>int(current_build):return {"latest":True,"build":archive["build"],"sha":sha}
+        return {"latest":False}
