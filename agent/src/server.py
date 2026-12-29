@@ -173,6 +173,7 @@ def component_status(job):
 
 
 DATA_RESULTS = Path("/var/lib/vps-control-site-data-worker")
+HOSTING_RESULTS = Path("/var/lib/vps-control-hosting-worker")
 DATA_ACTIONS = {
     ("files", "list"): {"path", "offset"}, ("files", "download"): {"path"},
     ("files", "mkdir"): {"path"}, ("files", "upload"): {"path", "content"},
@@ -232,17 +233,38 @@ def validate_site_data(p):
     return True
 
 
+def validate_hosting(params):
+    return (isinstance(params, dict) and set(params) == {"slug", "action"}
+            and isinstance(params["slug"], str) and isinstance(params["action"], str)
+            and re.fullmatch(r"[a-z][a-z0-9-]{1,18}[a-z0-9]", params["slug"]) is not None
+            and params["action"] in ("reserve", "activate"))
+
+
 def queue_site_data(request_id, params):
-    info=DATA_RESULTS.lstat()
+    if not validate_site_data(params):
+        raise ValueError("invalid site data")
+    return queue_site_job(request_id, params, DATA_RESULTS, "data", 4)
+
+
+def queue_hosting(request_id, params):
+    if not validate_hosting(params):
+        raise ValueError("invalid hosting request")
+    return queue_site_job(request_id, params, HOSTING_RESULTS, "hosting", 1)
+
+
+def queue_site_job(request_id, params, results, suffix, limit):
+    if not JOB_ID.fullmatch(request_id):
+        raise ValueError("invalid request id")
+    info=results.lstat()
     if not stat.S_ISDIR(info.st_mode) or info.st_uid!=0 or info.st_gid!=os.getegid() or info.st_mode & 0o027:
         raise OSError("site data worker unavailable")
     with COMPONENT_LOCK:
-        target=COMPONENT_QUEUE/(request_id+".data-request")
-        if (len(list(COMPONENT_QUEUE.glob("*.data-request")))>=4 or
-                len(list(DATA_RESULTS.glob("*.json")))>=100 or
-                os.path.lexists(target) or (DATA_RESULTS/(request_id+".json")).exists()):
+        target=COMPONENT_QUEUE/(request_id+"."+suffix+"-request")
+        if (len(list(COMPONENT_QUEUE.glob("*."+suffix+"-request")))>=limit or
+                len(list(results.glob("*.json")))>=100 or
+                os.path.lexists(target) or os.path.lexists(results/(request_id+".json"))):
             raise OSError("site data queue full")
-        fd,name=tempfile.mkstemp(prefix=".site-data-",dir=COMPONENT_QUEUE)
+        fd,name=tempfile.mkstemp(prefix=".site-"+suffix+"-",dir=COMPONENT_QUEUE)
         try:
             with os.fdopen(fd,"w") as out:
                 json.dump(params,out,ensure_ascii=True)
@@ -256,7 +278,17 @@ def queue_site_data(request_id, params):
 
 
 def site_data_status(job):
-    path=DATA_RESULTS/(job+".json")
+    return site_job_status(job, DATA_RESULTS, "data")
+
+
+def hosting_status(job):
+    return site_job_status(job, HOSTING_RESULTS, "hosting")
+
+
+def site_job_status(job, results, suffix):
+    if not JOB_ID.fullmatch(job):
+        return {"status":"unknown"}
+    path=results/(job+".json")
     try:
         fd=os.open(path,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK)
         with os.fdopen(fd) as source:
@@ -269,7 +301,7 @@ def site_data_status(job):
             return value
     except (OSError,ValueError):
         pass
-    return {"status":"queued" if (COMPONENT_QUEUE/(job+".data-request")).is_file() else "unknown"}
+    return {"status":"queued" if (COMPONENT_QUEUE/(job+"."+suffix+"-request")).is_file() else "unknown"}
 
 
 def parse_request(frame):
@@ -294,6 +326,12 @@ def parse_request(frame):
         return request_id, "unsupported_version"
     if not isinstance(request["operation"], str) or not isinstance(request["params"], dict):
         return request_id, "invalid_request"
+    if request["operation"] == "hosting.submit":
+        return request_id, "hosting_submit" if validate_hosting(request["params"]) else "invalid_request"
+    if request["operation"] == "hosting.status":
+        params=request["params"]
+        valid=set(params)=={"id"} and isinstance(params["id"],str) and JOB_ID.fullmatch(params["id"])
+        return request_id, "hosting_status" if valid else "invalid_request"
     if request["operation"] == "site.data.submit":
         return request_id, "data_submit" if validate_site_data(request["params"]) else "invalid_request"
     if request["operation"] == "site.data.status":
@@ -367,6 +405,8 @@ def handle_connection(conn, allowed_uid, deadline):
             if request_id is None:
                 return
 
+            hosting_submit = outcome == "hosting_submit"
+            hosting_query = outcome == "hosting_status"
             data_submit = outcome == "data_submit"
             data_query = outcome == "data_status"
             component_prepare = outcome == "component_prepare"
@@ -376,9 +416,11 @@ def handle_connection(conn, allowed_uid, deadline):
             operation = "python.activate" if activation else ("components.inventory" if outcome == "inventory" else "ping")
             if component_prepare or component_query:
                 operation = "components.prepare" if component_prepare else "components.status"
+            if hosting_submit or hosting_query:
+                operation = "hosting.submit" if hosting_submit else "hosting.status"
             if data_submit or data_query:
                 operation = "site.data.submit" if data_submit else "site.data.status"
-            if outcome in ("inventory", "activation", "status", "component_prepare", "component_status", "data_submit", "data_status"):
+            if outcome in ("inventory", "activation", "status", "component_prepare", "component_status", "data_submit", "data_status", "hosting_submit", "hosting_status"):
                 outcome = "ok"
             response = {"version": VERSION, "request_id": request_id, "ok": outcome == "ok"}
             if outcome == "ok":
@@ -391,6 +433,10 @@ def handle_connection(conn, allowed_uid, deadline):
                     response["result"] = queue_component(request_id,json.loads(frame)["params"]["component"])
                 if component_query:
                     response["result"] = component_status(json.loads(frame)["params"]["id"])
+                if hosting_submit:
+                    response["result"] = queue_hosting(request_id,json.loads(frame)["params"])
+                if hosting_query:
+                    response["result"] = hosting_status(json.loads(frame)["params"]["id"])
                 if data_submit:
                     response["result"] = queue_site_data(request_id,json.loads(frame)["params"])
                 if data_query:

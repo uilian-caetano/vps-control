@@ -24,21 +24,22 @@ RESULT_TTL=3600
 
 
 def publish(path,value):
-    with tempfile.NamedTemporaryFile(mode="w",dir=STATE,delete=False) as output:
+    state=path.parent
+    with tempfile.NamedTemporaryFile(mode="w",dir=state,delete=False) as output:
         temporary=output.name
         json.dump(value,output,ensure_ascii=True)
         output.flush()
         os.fchmod(output.fileno(),0o640)
         os.fsync(output.fileno())
     os.replace(temporary,path)
-    fd=os.open(STATE,os.O_RDONLY|os.O_DIRECTORY)
+    fd=os.open(state,os.O_RDONLY|os.O_DIRECTORY)
     try:
         os.fsync(fd)
     finally:
         os.close(fd)
 
 
-def read_request(path,uid):
+def read_request(path,uid,validator=validate_site_data):
     fd=os.open(path,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK)
     with os.fdopen(fd,"rb") as source:
         info=os.fstat(source.fileno())
@@ -49,7 +50,7 @@ def read_request(path,uid):
     if len(payload)>8192:
         raise ValueError("pedido grande")
     params=json.loads(payload)
-    if not validate_site_data(params):
+    if not validator(params):
         raise ValueError("contrato inválido")
     return params
 

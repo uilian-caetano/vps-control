@@ -67,6 +67,18 @@ class ProtocolTests(unittest.TestCase):
         self.assertFalse(server.validate_site_data({"kind":"sqlite","action":"rows","slug":"sample","name":"../db","table":"my table","offset":0}))
         self.assertEqual(server.parse_request(wire(PING|{"operation":"site.data.status","params":{"id":REQUEST_ID}})),(REQUEST_ID,"data_status"))
 
+    def test_hosting_contract(self):
+        request=PING|{"operation":"hosting.submit","params":{"action":"reserve","slug":"sample"}}
+        self.assertEqual(server.parse_request(wire(request)),(REQUEST_ID,"hosting_submit"))
+        self.assertEqual(server.parse_request(wire(request|{"params":{"action":"activate","slug":"sample"}})),(REQUEST_ID,"hosting_submit"))
+        for params in ({"slug":"sample","action":"shell"},{"slug":"../etc","action":"reserve"},
+                       {"slug":"sample","action":"activate","domain":"other.test"},
+                       {"slug":"sample","action":[]},{}):
+            self.assertEqual(server.parse_request(wire(request|{"params":params})),(REQUEST_ID,"invalid_request"))
+        request=PING|{"operation":"hosting.status","params":{"id":REQUEST_ID}}
+        self.assertEqual(server.parse_request(wire(request)),(REQUEST_ID,"hosting_status"))
+        self.assertEqual(server.parse_request(wire(request|{"params":{"id":"../secret"}})),(REQUEST_ID,"invalid_request"))
+
     def test_activation(self):
         request=PING | {"operation":"python.activate","params":{"slug":"sample"}}
         self.assertEqual(server.parse_request(wire(request)),(REQUEST_ID,"activation"))

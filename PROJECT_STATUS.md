@@ -1,6 +1,8 @@
 # Estado do projeto
 
-## Etapa 1 retomada para entrega agrupada · 0.4.0-alpha.1 · build 000081
+## Etapa 1 retomada para entrega agrupada · 0.4.0-alpha.1 · build 000082
+
+Build 000082: protocolo de fila de hospedagem dedicado, com reserva/ativação por slug e CLI fixa, estado privado e recusa de repetição de mutações interrompidas. CI das builds 000080 e 000081 aprovado nas quatro suítes PR; nenhuma alteração na VPS. Nove testes portáteis de protocolo aprovados; teste POSIX do executor pendente no CI. Falta integrar interface, unidade/timer, atualização do agente, ativação limitada de PHP-FPM e homologação.
 
 Build 000081: adaptador de ativação HTTP Debian para inventário reservado, com IPs aprovados por root, revalidação DNS, checagem de conflitos Nginx/PHP-FPM, probe temporário sob UID de site e transição SQLite sob UID do painel. Três testes de conflitos locais aprovados, testes POSIX do adaptador e pacote pendentes no CI. Limite inicial: até dez domínios por site. A CLI exige Nginx e PHP-FPM globais ativos, não desmascara unidades, não altera DNS ou SSL. Falta fila web de Super Admin, instalação segura da unidade de worker em QA existente, ativação controlada de FPM e validação integrada. Nenhuma alteração na VPS.
 
