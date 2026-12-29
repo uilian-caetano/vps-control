@@ -34,7 +34,7 @@ main a:not([aria-current]){color:#174a78}main a:visited:not([aria-current]){colo
 </nav></div>
 <section aria-label="Ferramentas de hospedagem"><h2>Gerenciar hospedagem</h2><div class="tools"><a href="/sites?tab=domains">Domínios e subdomínios</a><a href="/sites?tab=files">Arquivos e SQLite</a><a href="/sites">PHP, HTML e aplicações</a><a href="#componentes">Componentes</a><a href="#seguranca">Segurança</a><a href="/sites?tab=updates">Atualizações</a></div></section><div id="error" role="status"></div>
 <div id="metrics"><?php dashboardContent($range); ?></div>
-<details id="componentes"<?= (isset($_GET['simular']) || isset($_GET['component_job'])) ? ' open' : '' ?>><summary>Servidor · Recomendações</summary>
+<details id="componentes"<?= (isset($_GET['simular']) || isset($_GET['component_job']) || isset($_GET['maintenance_job']) || isset($_GET['maintenance_error'])) ? ' open' : '' ?>><summary>Servidor · Recomendações</summary>
 <?php
 require_once __DIR__.'/../app/Capacity.php';
 $choices = $_GET['modulos'] ?? [];
@@ -85,10 +85,44 @@ if ($job!==null):
 <?php endif ?>
 <h3>Preparar componente opcional</h3>
 <p>Instala somente os pacotes autorizados. Não ativa aplicações ou serviços; novas unidades permanecem mascaradas. Configuração existente ou parcial requer revisão manual. Exige capacidade livre, confirmação e snapshot.</p>
+<h3>Manutenção revisada: Python ou SFTP por senha</h3>
+<p>Primeiro simule o plano de pacotes e versões. A instalação só começa após confirmar o plano exato, o snapshot de recuperação e o TOTP. Não inicia aplicações nem abre portas. Uso exclusivo no ambiente de homologação.</p>
+<?php if (isset($_GET['maintenance_error'])): ?><p class="warn" role="alert">Não foi possível iniciar a manutenção. Verifique a fila, o snapshot e simule novamente.</p><?php endif ?>
+<form method="post" action="/admin">
+<input type="hidden" name="csrf" value="<?= $token ?>">
+<input type="hidden" name="operation" value="components.maintenance-plan">
+<label>Componente <select name="component"><option value="python">Python (venv, Gunicorn, Uvicorn)</option><option value="sftp-password">SFTP por senha (PAM dedicado)</option></select></label>
+<button>Verificar plano de pacotes</button>
+</form>
+<?php
+$maintenanceJob=$_GET['maintenance_job']??null;$maintenanceProof=$_GET['proof']??null;
+if ($maintenanceJob!==null):
+    try {$maintenance=\VpsControl\ComponentJobs::maintenanceStatus($maintenanceJob,$maintenanceProof,$session);}
+    catch (Throwable) {$maintenance=['status'=>'unknown'];}
+    $maintenanceLabel=['queued'=>'Na fila','running'=>'Em manutenção','plan'=>'Plano pronto para revisar','prepared'=>'Pacotes preparados, sem ativação','refused'=>'Plano recusado: capacidade, dependências ou fila exigem revisão','review'=>'Revisão administrativa necessária; não repita a instalação','unknown'=>'Indisponível'][$maintenance['status']];
+?>
+<p role="status" id="maintenance-state"<?= in_array($maintenance['status'],['queued','running'],true) ? ' data-poll="1" data-job="'.html($maintenanceJob).'" data-proof="'.html($maintenanceProof).'"' : '' ?>><?= html($maintenanceLabel) ?></p>
+<?php if ($maintenance['status']==='plan'):
+    $plan=$maintenance['plan'];
+?>
+<p>Build ativa <?= (int)$plan['active_build'] ?> · Rollback <?= (int)$plan['rollback_build'] ?></p>
+<?php if ($plan['upgrades']): ?><h4>Atualizações coordenadas</h4><ul>
+<?php foreach ($plan['upgrades'] as $pkg): ?><li><?= html($pkg['name']) ?>: <?= html($pkg['from']) ?> → <?= html($pkg['to']) ?></li><?php endforeach ?>
+</ul><?php endif ?>
+<h4>Novos pacotes</h4><ul>
+<?php foreach ($plan['installations'] as $pkg): ?><li><?= html($pkg['name']) ?>: <?= html($pkg['to']) ?></li><?php endforeach ?>
+</ul><p>O plano será revalidado antes de instalar. Se alguma versão ou estado mudar, a operação será recusada.</p>
+<form method="post" action="/admin">
+<input type="hidden" name="csrf" value="<?= $token ?>"><input type="hidden" name="operation" value="components.maintenance-apply">
+<input type="hidden" name="plan_job" value="<?= html($maintenanceJob) ?>"><input type="hidden" name="plan_proof" value="<?= html($maintenanceProof) ?>"><input type="hidden" name="approval" value="<?= html($plan['approval']) ?>">
+<p><label><input type="checkbox" name="snapshot" value="yes" required> Revisei as versões e possuo snapshot do provedor para recuperação.</label></p>
+<p><label>Código TOTP atual <input name="code" inputmode="numeric" required maxlength="6" pattern="[0-9]{6}" autocomplete="one-time-code"></label></p>
+<button>Confirmar e preparar pacotes</button>
+</form><?php endif; endif ?>
 <form method="post" action="/admin">
 <input type="hidden" name="csrf" value="<?= $token ?>">
 <input type="hidden" name="operation" value="components.prepare">
-<label>Componente <select name="component"><option value="python">Python (venv)</option><option value="mariadb">MariaDB + PHP MySQL</option><option value="redis">Redis</option><option value="certbot">Certbot</option></select></label>
+<label>Outros componentes <select name="component"><option value="mariadb">MariaDB + PHP MySQL</option><option value="redis">Redis</option><option value="certbot">Certbot</option></select></label>
 <p><label><input type="checkbox" name="confirm" value="yes" required> Confirmo a preparação e possuo snapshot de recuperação.</label></p>
 <p><label>Código TOTP atual <input name="code" inputmode="numeric" required maxlength="6" pattern="[0-9]{6}" autocomplete="one-time-code"></label></p>
 <button>Preparar componente</button>
@@ -114,6 +148,22 @@ async function refresh(){
     setTimeout(refresh,60000);
 }
 setTimeout(refresh,60000);
+async function maintenancePoll(){
+    const node=document.getElementById('maintenance-state');
+    if(!node || node.dataset.poll!=='1')return;
+    try {
+        const url='/admin?maintenance_status='+encodeURIComponent(node.dataset.job)+'&proof='+encodeURIComponent(node.dataset.proof);
+        const response=await fetch(url,{redirect:'manual',cache:'no-store'});
+        if(response.type==='opaqueredirect'){location.replace('/login');return;}
+        if(!response.ok)throw Error();
+        const value=await response.json();
+        if(value.status==='queued'||value.status==='running'){
+            node.textContent=value.status==='queued'?'Na fila':'Em manutenção';
+        }else if(['plan','prepared','refused','review'].includes(value.status)){location.reload();return;}
+    }catch{node.textContent='Não foi possível consultar o status; tentando novamente.';}
+    setTimeout(maintenancePoll,3000);
+}
+setTimeout(maintenancePoll,3000);
 function openSection(){const section=document.getElementById(location.hash.slice(1));if(section instanceof HTMLDetailsElement){section.open=true;section.scrollIntoView();}}
 window.addEventListener('hashchange',openSection);openSection();
 </script></body></html>

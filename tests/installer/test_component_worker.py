@@ -1,4 +1,4 @@
-import os
+import os,json
 from pathlib import Path
 import sys
 import tempfile
@@ -54,6 +54,31 @@ class ComponentWorkerTests(unittest.TestCase):
             worker.publish(path,"prepared")
             self.assertEqual(path.read_text(),'{"status": "prepared"}')
             self.assertEqual(path.stat().st_mode & 0o777,0o644)
+
+    def test_dependency_request_has_only_fixed_parameters(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path=Path(tmp)/"request";path.touch(mode=0o600)
+            plan={"component":"python","action":"plan"}
+            apply={"component":"sftp-password","action":"apply","approval":"a"*64,"snapshot":True}
+            for valid in (plan,apply):
+                path.write_text(json.dumps(valid))
+                self.assertEqual(worker.read_request(path,os.geteuid()),valid)
+            for bad in (plan|{"package":"curl"},apply|{"snapshot":False},apply|{"approval":"bad"},apply|{"component":"redis"}):
+                path.write_text(json.dumps(bad))
+                with self.assertRaises(RuntimeError):worker.read_request(path,os.geteuid())
+
+    def test_read_only_plan_does_not_enter_install(self):
+        job="12345678-1234-1234-1234-123456789012"
+        with tempfile.TemporaryDirectory() as tmp:
+            state=Path(tmp);path=state/(job+".component-request")
+            path.write_text(json.dumps({"component":"python","action":"plan"}));path.chmod(0o600)
+            plan={"component":"python","active_build":197,"rollback_build":196,"approval":"a"*64,
+                  "upgrades":[],"installations":[{"name":"python3-venv","to":"3.13.5-1"}]}
+            with patch.object(worker,"STATE",state),patch("site_dependency_maintenance.root_plan",return_value=plan|{"ssh":"private"}) as root_plan,patch.object(worker,"prepare") as prepare:
+                worker.process(path,os.geteuid())
+                root_plan.assert_called_once_with("python",job);prepare.assert_not_called()
+            self.assertFalse(path.exists());self.assertFalse((state/"needs-review").exists())
+            self.assertEqual(json.loads((state/(job+".json")).read_text()),{"status":"plan","plan":plan})
 
 
 if __name__=="__main__":

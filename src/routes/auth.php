@@ -627,8 +627,45 @@ function authRequest(string $path, string $method): void
         return;
     }
 
+    if ($path==='/admin' && $method==='GET' && isset($_GET['maintenance_status'])) {
+        require_once __DIR__.'/../app/ComponentJobs.php';
+        header('Content-Type: application/json; charset=UTF-8');
+        header('Cache-Control: no-store');
+        try {
+            $value=\VpsControl\ComponentJobs::maintenanceStatus($_GET['maintenance_status'],$_GET['proof']??null,$session);
+            echo json_encode(['status'=>$value['status']],JSON_THROW_ON_ERROR);
+        } catch (Throwable) {http_response_code(400);echo '{"status":"unknown"}';}
+        return;
+    }
+
     if ($path==='/admin' && $method==='POST') {
         require_once __DIR__.'/../app/ComponentJobs.php';
+        $operation=$_POST['operation']??null;
+        if ($operation==='components.maintenance-plan' || $operation==='components.maintenance-apply') {
+            try {
+                if ($operation==='components.maintenance-plan') {
+                    $job=\VpsControl\ComponentJobs::maintenancePlan($_POST['component']??null);
+                } else {
+                    $value=\VpsControl\ComponentJobs::maintenanceStatus($_POST['plan_job']??null,$_POST['plan_proof']??null,$session);
+                    $plan=$value['plan']??null;$approval=$_POST['approval']??null;
+                    if (($value['status']??null)!=='plan'||!\VpsControl\ComponentJobs::validPlan($plan)
+                        ||!is_string($approval)||!hash_equals($plan['approval'],$approval)||($_POST['snapshot']??null)!=='yes') {
+                        throw new DomainException('Plano ou snapshot inválido');
+                    }
+                    if (temporarilyLimited($limits->factor($session['username'],$origin,$now,(int)$session['administrator_id']))) return;
+                    $code=$_POST['code']??null;
+                    if (!is_string($code)||!preg_match('/\A[0-9]{6}\z/D',$code)||!$mfa->authorizeComponent($session,$code,$now)) {
+                        http_response_code(401);echo '{"status":"invalid_factor"}';return;
+                    }
+                    $job=\VpsControl\ComponentJobs::maintenanceApply($plan,$approval,$_POST['snapshot']);
+                    error_log('VPS Control: dependency maintenance administrator='.(int)$session['administrator_id'].' job='.$job);
+                }
+                redirectTo('/admin?maintenance_job='.$job.'&proof='.\VpsControl\ComponentJobs::proof($job,$session).'#componentes');
+            } catch (Throwable) {
+                redirectTo('/admin?maintenance_error=1#componentes');
+            }
+            return;
+        }
         if (($_POST['operation']??null)!=='components.prepare' ||
             !\VpsControl\ComponentJobs::allowed($_POST['component']??null) || ($_POST['confirm']??null)!=='yes') {
             http_response_code(400); return;

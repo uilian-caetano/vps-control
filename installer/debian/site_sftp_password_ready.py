@@ -4,9 +4,9 @@ No approval marker is written by the code-only updater. A separately
 confirmed QA maintenance operation is required after real root smoke.
 External SFTP is never authorized here.
 """
-import hashlib,json,os,re,fcntl,stat
+import argparse,hashlib,json,os,pwd,re,fcntl,stat,tempfile
 from pathlib import Path
-from site_hosting_transaction import directory,require,journal
+from site_hosting_transaction import directory,require,journal,sync_directory
 from site_sftp_store import read_bytes
 from site_publication_journal import JOB
 from site_sftp_identity import STATE
@@ -17,6 +17,7 @@ from release_compatibility import compatible_pair
 
 REPORTS=Path("/var/lib/vps-control-sftp-password-smoke")
 READY=STATE/"password-ready.json"
+METADATA=Path("/var/lib/vps-control-sftp-worker/registry.json")
 MINIMUM=195
 FLAGS={"password_login","key_login","upload_download","isolation","wrong_password_denied",
        "fallback_denied","switch","revocation","shell_denied","admin_unchanged","fixtures_retired"}
@@ -63,9 +64,46 @@ def check(*,path=READY,reports=REPORTS):
     return True
 
 
+def publish_empty_ready(path=METADATA):
+    """Publish only the proved empty inventory, readable by the agent.
+
+    Called after the real smoke and root approval under both lifecycle locks.
+    Do not copy a password hash, report ID or private key to agent metadata.
+    """
+    agent=pwd.getpwnam("vps-control-agent");path=Path(path)
+    info=path.parent.lstat()
+    require(stat.S_ISDIR(info.st_mode) and info.st_uid==0 and info.st_gid==agent.pw_gid
+            and stat.S_IMODE(info.st_mode)==0o750,"estado SFTP inseguro")
+    if os.path.lexists(path):
+        fd=os.open(path,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK)
+        try:
+            old=os.fstat(fd)
+            require(stat.S_ISREG(old.st_mode) and old.st_uid==0 and old.st_gid==agent.pw_gid
+                    and old.st_nlink==1 and stat.S_IMODE(old.st_mode)==0o640 and 0<old.st_size<=32768,
+                    "metadata SFTP insegura")
+            with os.fdopen(fd,"rb",closefd=False) as body:value=json.load(body)
+            require(isinstance(value,dict) and value.get("status") in {"ready","review"}
+                    and value.get("records")==[] and set(value)<={"status","records","password_ready"},
+                    "metadata SFTP exige revisao")
+        finally:os.close(fd)
+    temporary=None
+    try:
+        with tempfile.NamedTemporaryFile(dir=path.parent,prefix=".registry-",delete=False) as body:
+            temporary=Path(body.name)
+            os.fchown(body.fileno(),0,agent.pw_gid);os.fchmod(body.fileno(),0o640)
+            body.write(b'{"status":"ready","password_ready":true,"records":[]}\n')
+            body.flush();os.fsync(body.fileno())
+        os.replace(temporary,path);sync_directory(path.parent)
+    finally:
+        if temporary is not None:temporary.unlink(missing_ok=True)
+    return True
+
+
 def approve(report_id,*,confirm=False):
-    """Not wired to the worker. Root confirms the completed actual QA smoke."""
+    """Root confirms the completed actual QA smoke; no routine worker access."""
     require(confirm is True and os.geteuid()==0,"confirmacao root obrigatoria")
+    from site_sftp_qa_smoke import qa_boundary
+    qa_boundary(confirm)
     from site_sftp_mixed_store import read_registry
     from site_sftp_mixed_lifecycle import Runtime
     from site_sftp_lifecycle import histories
@@ -83,9 +121,27 @@ def approve(report_id,*,confirm=False):
         Runtime().verify([],{});pair=prerequisites()
         result,digest=smoke_report(report_id)
         require(int(result["build"])==pair["active"],"ensaio deve usar release ativa")
-        require(not os.path.lexists(READY) and not pending_jobs(),"aprovacao existente ou operacao pendente")
-        journal(READY,{"version":1,"report":report_id,"sha256":digest,"build":result["build"]},initial=True)
-        return check()
+        require(not pending_jobs(),"operacao pendente")
+        value={"version":1,"report":report_id,"sha256":digest,"build":result["build"]}
+        if os.path.lexists(READY):
+            # Idempotently republish only the exact previously approved report.
+            require(json.loads(read_bytes(READY,0o600,4096))==value,"aprovacao existente divergente")
+        else:journal(READY,value,initial=True)
+        require(check(),"aprovacao SFTP divergente")
+        return publish_empty_ready()
     finally:
         if account is not None:os.close(account)
         os.close(fd)
+
+
+if __name__=="__main__":
+    parser=argparse.ArgumentParser()
+    parser.add_argument("action",choices=("approve",))
+    parser.add_argument("report")
+    parser.add_argument("--confirm",action="store_true")
+    args=parser.parse_args()
+    try:
+        approve(args.report,confirm=args.confirm)
+        print("OK ensaio SFTP aprovado; senha disponivel no painel, somente loopback.")
+    except (OSError,RuntimeError,ValueError,KeyError):
+        raise SystemExit("FALHA: aprovacao exige revisao; nenhum acesso externo autorizado.") from None

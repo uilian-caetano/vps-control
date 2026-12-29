@@ -16,7 +16,9 @@ import time
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "installer/debian"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 from prepare_host import APT, ENV, changes, require, run
+from server import validate_dependency_request,dependency_plan
 
 QUEUE = Path("/var/lib/vps-control-agent-jobs")
 STATE = Path("/var/lib/vps-control-component-worker")
@@ -44,7 +46,7 @@ def sync_dir(path):
 def publish(path, status):
     with tempfile.NamedTemporaryFile(mode="w", dir=path.parent, delete=False) as out:
         name = out.name
-        json.dump({"status": status}, out)
+        json.dump(status if isinstance(status,dict) else {"status": status}, out)
         out.flush()
         os.fchmod(out.fileno(), 0o644)
         os.fsync(out.fileno())
@@ -57,9 +59,13 @@ def read_request(path, uid):
     with os.fdopen(fd) as source:
         info = os.fstat(source.fileno())
         require(stat.S_ISREG(info.st_mode) and info.st_uid == uid and info.st_nlink == 1
-                and not info.st_mode & 0o077 and 1 <= info.st_size <= 16, "pedido inválido")
+                and not info.st_mode & 0o077 and 1 <= info.st_size <= 256, "pedido inválido")
         require(0 <= time.time() - info.st_mtime <= TTL, "pedido expirado")
-        component = source.read(17)
+        component = source.read(257)
+        if component.startswith("{"):
+            value=json.loads(component)
+            require(validate_dependency_request(value),"manutencao invalida")
+            return value
         require(component in CATALOG, "componente indisponível")
         return component
 
@@ -143,15 +149,31 @@ def process(path, uid):
     blocked = STATE / "needs-review"
     status = "refused"
     if result.exists():
-        previous = json.loads(result.read_text()).get("status")
-        status = "review" if previous == "running" else previous
+        previous = json.loads(result.read_text())
+        status = "review" if previous.get("status") == "running" else previous
     else:
         try:
             component = read_request(path, uid)
+            maintenance=isinstance(component,dict)
+            if maintenance and component["action"]=="plan":
+                from site_dependency_maintenance import root_plan,safe_public_plan
+                # Main already holds install/panel locks; plan is read only.
+                value=safe_public_plan(root_plan(component["component"],job))
+                status={"status":"plan","plan":dependency_plan(value)}
+                publish(result,status)
+                path.unlink(missing_ok=True)
+                print("component plan",job,"ready",flush=True)
+                return
             if blocked.exists():
                 status = "review"
                 raise RuntimeError("instalação anterior requer revisão")
-            capacity(component)
+            if maintenance:
+                from site_dependency_maintenance import root_plan
+                # A stale plan is rejected before creating a review marker
+                # or touching packages. The executor revalidates it again.
+                require(root_plan(component["component"],job)["approval"]==component["approval"],
+                        "plano aprovado mudou")
+            if not maintenance:capacity(component)
             # Bound retained jobs. Never overwrite or delete diagnostic evidence.
             require(len(list(STATE.glob("*.json"))) < 100, "retenção requer revisão")
             logdir = STATE / (job + ".private")
@@ -163,7 +185,12 @@ def process(path, uid):
             sync_dir(STATE)
             publish(result, "running")
             status = "review"
-            prepare(logdir, component)
+            if maintenance:
+                from site_dependency_maintenance import apply
+                value=apply(component["component"],component["approval"],snapshot_confirmed=component["snapshot"],
+                            confirm=True,job=job,already_locked=True)
+                require(value.get("status")=="done","manutencao nao confirmada")
+            else:prepare(logdir, component)
             publish(result, "prepared")
             blocked.unlink()
             sync_dir(STATE)

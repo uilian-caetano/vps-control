@@ -134,10 +134,44 @@ JOB_ID = re.compile(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}")
 
 
 COMPONENT_ALLOWED = ("python", "mariadb", "redis", "certbot")
+DEPENDENCY_ALLOWED = ("python", "sftp-password")
+
+
+def validate_dependency_request(params):
+    if not isinstance(params,dict) or params.get("component") not in DEPENDENCY_ALLOWED:return False
+    if params.get("action")=="plan":return set(params)=={"component","action"}
+    return (params.get("action")=="apply" and set(params)=={"component","action","approval","snapshot"}
+            and params.get("snapshot") is True and isinstance(params.get("approval"),str)
+            and re.fullmatch(r"[a-f0-9]{64}",params["approval"]) is not None)
+
+
+def dependency_plan(value):
+    if not isinstance(value,dict) or set(value)!={"component","upgrades","installations","active_build","rollback_build","approval"}:
+        raise ValueError("invalid dependency plan")
+    if (value["component"] not in DEPENDENCY_ALLOWED or type(value["active_build"]) is not int
+            or type(value["rollback_build"]) is not int or not 196<=value["rollback_build"]<value["active_build"]<=999999
+            or not isinstance(value["approval"],str) or not re.fullmatch(r"[a-f0-9]{64}",value["approval"])):
+        raise ValueError("invalid dependency plan")
+    names=set()
+    for field,keys in (("upgrades",{"name","from","to"}),("installations",{"name","to"})):
+        rows=value[field]
+        if not isinstance(rows,list) or len(rows)>80:raise ValueError("invalid packages")
+        for row in rows:
+            if not isinstance(row,dict) or set(row)!=keys:raise ValueError("invalid package")
+            name=row["name"]
+            if not isinstance(name,str) or not re.fullmatch(r"[a-z0-9][a-z0-9+.-]*(?::[a-z0-9-]+)?",name) or len(name)>100 or name in names:
+                raise ValueError("invalid package")
+            names.add(name)
+            for key in keys-{"name"}:
+                if not isinstance(row[key],str) or len(row[key])>100 or not re.fullmatch(r"[0-9][A-Za-z0-9.+:~\-]*",row[key]):
+                    raise ValueError("invalid version")
+    if not 0<len(names)<=80 or len(json.dumps(value,separators=(",",":")))>7000:raise ValueError("invalid package plan")
+    return value
 
 
 def queue_component(request_id, component):
-    if component not in COMPONENT_ALLOWED:
+    maintenance=isinstance(component,dict)
+    if not (validate_dependency_request(component) if maintenance else component in COMPONENT_ALLOWED):
         raise OSError("invalid component")
     info = COMPONENT_RESULTS.lstat()
     if not stat.S_ISDIR(info.st_mode) or info.st_uid != 0 or info.st_mode & 0o022:
@@ -145,13 +179,14 @@ def queue_component(request_id, component):
     with COMPONENT_LOCK:
         target = COMPONENT_QUEUE / (request_id + ".component-request")
         if (os.path.lexists(QA_RESULTS/"auto-running") or any(COMPONENT_QUEUE.glob("*.qa-request")) or any(COMPONENT_QUEUE.glob("*.sftp-request")) or len(list(COMPONENT_QUEUE.glob("*.component-request"))) >= 1 or
+                (maintenance and any(any(COMPONENT_QUEUE.glob(pattern)) for pattern in ("*.hosting-request","*.data-request","*.request"))) or
                 len(list(COMPONENT_RESULTS.glob("*.json"))) >= 100 or
                 os.path.lexists(target) or (COMPONENT_RESULTS / (request_id + ".json")).exists()):
             raise OSError("component job already pending")
         fd, name = tempfile.mkstemp(prefix=".component-", dir=COMPONENT_QUEUE)
         try:
             with os.fdopen(fd, "w") as out:
-                out.write(component)
+                out.write(json.dumps(component,separators=(",",":")) if maintenance else component)
                 out.flush()
                 os.fsync(out.fileno())
             os.replace(name, target)
@@ -167,12 +202,14 @@ def component_status(job):
         fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
         with os.fdopen(fd) as source:
             info = os.fstat(source.fileno())
-            if not stat.S_ISREG(info.st_mode) or info.st_uid != 0 or info.st_mode & 0o022 or info.st_size > 256:
+            if not stat.S_ISREG(info.st_mode) or info.st_uid != 0 or info.st_nlink!=1 or info.st_mode & 0o022 or not 0<info.st_size<=8192:
                 return {"status": "unknown"}
             value = json.load(source)
         status = value.get("status") if isinstance(value, dict) else None
-        if status in ("running", "prepared", "refused", "review"):
+        if status in ("running", "prepared", "refused", "review") and set(value)=={"status"}:
             return {"status": status}
+        if status=="plan" and set(value)=={"status","plan"}:
+            return {"status":"plan","plan":dependency_plan(value["plan"])}
     except (OSError, ValueError):
         pass
     return {"status": "queued" if (COMPONENT_QUEUE / (job + ".component-request")).is_file() else "unknown"}
@@ -633,6 +670,8 @@ def parse_request(frame):
         params=request["params"]
         valid=set(params)=={"component"} and isinstance(params["component"],str) and params["component"] in COMPONENT_ALLOWED
         return request_id, "component_prepare" if valid else "invalid_request"
+    if request["operation"] == "components.maintenance":
+        return request_id,"component_maintenance" if validate_dependency_request(request["params"]) else "invalid_request"
     if request["operation"] == "components.status":
         params = request["params"]
         valid = set(params) == {"id"} and isinstance(params["id"], str) and JOB_ID.fullmatch(params["id"])
@@ -706,6 +745,7 @@ def handle_connection(conn, allowed_uid, deadline):
             data_submit = outcome == "data_submit"
             data_query = outcome == "data_status"
             component_prepare = outcome == "component_prepare"
+            component_maintenance = outcome == "component_maintenance"
             component_query = outcome == "component_status"
             status_query = outcome == "status"
             activation = outcome == "activation"
@@ -714,8 +754,8 @@ def handle_connection(conn, allowed_uid, deadline):
                 operation="qa.submit" if qa_submit else ("qa.status" if qa_query else "qa.info")
             if sftp_submit or sftp_query or sftp_info_query:
                 operation="sftp.submit" if sftp_submit else ("sftp.status" if sftp_query else "sftp.info")
-            if component_prepare or component_query:
-                operation = "components.prepare" if component_prepare else "components.status"
+            if component_prepare or component_query or component_maintenance:
+                operation = "components.maintenance" if component_maintenance else ("components.prepare" if component_prepare else "components.status")
             if hosting_submit or hosting_query:
                 operation = "hosting.submit" if hosting_submit else "hosting.status"
             if hosting_tls_query:
@@ -726,7 +766,7 @@ def handle_connection(conn, allowed_uid, deadline):
                 operation="hosting.zones"
             if data_submit or data_query:
                 operation = "site.data.submit" if data_submit else "site.data.status"
-            if outcome in ("inventory", "activation", "status", "component_prepare", "component_status", "data_submit", "data_status", "hosting_submit", "hosting_status", "hosting_tls_status", "hosting_publication_status", "hosting_zones", "qa_submit", "qa_status", "qa_info", "sftp_submit", "sftp_status", "sftp_info"):
+            if outcome in ("inventory", "activation", "status", "component_prepare", "component_maintenance", "component_status", "data_submit", "data_status", "hosting_submit", "hosting_status", "hosting_tls_status", "hosting_publication_status", "hosting_zones", "qa_submit", "qa_status", "qa_info", "sftp_submit", "sftp_status", "sftp_info"):
                 outcome = "ok"
             response = {"version": VERSION, "request_id": request_id, "ok": outcome == "ok"}
             try:
@@ -744,6 +784,8 @@ def handle_connection(conn, allowed_uid, deadline):
                         response["result"] = queue_python(frame,request_id)
                     if component_prepare:
                         response["result"] = queue_component(request_id,json.loads(frame)["params"]["component"])
+                    if component_maintenance:
+                        response["result"] = queue_component(request_id,json.loads(frame)["params"])
                     if component_query:
                         response["result"] = component_status(json.loads(frame)["params"]["id"])
                     if hosting_submit:

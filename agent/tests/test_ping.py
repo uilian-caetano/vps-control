@@ -66,6 +66,20 @@ class ProtocolTests(unittest.TestCase):
         self.assertEqual(server.parse_request(wire(PING|{"operation":"components.status","params":{"id":REQUEST_ID}})),(REQUEST_ID,"component_status"))
         self.assertEqual(server.parse_request(wire(PING|{"operation":"components.status","params":{"id":"../bad"}})),(REQUEST_ID,"invalid_request"))
 
+    def test_dependency_maintenance_contract(self):
+        plan={"action":"plan","component":"python"}
+        apply={"action":"apply","component":"sftp-password","approval":"a"*64,"snapshot":True}
+        request=PING|{"operation":"components.maintenance","params":plan}
+        for valid in (plan,apply):
+            self.assertEqual(server.parse_request(wire(request|{"params":valid})),(REQUEST_ID,"component_maintenance"))
+        for bad in (plan|{"command":"id"},plan|{"component":"redis"},apply|{"snapshot":1},apply|{"approval":"bad"},apply|{"package":"curl"}):
+            self.assertEqual(server.parse_request(wire(request|{"params":bad})),(REQUEST_ID,"invalid_request"))
+        value={"component":"python","upgrades":[],"installations":[{"name":"gunicorn","to":"23.0.0-1"}],
+               "active_build":197,"rollback_build":196,"approval":"a"*64}
+        self.assertEqual(server.dependency_plan(value),value)
+        for bad in (value|{"ssh":"secret"},value|{"rollback_build":195},value|{"installations":[{"name":"../bad","to":"1"}]}):
+            with self.assertRaises(ValueError):server.dependency_plan(bad)
+
     def test_site_data_contract(self):
         valid={"kind":"files","action":"upload","slug":"sample","path":"hello.txt","content":"aGk="}
         request=PING|{"operation":"site.data.submit","params":valid}
