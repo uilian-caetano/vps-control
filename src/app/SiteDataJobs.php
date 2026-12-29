@@ -294,32 +294,69 @@ final class SiteDataJobs
     public static function sftpInfo(array $sites): ?array
     {
         $slugs=array_column(array_filter($sites,static fn($site)=>in_array($site['state'],['reserved','active'],true)),'slug');
-        if (!$slugs) return [];
-        $found=[];
+        if (!$slugs) return ['records'=>[],'password_available'=>false];
+        $found=[];$passwordAvailable=null;
         try {
             foreach(array_chunk($slugs,20) as $batch) {
                 foreach($batch as $slug) SiteInventory::slug($slug);
                 $value=self::request('sftp.info',['slugs'=>$batch]);
                 if (($value['available']??null)!==true||!is_array($value['records']??null)||count($value['records'])>count($batch)) return null;
+                $available=$value['password_available']??false;
+                if (!is_bool($available)||($passwordAvailable!==null&&$passwordAvailable!==$available)) return null;
+                $passwordAvailable=$available;
                 foreach($value['records'] as $entry) {
                     if (!is_array($entry)||!is_string($entry['slug']??null)||!in_array($entry['slug'],$batch,true)
-                        ||isset($found[$entry['slug']])||!is_string($entry['fingerprint']??null)||!preg_match('/\ASHA256:[A-Za-z0-9+\/]{43}\z/D',$entry['fingerprint'])) return null;
-                    $found[$entry['slug']]=$entry['fingerprint'];
+                        ||isset($found[$entry['slug']])) return null;
+                    $method=$entry['method']??'key';$fields=array_keys($entry);sort($fields);
+                    if ($method==='key') {
+                        if (!in_array($fields,[['fingerprint','slug'],['fingerprint','method','slug']],true)
+                            ||!is_string($entry['fingerprint']??null)||!preg_match('/\ASHA256:[A-Za-z0-9+\/]{43}\z/D',$entry['fingerprint'])) return null;
+                        $found[$entry['slug']]=['method'=>'key','fingerprint'=>$entry['fingerprint']];
+                    } elseif ($method==='password'&&$fields===['method','slug']) {
+                        $found[$entry['slug']]=['method'=>'password'];
+                    } else return null;
                 }
             }
-            return $found;
+            return ['records'=>$found,'password_available'=>$passwordAvailable===true];
         } catch (\Throwable) {return null;}
+    }
+
+    public static function validateSftpPassword(mixed $password,mixed $confirmation): void
+    {
+        if (!is_string($password)||!is_string($confirmation)||strlen($password)<16||strlen($password)>64
+            ||preg_match('/[\x00-\x1F\x7F]/',$password)||trim($password)===''||!hash_equals($password,$confirmation)) throw new \DomainException('Informe uma senha exclusiva de 16 a 64 bytes, sem caracteres de controle, e confirme-a.');
+    }
+
+    public static function sftpPasswordEnvelope(mixed $password,mixed $confirmation,string $slug,string $fingerprint,string $publicKey): string
+    {
+        SiteInventory::slug($slug);
+        self::validateSftpPassword($password,$confirmation);
+        if (!preg_match('/\A[a-f0-9]{64}\z/D',$fingerprint)) throw new \RuntimeException();
+        $key=@openssl_pkey_get_public($publicKey);$details=$key===false?false:openssl_pkey_get_details($key);
+        if (!is_array($details)||($details['type']??null)!==OPENSSL_KEYTYPE_RSA||($details['bits']??null)!==3072) throw new \RuntimeException();
+        $hash=password_hash($password,PASSWORD_BCRYPT,['cost'=>12]);
+        if (!is_string($hash)||!preg_match('/\A\$2y\$12\$[.\/A-Za-z0-9]{53}\z/D',$hash)) throw new \RuntimeException();
+        $payload=json_encode(['purpose'=>'sftp-password-v1','slug'=>$slug,'fingerprint'=>$fingerprint,'hash'=>$hash],JSON_THROW_ON_ERROR);
+        if (strlen($payload)>342||!openssl_public_encrypt($payload,$cipher,$key,OPENSSL_PKCS1_OAEP_PADDING)||strlen($cipher)!==384) throw new \RuntimeException();
+        unset($password,$confirmation,$hash,$payload);
+        return base64_encode($cipher);
     }
 
     public static function sftpParams(\PDO $db,array $post): array
     {
         $action=$post['action']??null;$slug=$post['slug']??null;
-        if (!in_array($action,['grant','revoke'],true)||!is_string($slug)||($post['confirm']??null)!=='yes') throw new \DomainException('Confirmação obrigatória.');
+        if (!in_array($action,['grant','grant-password','revoke'],true)||!is_string($slug)||($post['confirm']??null)!=='yes') throw new \DomainException('Confirmação obrigatória.');
         $site=SiteInventory::publicationTarget($db,$slug);
         if (!in_array($site['state'],['reserved','active'],true)) throw new \DomainException('A conta do site ainda não foi criada.');
         $params=['action'=>$action,'slug'=>$slug,'fingerprint'=>$site['fingerprint']];
         if ($action==='grant') $params['key']=self::sftpKey($post['public_key']??null);
-        else self::removalParams($db,$post); // exact domain confirmation, no removal submitted
+        elseif ($action==='grant-password') {
+            // Route checks the actual feature gate and consumes TOTP before
+            // deriving a bcrypt hash. Queue receives only a bound envelope.
+            $publicKey=@file_get_contents('/etc/vps-control-panel/sftp-password-ingress.pub.pem',false,null,0,8192);
+            if (!is_string($publicKey)) throw new \DomainException('Senha SFTP ainda indisponível.');
+            $params['ciphertext']=self::sftpPasswordEnvelope($post['sftp_password']??null,$post['sftp_password_confirm']??null,$slug,$site['fingerprint'],$publicKey);
+        } else self::removalParams($db,$post); // exact domain confirmation, no removal submitted
         return $params;
     }
 

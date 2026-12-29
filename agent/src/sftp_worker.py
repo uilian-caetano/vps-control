@@ -9,14 +9,31 @@ sys.path.insert(0,str(ROOT/'installer/debian'))
 from site_sftp_lifecycle import mutate,histories,Runtime
 from site_sftp_identity import STATE as REGISTRY_STATE
 from site_sftp_store import read_registry
+from site_sftp_mixed_store import read_registry as read_mixed
+from site_sftp_password_store import read as read_passwords
+from site_sftp_mixed_lifecycle import mutate as mutate_mixed,Runtime as MixedRuntime,CONFIG
+from site_sftp_password_ready import check as readiness
 from site_hosting_transaction import require,TransactionError
 
 STATE=SFTP_RESULTS;QUEUE=COMPONENT_QUEUE
 
 
+def password_available():
+    try:return readiness() is True
+    except Exception:return False  # invalid root proof never authorizes password use
+
+
 def publish_registry(state=STATE):
-    histories(REGISTRY_STATE);records=read_registry(REGISTRY_STATE);Runtime().verify(records)
-    publish(Path(state)/'registry.json',{'status':'ready','records':[{'slug':r['slug'],'fingerprint':r['fingerprint']} for r in records]})
+    histories(REGISTRY_STATE);records=read_mixed(REGISTRY_STATE)
+    ready=password_available()
+    if ready or any(r["method"]=="password" for r in records):
+        MixedRuntime().verify(records,read_passwords(CONFIG,records))
+        metadata=[{"slug":r["slug"],"method":r["method"],**({"fingerprint":r["fingerprint"]} if r["method"]=="key" else {})}
+                  for r in records]
+        publish(Path(state)/"registry.json",{"status":"ready","password_ready":ready,"records":metadata})
+    else:
+        legacy=read_registry(REGISTRY_STATE);Runtime().verify(legacy)
+        publish(Path(state)/"registry.json",{"status":"ready","records":[{"slug":r["slug"],"fingerprint":r["fingerprint"]} for r in legacy]})
 
 
 def process(path,uid):
@@ -28,7 +45,15 @@ def process(path,uid):
         path.unlink(missing_ok=True);return
     try:
         params=read_request(path,uid,validate_sftp);publish(result,{'status':'running'})
-        value=mutate(params['slug'],params['fingerprint'],params.get('key'),job,confirm=True)
+        ready=password_available();records=read_mixed(REGISTRY_STATE)
+        if params["action"]=="grant-password":
+            require(ready,"SFTP senha ainda nao homologado")
+            value=mutate_mixed(params["slug"],params["fingerprint"],"password",params["ciphertext"],job,confirm=True,require_ready=True)
+        elif ready or any(r["method"]=="password" for r in records):
+            method="key" if params["action"]=="grant" else None
+            value=mutate_mixed(params["slug"],params["fingerprint"],method,params.get("key"),job,confirm=True)
+        else:
+            value=mutate(params["slug"],params["fingerprint"],params.get("key"),job,confirm=True)
         require(value.get('status')=='done' and type(value.get('changed')) is bool,'resultado SFTP divergente')
         publish_registry(STATE);value={'status':'done'}
     except Exception as error:

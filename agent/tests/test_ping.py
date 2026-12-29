@@ -86,6 +86,24 @@ class ProtocolTests(unittest.TestCase):
             self.assertEqual(server.parse_request(wire(req|{"params":bad})),(REQUEST_ID,"invalid_request"))
         self.assertEqual(server.parse_request(wire(req|{"params":{"action":"revoke","slug":"sample","fingerprint":"a"*64}})),(REQUEST_ID,"sftp_submit"))
         self.assertEqual(server.parse_request(wire(PING|{"operation":"sftp.info","params":{"slugs":["sample"]}})),(REQUEST_ID,"sftp_info"))
+        password={"action":"grant-password","slug":"sample","fingerprint":"a"*64,"ciphertext":"A"*512}
+        self.assertEqual(server.parse_request(wire(req|{"params":password})),(REQUEST_ID,"sftp_submit"))
+        for bad in (password|{"password":"plaintext"},password|{"hash":"synthetic"},password|{"key":key},password|{"ciphertext":"bad"}):
+            self.assertEqual(server.parse_request(wire(req|{"params":bad})),(REQUEST_ID,"invalid_request"))
+
+    def test_sftp_mixed_metadata_and_feature_gate(self):
+        from unittest.mock import patch
+        legacy={"status":"ready","records":[{"slug":"sample","fingerprint":"SHA256:"+"A"*43}]}
+        self.assertFalse(server.sftp_metadata(legacy,["sample"])["password_available"])
+        mixed={"status":"ready","password_ready":True,"records":[{"slug":"sample","method":"password"},{"slug":"other","method":"key","fingerprint":"SHA256:"+"B"*43}]}
+        self.assertEqual(server.sftp_metadata(mixed,["sample"]),{"available":True,"password_available":True,"records":[{"slug":"sample","method":"password"}]})
+        for bad in (mixed|{"password_ready":"yes"},mixed|{"records":[{"slug":"sample","method":"password","hash":"secret"}]},mixed|{"records":[{"slug":"sample","method":"password","fingerprint":"SHA256:"+"A"*43}]}):
+            with self.assertRaises(ValueError):server.sftp_metadata(bad,["sample"])
+        params={"action":"grant-password","slug":"sample","fingerprint":"a"*64,"ciphertext":"A"*512}
+        with patch.object(server,"sftp_registry",return_value={"available":True,"password_available":False}),patch.object(server,"queue_site_job") as queue:
+            with self.assertRaises(OSError):server.queue_sftp(REQUEST_ID,params)
+            queue.assert_not_called()
+
     def test_hosting_contract(self):
         request=PING|{"operation":"hosting.submit","params":{"action":"reserve","slug":"sample"}}
         self.assertEqual(server.parse_request(wire(request)),(REQUEST_ID,"hosting_submit"))

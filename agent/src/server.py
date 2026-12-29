@@ -274,10 +274,13 @@ SFTP_RESULTS=Path("/var/lib/vps-control-sftp-worker")
 
 
 def validate_sftp(params):
-    if not isinstance(params,dict) or params.get("action") not in ("grant","revoke"):return False
-    expected={"action","slug","fingerprint"}|({"key"} if params["action"]=="grant" else set())
+    if not isinstance(params,dict) or params.get("action") not in ("grant","grant-password","revoke"):return False
+    expected={"action","slug","fingerprint"}|({"key"} if params["action"]=="grant" else ({"ciphertext"} if params["action"]=="grant-password" else set()))
     if set(params)!=expected or not isinstance(params.get("slug"),str) or not re.fullmatch(r"[a-z][a-z0-9-]{1,18}[a-z0-9]",params["slug"]) or not isinstance(params.get("fingerprint"),str) or not re.fullmatch(r"[a-f0-9]{64}",params["fingerprint"]):return False
     if params["action"]=="revoke":return True
+    if params["action"]=="grant-password":
+        cipher=params.get("ciphertext")
+        return isinstance(cipher,str) and re.fullmatch(r"[A-Za-z0-9+/]{512}",cipher) is not None
     key=params.get("key")
     if not isinstance(key,str) or not 40<=len(key)<=500 or any(c in key for c in "\r\n\t\x00"):return False
     parts=key.split();
@@ -286,6 +289,25 @@ def validate_sftp(params):
     except (ValueError,binascii.Error):return False
     return len(raw)==51 and raw[:19]==struct.pack(">I",11)+b"ssh-ed25519"+struct.pack(">I",32)
 
+
+def sftp_metadata(value,slugs):
+    """Strict root metadata parser, with no credential digest exposure."""
+    if not isinstance(value,dict) or set(value) not in ({"status","records"},{"status","records","password_ready"}) or value["status"]!="ready" or not isinstance(value["records"],list) or len(value["records"])>100:raise ValueError()
+    mixed="password_ready" in value
+    if mixed and type(value["password_ready"]) is not bool:raise ValueError()
+    result=[];seen=set()
+    for row in value["records"]:
+        if not isinstance(row,dict) or not isinstance(row.get("slug"),str) or not re.fullmatch(r"[a-z][a-z0-9-]{1,18}[a-z0-9]",row["slug"]) or row["slug"] in seen:raise ValueError()
+        if not mixed:
+            if set(row)!={"slug","fingerprint"}:raise ValueError()
+            method="key"
+        else:
+            method=row.get("method")
+            if method not in {"key","password"} or set(row)!=({"slug","method","fingerprint"} if method=="key" else {"slug","method"}):raise ValueError()
+        if method=="key" and (not isinstance(row.get("fingerprint"),str) or not re.fullmatch(r"SHA256:[A-Za-z0-9+/]{43}",row["fingerprint"])):raise ValueError()
+        seen.add(row["slug"])
+        if row["slug"] in slugs:result.append(row)
+    return {"available":True,"password_available":value.get("password_ready",False),"records":result}
 
 def sftp_registry(slugs):
     try:
@@ -296,18 +318,14 @@ def sftp_registry(slugs):
             i=os.fstat(source.fileno())
             if not stat.S_ISREG(i.st_mode) or i.st_uid!=0 or i.st_gid!=os.getegid() or i.st_nlink!=1 or stat.S_IMODE(i.st_mode)!=0o640 or not 0<i.st_size<=32768:raise ValueError()
             value=json.load(source)
-        if not isinstance(value,dict) or set(value)!={"status","records"} or value["status"]!="ready" or not isinstance(value["records"],list) or len(value["records"])>100:raise ValueError()
-        result=[];seen=set()
-        for row in value["records"]:
-            if not isinstance(row,dict) or set(row)!={"slug","fingerprint"} or not isinstance(row["slug"],str) or not re.fullmatch(r"[a-z][a-z0-9-]{1,18}[a-z0-9]",row["slug"]) or row["slug"] in seen or not isinstance(row["fingerprint"],str) or not re.fullmatch(r"SHA256:[A-Za-z0-9+/]{43}",row["fingerprint"]):raise ValueError()
-            seen.add(row["slug"])
-            if row["slug"] in slugs:result.append(row)
-        return {"available":True,"records":result}
-    except (OSError,ValueError,TypeError):return {"available":False,"records":[]}
+        return sftp_metadata(value,slugs)
+    except (OSError,ValueError,TypeError):return {"available":False,"password_available":False,"records":[]}
 
 
 def queue_sftp(request_id,params):
-    if not validate_sftp(params) or not sftp_registry([params["slug"]])["available"]:raise OSError("SFTP worker unavailable")
+    if not validate_sftp(params):raise OSError("SFTP worker unavailable")
+    status=sftp_registry([params["slug"]])
+    if not status["available"] or (params["action"]=="grant-password" and not status["password_available"]):raise OSError("SFTP worker unavailable")
     return queue_site_job(request_id,params,SFTP_RESULTS,"sftp",1)
 
 

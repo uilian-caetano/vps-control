@@ -444,21 +444,31 @@ function authRequest(string $path, string $method): void
         }
         if (($_POST['operation']??null)==='sftp.submit') {
             try {
-                $params=\VpsControl\SiteDataJobs::sftpParams($connection,$_POST);
-                $site=\VpsControl\SiteInventory::publicationTarget($connection,$params['slug']);
+                $passwordMode=($_POST['action']??null)==='grant-password';
+                if ($passwordMode) {
+                    if (!is_string($_POST['slug']??null)||($_POST['confirm']??null)!=='yes') throw new DomainException('Confirmação obrigatória.');
+                    $site=\VpsControl\SiteInventory::publicationTarget($connection,$_POST['slug']);
+                    if (!in_array($site['state'],['reserved','active'],true)) throw new DomainException('A conta do site ainda não foi criada.');
+                    \VpsControl\SiteDataJobs::validateSftpPassword($_POST['sftp_password']??null,$_POST['sftp_password_confirm']??null);
+                } else {
+                    $params=\VpsControl\SiteDataJobs::sftpParams($connection,$_POST);
+                    $site=\VpsControl\SiteInventory::publicationTarget($connection,$params['slug']);
+                }
                 $info=\VpsControl\SiteDataJobs::sftpInfo([$site]);
-                if ($info===null) throw new DomainException('SFTP ainda indisponível ou requer revisão.');
+                if ($info===null||($passwordMode&&($info['password_available']??null)!==true)) throw new DomainException('SFTP ainda indisponível ou requer revisão.');
                 if (temporarilyLimited($limits->factor($session['username'],$origin,$now,(int)$session['administrator_id']))) return;
                 $code=$_POST['code']??null;
                 if (!is_string($code)||!preg_match('/\A[0-9]{6}\z/D',$code)||!$mfa->authorizeComponent($session,$code,$now)) {
                     sitesPage($connection,$session,'TOTP inválido ou reutilizado.',401);return;
                 }
+                if ($passwordMode) $params=\VpsControl\SiteDataJobs::sftpParams($connection,$_POST);
+                if (!hash_equals($site['fingerprint'],$params['fingerprint'])) throw new DomainException('O cadastro do site mudou. Tente novamente.');
                 $job=\VpsControl\SiteDataJobs::sftpSubmit($params);
                 error_log('VPS Control: SFTP administrator='.(int)$session['administrator_id'].' job='.$job.' action='.$params['action'].' slug='.$params['slug']);
                 redirectTo('/sites?tab=sftp&sftp_job='.$job.'&sftp_proof='.\VpsControl\SiteDataJobs::sftpProof($job,$session).'#sftp');
             } catch (Throwable $error) {
                 sitesPage($connection,$session,\VpsControl\SiteDataJobs::userError($error,'Operação SFTP recusada. Confira o estado do serviço.'),409);
-            } finally {unset($_POST['public_key']);}
+            } finally {unset($_POST['public_key'],$_POST['sftp_password'],$_POST['sftp_password_confirm']);}
             return;
         }
         if (($_POST['operation']??null)==='hosting.submit') {

@@ -156,6 +156,21 @@ try {
         try {\VpsControl\SiteDataJobs::sftpParams($db,$invalidSftp);throw new RuntimeException('SFTP incorreto aceito.');}catch(DomainException){}
     }
     ensure(\VpsControl\SiteDataJobs::sftpProof($job,$session)!==\VpsControl\SiteDataJobs::hostingProof($job,$session),'Provas SFTP nao separadas.');
+    $pair=openssl_pkey_new(['private_key_type'=>OPENSSL_KEYTYPE_RSA,'private_key_bits'=>3072]);
+    ensure($pair!==false,'Chave descartavel RSA ausente.');
+    $details=openssl_pkey_get_details($pair);
+    $fixturePassword='fixture-password-unique-123';
+    $cipher=\VpsControl\SiteDataJobs::sftpPasswordEnvelope($fixturePassword,$fixturePassword,'fase4a',$pub['fingerprint'],$details['key']);
+    ensure(strlen($cipher)===512&&!str_contains($cipher,$fixturePassword),'Envelope SFTP invalido.');
+    ensure(openssl_private_decrypt(base64_decode($cipher,true),$decoded,$pair,OPENSSL_PKCS1_OAEP_PADDING),'Envelope nao decifrado.');
+    $decoded=json_decode($decoded,true,512,JSON_THROW_ON_ERROR);
+    ensure($decoded['purpose']==='sftp-password-v1'&&$decoded['slug']==='fase4a'&&$decoded['fingerprint']===$pub['fingerprint']
+           &&password_verify($fixturePassword,$decoded['hash'])&&!array_key_exists('password',$decoded),'Envelope sem vinculo ou hash incorreto.');
+    foreach (['curta',str_repeat('a',65),"fixture-password\0invalid"] as $wrong) {
+        try { \VpsControl\SiteDataJobs::validateSftpPassword($wrong,$wrong);throw new RuntimeException('Senha invalida aceita.'); } catch(DomainException) {}
+    }
+    try { \VpsControl\SiteDataJobs::validateSftpPassword($fixturePassword,'diferente');throw new RuntimeException('Confirmacao invalida aceita.'); } catch(DomainException) {}
+
     $_GET['tab']='sftp';ob_start();sitesPage($db,['username'=>'admin-test','csrf_token'=>'synthetic-csrf']);$sftpPage=ob_get_clean();unset($_GET['tab']);
     ensure(str_contains($sftpPage,'127.0.0.1:2222')&&str_contains($sftpPage,'data-live-panel="sftp"'),'SFTP QA sem estado/limite exibido.');
 

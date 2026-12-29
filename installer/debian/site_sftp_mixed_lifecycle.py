@@ -146,8 +146,8 @@ class Runtime:
         return self.verify(old,old_hashes)
 
 
-def mutate(slug,fingerprint,method,credential,job,*,confirm=False):
-    require(confirm is True and os.geteuid()==0 and isinstance(job,str) and JOB.fullmatch(job)
+def mutate(slug,fingerprint,method,credential,job,*,confirm=False,require_ready=False):
+    require(confirm is True and type(require_ready) is bool and os.geteuid()==0 and isinstance(job,str) and JOB.fullmatch(job)
             and isinstance(fingerprint,str) and FP.fullmatch(fingerprint) and method in {None,"key","password"}
             and ((method is None)==(credential is None)),"confirmacao root obrigatoria")
     from activate_hosting_site import LOCK
@@ -169,6 +169,9 @@ def mutate(slug,fingerprint,method,credential,job,*,confirm=False):
             old_hashes=read_passwords(CONFIG,old);new_hashes=dict(old_hashes)
             new_hashes.pop(site.user,None)
             if method=="password":
+                if require_ready:
+                    from site_sftp_password_ready import check
+                    require(check() is True,"SFTP senha ainda nao homologado")
                 verify_policy()
                 credential=decrypt(credential,slug,fingerprint)  # bound ciphertext, never clear password
                 new_hashes[site.user]=credential
