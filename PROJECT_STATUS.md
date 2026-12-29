@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Cliente GitHub QA - build 000156
+
+Cliente HTTPS host fixo, token fine-grained apenas em header API, lista CI e download oficial com redirect CDN Azure GitHub validado e sem Authorization, limites de bytes e checksum. Evidencia redirect real e rede VPS HTTPS verificadas. Repo configurado PUBLICO (corrigido entendimento anterior; usuario consultado sobre privacidade, sem mudar visibilidade). Nenhum novo token gravado. Testes sinteticos.
+
 ## Politica de release QA pelo GitHub - build 000155
 
 QA 154 implantada e remocao local dotqa-publish01.test via fila validada (quarentena, UID aposentado, inventario/alias excluidos, sites anteriores intactos). Cf-teste preflight publico passou, DNS legado preservado, aguardando usuario excluir com TOTP. Politica pura de update valida repo/branch/SHA/workflows PR+push, artefato unico com digest, ZIP encapsulado, checksum TAR e paths/REVISION/BUILD limitados. Sem token ou deploy real. Usuario pediu depois dos modulos trava RAM 1GiB, dominio principal e prefixo de subdominio, usuarios SFTP isolados conforme capacidade.
