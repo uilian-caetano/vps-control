@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Plano administrativo com DNS e inventario - build 000102
+
+Builds 000100/101: quatro suites CI PR aprovadas. Mantenedor confirmou acesso QA em 29/12. Build 000102 prepara plano inerte para configuracao administrativa: DNS A/AAAA deve coincidir exatamente com IPs aprovados, hostname e porta exclusivos, webroot dedicado, familias IPv4/IPv6, ACL ou modo publico explicito, rejeicao da 443 opcional. Sem alteracoes remotas. Dez testes de politica e renderizacao local aprovados; CI pendente; falta adaptador root, transacao, gancho generico e instalador. Continuar demais modulos.
+
 ## Entrada amigavel do painel - build 000101
 
 Navegador externo autenticado confirmou build 000099 na porta 8443 apos separacao definitiva: dashboard, cinco abas e formulario Ativar SSL com confirmacao e TOTP. Entrada raiz retornava 404, embora /login e /admin funcionassem. Build 000101 acrescenta redirecionamento relativo somente na raiz administrativa para /login, preservando porta e regras de acesso dos demais caminhos. Seis testes locais aprovados; redirecionamento instalado na QA com backup, Nginx -t e 302 relativo /login verificados, site hospedado preservado. CI pendente. Continuar integracao generica ao instalador, status SSL e demais modulos.

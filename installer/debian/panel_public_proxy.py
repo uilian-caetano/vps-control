@@ -13,7 +13,13 @@ from site_specs import domain_name
 PORTS = (2053, 2083, 2087, 2096, 8443)
 
 
-def render(domain, port=8443, *, allow_ips=(), allow_public=False):
+def listeners(port, families, suffix=""):
+    if not isinstance(families, (tuple, list)) or not families or any(type(x) is not int or x not in (4, 6) for x in families) or len(set(families)) != len(families):
+        raise ValueError("familias de endereco invalidas")
+    return "".join(f"    listen {port if family == 4 else '[::]:' + str(port)}{suffix};\n" for family in sorted(families))
+
+
+def render(domain, port=8443, *, allow_ips=(), allow_public=False, families=(4,)):
     domain_name(domain)
     if type(port) is not int or port not in PORTS:
         raise ValueError("porta administrativa HTTPS invalida")
@@ -33,9 +39,9 @@ def render(domain, port=8443, *, allow_ips=(), allow_public=False):
     if networks:
         acl += "        deny all;\n"
     return (
-        f"server {{\n    listen {port} ssl default_server;\n"
+        "server {\n" + listeners(port, families, " ssl default_server") +
         "    server_name _;\n    ssl_reject_handshake on;\n}\n\n"
-        f"server {{\n    listen {port} ssl;\n    server_name {domain};\n"
+        "server {\n" + listeners(port, families, " ssl") + f"    server_name {domain};\n"
         f"    ssl_certificate /etc/letsencrypt/live/{domain}/fullchain.pem;\n"
         f"    ssl_certificate_key /etc/letsencrypt/live/{domain}/privkey.pem;\n"
         "    ssl_protocols TLSv1.2 TLSv1.3;\n"
@@ -56,7 +62,7 @@ def render(domain, port=8443, *, allow_ips=(), allow_public=False):
         "        proxy_redirect off;\n    }\n}\n")
 
 
-def render_http_challenge(domain, webroot):
+def render_http_challenge(domain, webroot, *, families=(4,)):
     """Only serve HTTP-01; never expose the administrative backend on port 80."""
     domain_name(domain, local=False)
     if (not isinstance(webroot, str) or
@@ -64,17 +70,17 @@ def render_http_challenge(domain, webroot):
             or ".." in webroot):
         raise ValueError("webroot administrativo invalido")
     return (
-        f"server {{\n    listen 80;\n    server_name {domain};\n"
+        "server {\n" + listeners(80, families) + f"    server_name {domain};\n"
         "    location ^~ /.well-known/acme-challenge/ {\n"
         f"        root {webroot};\n"
         "        default_type text/plain;\n        try_files $uri =404;\n    }\n"
         "    location / { return 404; }\n}\n")
 
 
-def render_legacy_rejection(domain):
+def render_legacy_rejection(domain, *, families=(4,)):
     """Reject the retired administrative hostname on normal HTTPS (other hosts unaffected)."""
     domain_name(domain, local=False)
-    return (f"server {{\n    listen 443 ssl;\n    server_name {domain};\n"
+    return ("server {\n" + listeners(443, families, " ssl") + f"    server_name {domain};\n"
             "    ssl_reject_handshake on;\n}\n")
 
 
