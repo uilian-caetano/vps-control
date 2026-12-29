@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Politica de atualizacao automatica QA - build 000170
+
+Usuario solicitou modo automatico depois do sucesso real da build168 e relato de sucesso da selecao169. Politica opt-in, intervalo minimo 15 minutos, margem disco, estado duravel antes da mutacao, pausa apos falha/interrupcao e impede repeticao da mesma revisao. Sem ativacao ou agendador real ainda; falta worker independente e tela TOTP. Incluidos modulos de inventario SFTP e politica auto no pacote.
+
 ## Inventario SFTP e unidade dedicada - build 000169
 
 Identidades canonicas, UID/GID e fingerprints vinculados ao site, rejeicao de duplicatas; rotacao/revogacao sem alterar outro registro, inventario vazio nao inicia daemon. Unidade dedicada somente loopback com dependencia dos binds exatos e validacao sshd -t. Sem gravacao real, host key ou ativacao; falta adaptador root e teste Linux de duas contas.
