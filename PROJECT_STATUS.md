@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Correcao de dependencias oficiais Debian - build 000198
+
+197 publicada SHA 45a94dc7469f51d0e53d8006c7b83c042cce46f6. CI Fase04 PR 52633891672 reprovou ANTES de qualquer instalacao na simulacao real por dependencia nova fora do escopo; build 197 nunca aprovada/instalada. Debian 13 documenta python3-uvicorn -> python3-uvloop -> libuv1t64 (https://packages.debian.org/trixie/python3-uvicorn e https://packages.debian.org/trixie/amd64/python3-uvloop). Incluida somente libuv1t64 como biblioteca nova quando python3-uvloop tambem estiver no plano; upgrade de libuv e outros pacotes continuam recusados. Teste negativo e registro exato da simulacao no CI descartavel. 196 ativa e saudavel confirmada 20h08 (login, healthz e site teste HTTPS 200); 198 substitui 197 reprovada, nunca instalar 197. Nenhum pacote foi alterado na VPS; usuario nao precisa agir hoje. Proximo draft independente 199: homologacao real SFTP pelo painel e cadastro subdominio por prefixo, aguardando CI/instalacao da 198.
+
 ## Manutencao de pacotes exata pelo painel e aprovacao SFTP - build 000197
 
 196 publicada SHA 4679c774a4570541ddf2308b5f06bdbfac676d5b, quatro PR e quatro push CI success; 196 ativa confirmada em 29/12/2026, 20h08: login HTTPS mostra build, healthz 200 e teste HTTPS 200. 197 liberada para CI. Usuario so testa 30/12, nao pedir TOTP/snapshot/SSH hoje.

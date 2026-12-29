@@ -32,11 +32,13 @@ NAME=re.compile(r'[a-z0-9][a-z0-9+.-]*(?::[a-z0-9-]+)?\Z')
 VERSION=re.compile(r'[0-9][A-Za-z0-9.+:~\-]*\Z')
 DIGEST=re.compile(r'[a-f0-9]{64}\Z')
 # Debian packaging may pull Python modules/wheels (not arbitrary daemons).
-# Unknown native libraries or upgrades require a separate reviewed policy.
+# python3-uvicorn requires python3-uvloop, which requires libuv1t64 on
+# Debian 13. This is a new library only, not permission to upgrade libuv.
+# https://packages.debian.org/trixie/amd64/python3-uvloop
 def permitted_new(component,name):
     bare=name.split(':')[0]
     if component=='sftp-password':return bare=='libpam-pwdfile'
-    return bare in {'gunicorn','uvicorn','python3.13-venv','python3-venv'} or (
+    return bare in {'gunicorn','uvicorn','python3.13-venv','python3-venv','libuv1t64'} or (
         bare.startswith('python3-') and not bare.startswith(('python3-systemd','python3-apt')))
 
 
@@ -94,7 +96,10 @@ def simulation(component,output,before):
             'plano APT ambiguo')
     for target in plan['installations']:
         require(permitted_new(component,target['name']) and by_name(before,target['name']) is None,
-                'instalacao fora do escopo ou pacote existente')
+                'instalacao fora do escopo ou pacote existente: '+target['name'])
+        if target['name'].split(':')[0]=='libuv1t64':
+            require(any(p['name'].split(':')[0]=='python3-uvloop' for p in plan['installations']),
+                    'libuv sem dependencia uvloop')
     for target in plan['upgrades']:
         require(by_name(before,target['name'])==target['from'],'versao anterior divergente')
     # Reject unexplained configuration entries or any non-Debian candidate.

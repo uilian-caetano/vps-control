@@ -12,6 +12,9 @@ def main():
     for component in ('python','sftp-password'):
         before=installed()
         output=run(*APT,'-s','install',*PACKAGES[component])
+        # The disposable container uses no private package credentials.
+        # Preserve the exact simulation in CI for precise policy diagnostics.
+        print(output,flush=True)
         plan=simulation(component,output,before)
         pins=exact(plan)
         require(simulation(component,run(*APT,'-s','install',*pins),before)==plan,'simulacao exata divergente')
