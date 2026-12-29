@@ -78,8 +78,7 @@ class RuntimeTransactionTests(unittest.TestCase):
         import activate_hosting_site as hosting
         import site_publication_inventory as snapshot_module
         import sqlite3
-        from site_specs import SiteSpec
-        from site_publication_plan import PublicationTarget
+        from site_publication_plan import PublicationTarget,SiteSpec
         from site_removal_public import expected_dns
         from site_hosting_plan import plan
         from site_publication_runner import rollback_record

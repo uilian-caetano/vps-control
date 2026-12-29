@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Fixture de capacidade Linux - build 000146
+
+CI Fase04 build 144 encontrou identidade de classe duplicada no fixture apos descoberta de testes que recarregam site_specs. Fixture agora usa SiteSpec da mesma referencia de PublicationTarget. Nenhuma protecao de runtime alterada. Aguardar CI completo.
+
 ## Motivo de capacidade na interface - build 000145
 
 Falha especifica HTTP somente apos verificacao de rollback/ausencia de mutacao, motivo restrito capacity no journal e etapa http-capacity na projecao agent/PHP, mensagem objetiva. Retry ainda exige TOTP e prova root; motivo sai na nova tentativa. Testes locais e CI Debian antes de QA.
