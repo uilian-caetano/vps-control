@@ -214,7 +214,7 @@ final class SiteDataJobs
             $values=self::request('hosting.publication-status',['slugs'=>[$slug]])['sites']??[];
             if (!is_array($values)) throw new \RuntimeException();
             $value=self::publicationEntry($values[$slug]??null,$site['fingerprint'],time());
-            if ($value!==null&&$value['status']!=='failed') throw new \DomainException('Publicacao em curso, concluida ou exige revisao.');
+            if ($value!==null&&$value['status']!=='failed'&&!($value['status']==='review'&&in_array($value['stage'],['http','ssl'],true))) throw new \DomainException('Publicacao em curso, concluida ou exige revisao.');
             $retry=$value!==null;
             if ((int)$site['local_only']===1&&$site['state']!=='draft'&&!$retry) throw new \DomainException('Conta local ja preparada.');
             if ($site['state']==='active'&&!$retry) {

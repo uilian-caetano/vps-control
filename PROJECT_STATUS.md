@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Consenso DNS publico e revisao recuperavel - build 000141
+
+Uilian retry 13:36: DNS confirmado publicamente e journal HTTP review antes de qualquer Nginx/FPM/TLS (arquivos ausentes); resolver NSS da VPS alterna resposta inexistente enquanto 1.1.1.1 e Google confirmam IP. Publicacao publica agora usa DoH HTTPS fixo Cloudflare/Google, pergunta/owner/tipo exatos e consenso A/AAAA; divergencia/indisponibilidade fecha gate. HTTP/TLS review so permite nova tentativa expressa se adaptador root comprovar limite seguro (DNS incerto nunca). UI oferece verificar e tentar novamente. Testes sinteticos, sem mutacao real.
+
 ## Desativacao reversivel de hospedagem publica - build 000140
 
 Plano de remocao reconstrui config canonica do IP aprovado sem depender de DNS vivo; verifica journals HTTP/TLS, hashes, pool e symlink exatos. Backup privado antes de retirar somente os dois arquivos gerenciados e link. Teste sintaxe/reload/UID, rollback sem sobrescrever destinos, journal disabled/rolled_back/review. Ainda nao integra SSL renewal, DNS, conta e inventario. Testes portateis e POSIX CI pendentes. Sem remocao real.

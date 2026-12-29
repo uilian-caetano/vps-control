@@ -24,9 +24,9 @@ class RunnerTests(unittest.TestCase):
         self.t=PublicationTarget(1,100,site,(site.domain,));self.observed="reserve";self.calls=[];self.store=Store(self.t)
     def action(self,target,stage,**kw):
         self.calls.append(stage);self.observed=STAGES[STAGES.index(stage)+1]
-    def run_step(self,job=A,retry=False,action=None,wait_check=None):
+    def run_step(self,job=A,retry=False,action=None,wait_check=None,retry_check=None):
         return step("sample",self.t.fingerprint,job,retry=retry,inspector=lambda _: (self.t,self.observed),
-                    journal_factory=lambda _:self.store,action=action or self.action,wait_check=wait_check or (lambda _:None))
+                    journal_factory=lambda _:self.store,action=action or self.action,wait_check=wait_check or (lambda _:None),retry_check=retry_check or (lambda target,stage:stage=="dns"))
     def test_one_stage_per_run(self):
         for index,expected in enumerate(("dns","http","ssl","complete")):
             value=self.run_step();self.assertEqual(value["stage"],expected);self.assertEqual(len(self.calls),index+1)
@@ -53,6 +53,13 @@ class RunnerTests(unittest.TestCase):
         failed=self.run_step();self.assertEqual(failed["status"],"failed")
         self.assertNotIn("dns_wait_until",failed)
         self.observed="http";self.assertEqual(self.run_step(B,retry=True)["stage"],"http")
+
+    def test_review_http_requires_explicit_proven_retry(self):
+        self.observed="http"
+        def fail(*a,**k):raise RuntimeError("unknown side effects")
+        self.assertEqual(self.run_step(action=fail)["status"],"review")
+        with self.assertRaises(RuntimeError):self.run_step(B,retry=True)
+        self.assertEqual(self.run_step(B,retry=True,retry_check=lambda t,s:s=="http")["stage"],"ssl")
 
     def test_preflight_failure_is_retryable(self):
         self.run_step()

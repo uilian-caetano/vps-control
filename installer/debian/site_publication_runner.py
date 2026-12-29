@@ -58,10 +58,13 @@ def step(slug,fingerprint,job,*,retry=False,inspector=inspect,journal_factory=Pu
         if previous["status"]=="done":
             require(observed=="complete" and not retry,"publicacao concluida exige revisao independente")
             return previous
-        if previous["status"]=="failed":
+        if previous["status"] in {"failed","review"}:
             require(retry and job!=previous["job"],"nova tentativa autorizada obrigatoria")
-            verified_retry=(STAGES.index(observed)>STAGES.index(stage) or
-                            (retry_check or safe_retry)(target,stage))
+            if previous["status"]=="review":
+                require(stage in {"http","ssl"},"mutacao incerta requer revisao manual")
+                verified_retry=(retry_check or safe_retry)(target,stage)
+            else:
+                verified_retry=(STAGES.index(observed)>STAGES.index(stage) or (retry_check or safe_retry)(target,stage))
             require(verified_retry,"etapa anterior ainda exige revisao")
         else:
             require(previous["status"]=="pending" and previous["job"]==job and not retry,

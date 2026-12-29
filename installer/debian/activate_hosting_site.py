@@ -17,7 +17,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import bind_site_inventory as inventory
 from provision_site_account import manifest_path, read_manifest, state_lock, verify
 from hosting_runtime import capacity, available_memory
-from site_dns import lookup
+from site_dns import lookup_public
 from site_hosting_guard import occupied_nginx_names, safe_pool_inventory, wait_http_probe
 from site_hosting_plan import plan
 from site_hosting_transaction import activate
@@ -103,7 +103,7 @@ def reload_services():
 
 
 def dns_answers(site, names):
-    return {name: lookup(SiteSpec(site.slug, name), timeout=1.0) for name in names}
+    return {name: lookup_public(SiteSpec(site.slug, name), timeout=2.0) for name in names}
 
 
 def runtime_conflicts(site, names):

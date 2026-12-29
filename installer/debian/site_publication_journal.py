@@ -42,9 +42,10 @@ def start_record(target,stage,job,previous=None,*,verified_retry=False,now=None)
     attempts=1
     if previous is not None:
         validate(previous,target)
-        require(previous["status"] in {"pending","failed"},"publicacao em execucao, concluida ou incerta")
+        require(previous["status"] in {"pending","failed","review"},"publicacao em execucao ou concluida")
         require(previous["stage"]==stage,"etapa divergente; verificar evidencias")
-        if previous["status"]=="failed":
+        if previous["status"] in {"failed","review"}:
+            if previous["status"]=="review":require(stage in {"http","ssl"},"mutacao DNS incerta exige revisao manual")
             require(verified_retry and previous["job"]!=job,"nova tentativa verificada obrigatoria")
             attempts=previous["attempts"]+1
         else:
