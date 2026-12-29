@@ -7,6 +7,8 @@ use VpsControl\Mfa;
 use VpsControl\PanelDatabase;
 use VpsControl\SiteInventory;
 
+require_once __DIR__.'/../resources/auth_style.php';
+
 const AUTH_METHODS = [
     '/login' => ['GET', 'POST'], '/mfa' => ['GET', 'POST'], '/admin' => ['GET', 'POST'],
     '/logout' => ['POST'], '/sessions/revoke-others' => ['POST'], '/recovery/codes' => ['POST'],
@@ -47,7 +49,8 @@ function panelNavigation(string $active): string
     $sites = $active === 'sites' ? ' aria-current="page"' : '';
     return '<nav class="section-nav" aria-label="Menu principal">'
         . '<a href="/admin"' . $admin . '>Visão geral</a>'
-        . '<a href="/sites"' . $sites . '>Sites</a></nav>';
+         . '<a href="/sites"' . $sites . '>Sites</a>'
+        . '<a href="/admin#componentes">Componentes</a><a href="/admin#seguranca">Segurança</a></nav>';
 }
 
 function loginForm(string $csrf, bool $failed = false): void
@@ -56,20 +59,25 @@ function loginForm(string $csrf, bool $failed = false): void
     if ($failed) {
         http_response_code(401);
     }
+    $nonce = base64_encode(random_bytes(18));
+    header("Content-Security-Policy: default-src 'none'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'; style-src 'nonce-$nonce'");
+    $style = authAppearance($nonce);
+    $release = html(panelReleaseLabel());
     $token = html($csrf);
     $message = $failed ? '<p role="alert">Usuário ou senha incorretos.</p>' : '';
     echo <<<HTML
 <!doctype html>
 <html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Entrar no VPS Control</title>
-<main><h1>Entrar no VPS Control</h1>
+<title>Entrar no VPS Control</title>$style
+<main><div class="brand"><span>▰</span> VPS Control</div><h1>Entrar no VPS Control</h1>
+<p>Administração segura do seu servidor.</p>
 $message
 <form method="post" action="/login">
 <input type="hidden" name="csrf" value="$token">
 <p><label>Usuário <input name="username" autocomplete="username" required maxlength="64"></label></p>
 <p><label>Senha <input type="password" name="password" autocomplete="current-password" required></label></p>
 <button>Entrar</button>
-</form></main></html>
+</form><footer>$release</footer></main></html>
 HTML;
 }
 
@@ -146,6 +154,10 @@ function mfaForm(array $challenge, ?string $secret, bool $failed = false): void
     $csrf = html($challenge['csrf_token']);
     $message = $failed ? '<p role="alert">Código inválido, expirado ou já usado.</p>' : '';
     $title = $secret === null ? 'Confirmar segundo fator' : 'Configurar autenticador';
+    $nonce = base64_encode(random_bytes(18));
+    header("Content-Security-Policy: default-src 'none'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'; script-src 'nonce-$nonce'; style-src 'nonce-$nonce'");
+    $style = authAppearance($nonce);
+    $release = html(panelReleaseLabel());
     $setup = '';
     $recovery = '';
     if ($secret === null) {
@@ -158,20 +170,10 @@ function mfaForm(array $challenge, ?string $secret, bool $failed = false): void
 HTML;
     } else {
         $seed = html($secret);
-        $nonce = base64_encode(random_bytes(18));
-        header("Content-Security-Policy: default-src 'none'; form-action 'self'; frame-ancestors 'none'; "
-            . "base-uri 'none'; script-src 'nonce-$nonce'; style-src 'nonce-$nonce'");
         $account = rawurlencode($challenge['username']);
         $library = file_get_contents(__DIR__ . '/../resources/qrcode.js');
         $setup = <<<HTML
-<style nonce="$nonce">
-body{font:16px/1.5 system-ui;color:#142841;background:#f1f5f9;margin:0}
-main{max-width:430px;margin:4vh auto;padding:22px;background:white;border-radius:16px}
-h1{font-size:24px;margin:0}canvas{max-width:100%;height:auto;image-rendering:pixelated}
-details,form{margin-top:14px}summary,button{cursor:pointer}code{overflow-wrap:anywhere}
-input,button{padding:10px;border:1px solid #b3c4d4;border-radius:7px;font:inherit}
-input{display:block;max-width:90%;letter-spacing:4px}button{background:#164773;color:white}
-</style>
+
 <p>No aplicativo autenticador, adicione uma conta e escaneie o QR Code. Depois, digite o código de 6 dígitos.</p>
 <canvas id="totp-qr" hidden aria-label="QR Code para cadastrar o VPS Control"></canvas>
 <details open id="manual"><summary>Usar chave manual</summary>
@@ -207,7 +209,7 @@ HTML;
     echo <<<HTML
 <!doctype html>
 <html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>$title</title><main><h1>$title</h1>
+<title>$title</title>$style<main><div class="brand"><span>▰</span> VPS Control</div><h1>$title</h1>
 $message
 $setup
 <form method="post" action="/mfa">
@@ -216,13 +218,16 @@ $setup
 <button>Confirmar</button></form>
 $recovery
 <form method="post" action="/logout"><input type="hidden" name="csrf" value="$csrf"><button>Cancelar</button></form>
-</main></html>
+<footer>$release</footer></main></html>
 HTML;
 }
 
 function recoveryCodesPage(array $codes): void
 {
     header('Content-Type: text/html; charset=UTF-8');
+    $nonce = base64_encode(random_bytes(18));
+    header("Content-Security-Policy: default-src 'none'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'; style-src 'nonce-$nonce'");
+    $style = authAppearance($nonce);
     $list = '';
     foreach ($codes as $code) {
         $list .= '<li><code>' . html($code) . '</code></li>';
@@ -230,7 +235,7 @@ function recoveryCodesPage(array $codes): void
     echo <<<HTML
 <!doctype html>
 <html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Códigos de recuperação</title><main><h1>Códigos de recuperação</h1>
+<title>Códigos de recuperação</title>$style<main><h1>Códigos de recuperação</h1>
 <p>Guarde estes códigos em local seguro. Cada código pode ser usado uma vez e esta é a única exibição deste conjunto.</p>
 <ul>$list</ul><p><a href="/admin">Voltar à administração</a></p></main></html>
 HTML;

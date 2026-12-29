@@ -1,5 +1,11 @@
 # Histórico de alterações
 
+## 0.4.0-alpha.1 · build 000074
+
+- Identidade visual responsiva para login, MFA e recuperação com CSS local e tema automático.
+- Navegação direta para componentes e segurança, versão e build exibidas no painel.
+- Registra homologação inicial da build anterior em VPS de teste.
+
 ## 0.4.0-alpha.1 · build 000073
 
 - Corrige validação da chave de backup fornecida pelo systemd via ACL, mantendo a chave original privada e as regras estritas de arquivos comuns.

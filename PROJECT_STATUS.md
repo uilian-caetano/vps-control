@@ -1,6 +1,8 @@
 # Estado do projeto
 
-## Entrega experimental da Etapa 1 encerrada para QA · 0.4.0-alpha.1 · build 000073
+## Entrega experimental da Etapa 1 encerrada para QA · 0.4.0-alpha.1 · build 000074
+
+Build 000074: identidade visual responsiva de login, MFA e recuperação, tema automático por preferência do navegador, navegação direta para componentes e segurança, versão/build no painel. Homologação QA da 000073 informada pelo mantenedor: atualização, login HTTPS por domínio com restrição IP, dashboard e Google Authenticator TOTP funcionaram. Medição observada em repouso: 285/963 MiB, CPU 1,5%, swap zero. Quatro suítes CI aprovadas na 000073. CI 000074 pendente. Atualização assinada pelo navegador, IP real confiável, renovação SSL e módulos restantes ainda pendentes. Não inclui mudanças de proxy nem dados privados.
 
 Build 000073: corrigida a validação da credencial de backup entregue por LoadCredential do systemd. O rastreamento QA apontou a verificação de proprietário/modo da chave temporária; systemd pode manter root como proprietário e conceder leitura ao UID do serviço por ACL. A exceção fica limitada ao caminho e ambiente da unidade dedicada, sem liberar permissões das chaves comuns nem alterar a chave original. Teste de regressão com ACL em contêiner CI. Instalação 000072 já possui manifesto, administrador e esquema; usar atualização de código a partir do pacote 000073, não novo setup. CI e recuperação real pendentes.
 

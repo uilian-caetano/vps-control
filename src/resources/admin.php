@@ -19,6 +19,7 @@ article,details{background:white;border:1px solid #dfe6ee;border-radius:15px;pad
 strong{font-size:32px;letter-spacing:-1px}svg{display:block;width:100%;color:#006eaa;margin:10px 0}
 article:nth-child(2) svg{color:#008473}article:nth-child(3) svg{color:#7956c5}article:nth-child(4) svg{color:#c66022}
 circle:hover{r:5}summary{font-weight:650}details form{margin-top:14px}.account{overflow-wrap:anywhere}
+@media(prefers-color-scheme:dark){body{background:#101b29;color:#e1eaf3}article,details{background:#192b3e;border-color:#33495e}nav{background:#25384d}button,input,select{background:#112133;color:#e1eaf3;border-color:#526881}.meta,small,.unit,.axis{color:#aabed0}.live{color:#62dbc4}.warn,#error{color:#ffc58c}svg{color:#67b9f2}article:nth-child(2) svg{color:#62dbc4}article:nth-child(3) svg{color:#bca6ff}article:nth-child(4) svg{color:#ffb57e}}
 @media(max-width:720px){.grid{grid-template-columns:1fr}article{padding:16px}main{padding-top:20px}.account{font-size:13px}}
 </style></head><body>
 <header><div class="row"><b><span>▰</span> VPS Control</b><?= panelNavigation('admin') ?><div class="row account"><?= $name ?>
@@ -91,12 +92,12 @@ if ($job!==null):
 <button>Preparar componente</button>
 </form>
 </details>
-<details><summary>Segurança da conta</summary>
+<details id="seguranca"><summary>Segurança da conta</summary>
 <form method="post" action="/sessions/revoke-others"><input type="hidden" name="csrf" value="<?= $token ?>"><button>Encerrar outras sessões</button></form>
 <form method="post" action="/recovery/codes"><input type="hidden" name="csrf" value="<?= $token ?>">
 <p><label>Código atual do autenticador <input name="code" inputmode="numeric" required maxlength="6" pattern="[0-9]{6}"></label></p>
 <button>Substituir códigos de recuperação</button></form>
-</details></main>
+</details><footer class="meta">VPS Control · <?= html(panelReleaseLabel()) ?> · Entrega experimental</footer></main>
 <script nonce="<?= $nonce ?>">
 async function refresh(){
     try {
@@ -111,4 +112,6 @@ async function refresh(){
     setTimeout(refresh,60000);
 }
 setTimeout(refresh,60000);
+function openSection(){const section=document.getElementById(location.hash.slice(1));if(section instanceof HTMLDetailsElement){section.open=true;section.scrollIntoView();}}
+window.addEventListener('hashchange',openSection);openSection();
 </script></body></html>
