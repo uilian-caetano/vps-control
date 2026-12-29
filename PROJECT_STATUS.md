@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Projecao public SFTP - build 000163
+
+Bind exclusivamente public em chroot root-owned, verifica inode/device/mount ID, flags rw,nodev,nosuid,noexec, recusa mounts aninhados, desmontagem sem lazy/force e rollback validado. Ainda sem daemon, montagem real ou acesso publico; testes sinteticos.
+
 ## Plano SFTP isolado - build 000162
 
 Daemon separado apenas loopback para homologacao, porta alternativa, AllowUsers exato, chroot por UID/site, somente public, chave Ed25519 canonica sem opcoes, sem senha/shell/forwarding, sem links. Nao altera SSH administrativo nem firewall. Falta operacoes root/mount, gestao TOTP e teste real isolado. QA updater 161 aguardando CI.
