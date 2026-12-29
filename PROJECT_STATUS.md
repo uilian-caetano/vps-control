@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Adaptadores systemd SFTP exclusivos - build 000179
+
+Build178 instalada automaticamente, SQLite/HTTPS e servicos verificados. Adaptadores root para criar chroot novo, iniciar/parar mount verificado e daemon loopback exclusivo; valida FragmentPath/cgroup/PID/listener, recusa sessoes ativas e desmontagem nao confirmada. So rotina fixa dedicada, nao altera SSH administrativo ou firewall. Sem ativacao real; falta coordenador transacional e prova end-to-end.
+
 ## Compatibilidade da politica OpenSSH - build 000178
 
 CI Fase01 da 177 recusou representacao de subsystem pelo OpenSSH runner. Normaliza exclusivamente whitespace na saida efetiva, sem aceitar argumentos extras ou flexibilizar valores/usuarios. Teste real Debian 13 e regresao de whitespace/argumentos passam. CI exata da 178 e instalacao auto pendentes.

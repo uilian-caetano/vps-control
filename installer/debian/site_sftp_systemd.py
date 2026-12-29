@@ -1,0 +1,154 @@
+"""Fixed-path systemd adapters for the independent QA loopback SFTP service.
+
+No calls on import. A root lifecycle transaction must hold maintenance and
+account locks, validate configuration/identities and stop the daemon before
+changing mounts. Administrative SSH and firewall are never touched here.
+"""
+import os,re,subprocess
+from pathlib import Path
+from site_specs import SiteSpec
+from site_sftp_plan import ROOT,mount_unit
+from site_sftp_registry import SERVICE,validate
+from site_sftp_mount import root_create,root_dir,mountinfo,mount_record
+from site_sftp_identity import check_mount
+from site_hosting_transaction import require,directory,sync_directory
+
+UNIT_ROOT=Path('/etc/systemd/system')
+CHROOT=Path(ROOT)
+CGROUP=Path('/sys/fs/cgroup/system.slice/vps-control-sftp.service')
+ADDRESS='127.0.0.1:2222'
+EXE=Path('/usr/sbin/sshd')
+
+
+def run(*args,check=True):
+    return subprocess.run(args,check=check,timeout=25,capture_output=True,text=True,env={'PATH':'/usr/sbin:/usr/bin:/sbin:/bin','LC_ALL':'C.UTF-8'})
+
+
+def ctl(*args,check=True):return run('/usr/bin/systemctl',*args,check=check)
+
+
+def require_root():
+    require(os.geteuid()==0 and Path('/proc/1/comm').read_text().strip()=='systemd','root/systemd obrigatorio')
+
+
+def sites(records):
+    return [SiteSpec(r['slug'],r['domain'],local=r['local']) for r in validate(records)]
+
+
+def listener_lines(output):
+    return [line.split(None,5) for line in output.splitlines() if line.strip()]
+
+
+def verify_listener(output,pid):
+    rows=listener_lines(output);require(type(pid) is int and pid>1 and len(rows)==1,'listener SFTP divergente')
+    row=rows[0];require(len(row)==6 and row[0]=='LISTEN' and row[3]==ADDRESS and re.search(r'\bpid='+str(pid)+r'(?:,|\))',row[5]),'listener SFTP nao e o daemon dedicado')
+    require(set(re.findall(r'\bpid=(\d+)',row[5]))=={str(pid)},'listener SFTP compartilhado')
+    return True
+
+
+def no_connections(output):
+    require(not output.strip(),'sessao SFTP ativa; desconecte antes de alterar')
+    return True
+
+
+def parse_pids(output,pid):
+    require(type(pid) is int and pid>1,'PID SFTP invalido')
+    parts=output.split();require(all(re.fullmatch(r'[1-9][0-9]*',p) for p in parts),'cgroup SFTP invalido')
+    require(set(map(int,parts))=={pid},'sessao SFTP ativa; desconecte antes de alterar')
+    return True
+
+
+def listeners():return run('/usr/bin/ss','-H','-ltnp','sport = :2222').stdout
+
+
+def state(unit):
+    result=ctl('is-active',unit,check=False);status=result.stdout.strip();require(status in {'active','inactive','failed','unknown','activating','deactivating'},'estado systemd inconclusivo')
+    return status
+
+
+def active(unit):return state(unit)=='active'
+
+
+def property_value(name):return ctl('show',SERVICE,'-p',name,'--value').stdout.strip()
+
+
+def verify_service_identity():
+    require(property_value('FragmentPath')==str(UNIT_ROOT/SERVICE) and not property_value('DropInPaths'),'unidade SFTP nao gerenciada')
+    require(property_value('ControlGroup')=='/system.slice/'+SERVICE,'cgroup SFTP divergente')
+    value=property_value('MainPID');require(value.isdigit() and int(value)>1,'PID SFTP invalido');pid=int(value)
+    require(Path('/proc').joinpath(str(pid),'exe').resolve()==EXE.resolve(),'processo SFTP divergente')
+    verify_listener(listeners(),pid)
+    return pid
+
+
+def assert_idle():
+    pid=verify_service_identity();require(CGROUP.is_dir(),'cgroup SFTP ausente')
+    require(not any(path.is_dir() for path in CGROUP.iterdir()),'subgrupo SFTP inesperado')
+    parse_pids((CGROUP/'cgroup.procs').read_text(),pid)
+    no_connections(run('/usr/bin/ss','-H','-tn','state','established','sport = :2222').stdout)
+
+
+def require_stopped():
+    require(state(SERVICE) in {'inactive','unknown'} and not listeners().strip(),'daemon SFTP ou porta ainda ativos')
+    return True
+
+
+def stopped_service(records,*,disable=False):
+    require_root();records=validate(records)
+    if records:
+        require(active(SERVICE),'servico SFTP anterior ausente');assert_idle()
+        # Disable before removing the exact managed unit on last revocation.
+        if disable:ctl('disable',SERVICE)
+        ctl('stop',SERVICE)
+    return require_stopped()
+
+
+def ensure_new_chroot(site):
+    require_root();require(isinstance(site,SiteSpec),'site invalido');directory(CHROOT.parent);root_create(CHROOT,exist_ok=True)
+    require(CHROOT.resolve()==CHROOT,'chroot nao canonico')
+    chroot=CHROOT/site.user;require(not os.path.lexists(chroot),'chroot preexistente; revisao necessaria');root_create(chroot)
+    target=chroot/'public';root_create(target);sync_directory(chroot);sync_directory(CHROOT)
+    require(mount_record(mountinfo(),target) is None,'mount ja presente')
+    return True
+
+
+def start_mount(site):
+    require_root();name,_=mount_unit(site);root_dir(CHROOT);root_dir(CHROOT/site.user);target=CHROOT/site.user/'public'
+    root_dir(target);require(mount_record(mountinfo(),target) is None,'mount inesperado')
+    ctl('start',name);require(active(name),'mount nao ativo');return check_mount(site)
+
+
+def stop_mount(site,expected):
+    require_root();name,_=mount_unit(site);target=CHROOT/site.user/'public'
+    require(check_mount(site)==expected and active(name),'mount divergente antes de parar')
+    ctl('stop',name);require(state(name) in {'inactive','unknown'} and mount_record(mountinfo(),target) is None,'mount nao desmontado')
+    root_dir(target);require(not any(target.iterdir()),'chroot contem arquivos inesperados')
+    return True
+
+
+def remove_empty_chroot(site):
+    require_root();chroot=CHROOT/site.user;target=chroot/'public'
+    require(mount_record(mountinfo(),target) is None,'mount ainda ativo');root_dir(chroot);root_dir(target)
+    require(not any(target.iterdir()) and {p.name for p in chroot.iterdir()}=={'public'},'chroot nao vazio')
+    target.rmdir();chroot.rmdir();sync_directory(CHROOT)
+
+
+def reload():require_root();ctl('daemon-reload')
+
+
+def verify_runtime(records):
+    require_root();records=validate(records)
+    if not records:return require_stopped()
+    require(active(SERVICE),'servico SFTP inativo');verify_service_identity()
+    for site in sites(records):
+        require(active(mount_unit(site)[0]),'mount SFTP inativo');check_mount(site)
+    return True
+
+
+def start_service(records):
+    require_root();records=validate(records);require(bool(records),'inventario vazio');require_stopped()
+    from site_sftp_sshd import verify_live
+    verify_live(records)
+    for site in sites(records):
+        require(active(mount_unit(site)[0]),'mount SFTP ausente');check_mount(site)
+    ctl('enable','--now',SERVICE);return verify_runtime(records)
