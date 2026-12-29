@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Publicacao automatica por dominio - build 000118
+
+Pedido 12:25: cadastro de dominio/subdominio cria conta/pasta, DNS Cloudflare, HTTP, SSL e renovacao automaticamente; botao unica tentativa se falha e exclusao segura de hospedagem/arquivos. Politica inicial de identidade vinculada ao inventario e sequenciamento fail-closed (local apenas reserva) adicionada, testes portateis. Decisao 014 define fluxo, token por zona, status persistente, retry e fronteiras de remocao. Ainda falta integrar adaptadores/worker, UI, remocao e homologacao; nao excluir sites atuais.
+
 ## Homologacao Python privada - build 000117
 
 CI 000116: 112 testes Debian passaram, mas smoke Python antigo usava /run e comando sem venv, falhou com chdir do app real. Corrigida sem reduzir teste: fixture privada criada sob UID real pelo mesmo script de preparo, venv com pacotes oficiais, comando absoluto unificado entre unit, deploy e smoke, limpeza limitada ao CI descartavel. Workflow passa a instalar python3-venv e disparar com mudancas dos adaptadores. CI pendente; nao implantar ate todas suites aprovadas.
