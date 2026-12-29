@@ -1,5 +1,11 @@
 # Histórico de alterações
 
+## 0.4.0-alpha.1 · build 000080
+
+- Transação de ativação HTTP: cria somente configurações ausentes, com diário privado, verificação de sintaxe e probes antes do commit de inventário.
+- Rollback automático das configurações criadas e recusa de adulterção, colisão ou nova execução após interrupção.
+- Biblioteca sem comandos de sistema; adaptador privilegiado e fila web ainda pendentes.
+
 ## 0.4.0-alpha.1 · build 000079
 
 - Gera candidatos HTTP Nginx/PHP-FPM com nome principal e aliases, pool isolado e validação DNS individual contra IPs aprovados.

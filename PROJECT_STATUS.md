@@ -1,6 +1,10 @@
 # Estado do projeto
 
-## Etapa 1 retomada para entrega agrupada · 0.4.0-alpha.1 · build 000079
+## Etapa 1 retomada para entrega agrupada · 0.4.0-alpha.1 · build 000080
+
+CI das builds 000078 e 000079: quatro suítes de PR aprovadas, incluindo o ensaio de contas e Nginx/PHP no Debian.
+
+Build 000080: biblioteca de ativação HTTP protegida com trava, diário, criação exclusiva de arquivos, verificação de sintaxe, recarga e probe por hooks, transição de inventário e rollback automático. Sintaxe aprovada, testes POSIX pendentes no CI. Próximo: adaptador Debian com inventário reservado, aprovação IP, verificação de conflitos e fila web. Nenhuma alteração na VPS.
 
 Build 000079: plano público HTTP para nomes exatos e aliases com IPs independentes aprovados, verificando DNS e colisões de inventário. Mantém PHP-FPM dedicado, bloqueia arquivos ocultos antes do PHP e gera candidatos inertes. Três testes locais aprovados; ensaio Nginx/PHP real em Debian descartável pendente no CI. Próximo: transação de ativação, validação de conflitos e integração com fila administrativa. Sem mudança na VPS.
 
