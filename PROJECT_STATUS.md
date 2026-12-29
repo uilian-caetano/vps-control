@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## SSL administrativo e sandbox · build 000097
+
+Build 000097: acao Ativar SSL (HTTPS) habilitada para site publico ativo, confirmacao e TOTP pelo fluxo protegido, comando fixo por slug. Estado Publicado nao afirma SSL sem evidencia. PHP sites-only e nove testes portateis de protocolo aprovados. Worker recebe apenas os caminhos de estado ACME/Certbot necessarios; instalador prepara webroot root 0755, inclusive respeitando umask restritiva. Atualizacao e rollback de unidade limitados a acrescentar os tres caminhos exatos ao worker de hospedagem, demais restricoes preservadas. Sintaxe local aprovada, CI Debian pendente. Falta validar unidade e adocao TLS na VPS, gancho de renovacao, status SSL e restante dos modulos. Nenhum certificado ou configuracao remota alterados.
+
 ## Transacao e adaptador TLS root · build 000096
 
 Build 000096: transacao TLS separa diario HTTP original de diario TLS, trava, backup, preparacao do desafio, emissao controlada, verificacao de cadeia e rollback. Adota HTTPS preexistente somente se modelo e diario canonicos, certificado valido e probe HTTPS/PHP correto; nunca reemite automaticamente estado anterior inconclusivo. Adaptador Debian confere inventario ativo, conta, pool, DNS, linhagem Certbot root, geracao unica, fullchain, nomes SAN exatos, fingerprint servido e probe sob UID do site. Sintaxe local e tres testes de modelo aprovados; cinco testes POSIX de transacao aguardam CI Debian. Incluido no staging; fila web, renovacao com gancho protegido e homologacao real do adaptador pendentes. Nenhuma alteracao na VPS nesta build; site HTTPS real preservado.

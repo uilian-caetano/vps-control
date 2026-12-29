@@ -7,7 +7,7 @@ $token=html($session['csrf_token']);
 $name=html($session['username']);
 $sites=SiteInventory::list($database);
 $tabs=['sites'=>'Sites','domains'=>'Domínios','files'=>'Arquivos','sqlite'=>'Bancos de dados','python'=>'Python'];
-$states=['draft'=>'Rascunho','reserved'=>'Conta criada','active'=>'Publicado (HTTP)'];
+$states=['draft'=>'Rascunho','reserved'=>'Conta criada','active'=>'Publicado'];
 $release=html(panelReleaseLabel());
 ?>
 <!doctype html>
@@ -46,13 +46,14 @@ if ($job!==null||$proof!==null) {
 }
 $reserve=array_filter($sites,static fn($s)=>$s['state']==='draft');
 $activate=array_filter($sites,static fn($s)=>$s['state']==='reserved'&&(int)$s['local_only']===0);
+$tls=array_filter($sites,static fn($s)=>$s['state']==='active'&&(int)$s['local_only']===0);
 ?>
 <p class="muted">Crie a conta do site primeiro. Depois publique por HTTP se o DNS já aponta para este servidor.</p>
-<?php foreach (['reserve'=>[$reserve,'Criar conta do site (isolada)'],'dns-create'=>[$activate,'Configurar DNS na Cloudflare'],'activate'=>[$activate,'Publicar site (HTTP)']] as $action=>[$choices,$label]): if(!$choices) continue; ?>
-<details><summary><?= html($label) ?></summary><?php if($action==='dns-create'): ?><p class="muted">Somente endereços autorizados no servidor. Cria registros A/AAAA ausentes, sem substituir DNS existente. Requer integração Cloudflare configurada pelo administrador do servidor.</p><?php endif ?><form method="post" action="/sites?tab=sites"><input type="hidden" name="csrf" value="<?= $token ?>"><input type="hidden" name="operation" value="hosting.submit"><input type="hidden" name="action" value="<?= $action ?>">
+<?php foreach (['reserve'=>[$reserve,'Criar conta do site (isolada)'],'dns-create'=>[$activate,'Configurar DNS na Cloudflare'],'activate'=>[$activate,'Publicar site (HTTP)'],'tls-enable'=>[$tls,'Ativar SSL (HTTPS)']] as $action=>[$choices,$label]): if(!$choices) continue; ?>
+<details><summary><?= html($label) ?></summary><?php if($action==='dns-create'): ?><p class="muted">Somente endereços autorizados no servidor. Cria registros A/AAAA ausentes, sem substituir DNS existente. Requer integração Cloudflare configurada pelo administrador do servidor.</p><?php elseif($action==='tls-enable'): ?><p class="muted">Valida DNS, certificado e acesso HTTPS. Requer Certbot e conta ACME configurados.</p><?php endif ?><form method="post" action="/sites?tab=sites"><input type="hidden" name="csrf" value="<?= $token ?>"><input type="hidden" name="operation" value="hosting.submit"><input type="hidden" name="action" value="<?= $action ?>">
 <label>Site <select name="slug" required><?php foreach($choices as $s): ?><option value="<?= html($s['slug']) ?>"><?= html($s['primary_domain']) ?></option><?php endforeach ?></select></label>
 <label><input type="checkbox" name="confirm" value="yes" required> Confirmo esta operação.</label><label>Código do autenticador <input name="code" inputmode="numeric" required maxlength="6" pattern="[0-9]{6}" autocomplete="one-time-code"></label><button><?= html($label) ?></button></form></details>
-<?php endforeach; if(!$reserve&&!$activate): ?><p>Nenhum site aguardando esta etapa.</p><?php endif ?>
+<?php endforeach; if(!$reserve&&!$activate&&!$tls): ?><p>Nenhum site aguardando esta etapa.</p><?php endif ?>
 </article>
 <?php elseif($tab==='domains'): ?>
 <article><h2>Domínios e subdomínios</h2><div class="table-wrap"><table><thead><tr><th>Endereço</th><th>Site</th><th>Tipo</th></tr></thead><tbody>

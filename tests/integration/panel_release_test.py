@@ -111,6 +111,11 @@ class Maintenance(unittest.TestCase):
         self.assertTrue(release.uid_worker_change(b"x\n",b"x\n"+release.UID_CAP))
         self.assertFalse(release.uid_worker_change(b"x\n",b"y\n"+release.UID_CAP))
         self.assertFalse(release.uid_worker_change(b"x\n",b"x\nAmbientCapabilities=CAP_SYS_ADMIN\n"))
+        before=release.HOSTING_RW+release.UID_CAP
+        after=release.TLS_RW+release.UID_CAP
+        self.assertTrue(release.managed_worker_change("vps-control-hosting-worker.service",before,after))
+        self.assertFalse(release.managed_worker_change("vps-control-site-data-worker.service",before,after))
+        self.assertFalse(release.managed_worker_change("vps-control-hosting-worker.service",before,after+b"ReadWritePaths=/\n"))
 
     def test_explicit_rollback(self):
         (self.p.SOURCE/"BUILD").write_text("000052")

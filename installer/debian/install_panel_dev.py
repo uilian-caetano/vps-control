@@ -249,6 +249,13 @@ def prepare_hosting_state():
     info = parent.lstat()
     require(stat.S_ISDIR(info.st_mode) and info.st_uid == 0 and not info.st_mode & 0o022,
             "diretório de estado inseguro")
+    acme = parent/"vps-control-acme"
+    if not os.path.lexists(acme):
+        acme.mkdir(mode=0o755)
+        acme.chmod(0o755)
+    info = acme.lstat()
+    require(stat.S_ISDIR(info.st_mode) and info.st_uid == 0
+            and stat.S_IMODE(info.st_mode) == 0o755, "webroot ACME inseguro")
     for path in (parent/"vps-control-sites", parent/"vps-control-hosting"):
         if not os.path.lexists(path):
             path.mkdir(mode=0o700)

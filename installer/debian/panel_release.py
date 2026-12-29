@@ -130,6 +130,19 @@ def uid_worker_change(before, after):
     return UID_CAP not in before and after == before.rstrip(b"\n") + b"\n" + UID_CAP
 
 
+HOSTING_RW = b"ReadWritePaths=/etc /srv /var/lib/vps-control-panel /var/lib/vps-control-agent-jobs /var/lib/vps-control-sites /var/lib/vps-control-hosting /run/lock -/run/php\n"
+TLS_RW = HOSTING_RW.rstrip(b"\n") + b" /var/lib/vps-control-acme -/var/lib/letsencrypt -/var/log/letsencrypt\n"
+
+
+def managed_worker_change(name, before, after):
+    if uid_worker_change(before, after):
+        return True
+    if name != "vps-control-hosting-worker.service" or before.count(HOSTING_RW) != 1:
+        return False
+    candidate = before.replace(HOSTING_RW, TLS_RW, 1)
+    return candidate == after or uid_worker_change(candidate, after)
+
+
 def configure_units(panel, names):
     panel.UNITS = tuple(names)
     panel.MONITOR_SERVICES = tuple(name+".service" for name in panel.MONITORS if name+".service" in names)
@@ -204,7 +217,7 @@ def transition(action, panel):
                 require(name in UID_WORKERS, "unidade anterior divergente")
                 source = prior / name
                 require(digest(source) == expected["units"][name] and
-                        uid_worker_change(source.read_bytes(), unit.read_bytes()),
+                        managed_worker_change(name, source.read_bytes(), unit.read_bytes()),
                         "backup de unidade incompatível")
                 to_replace.append((unit, source))
                 prior_units.append(source)
@@ -242,7 +255,7 @@ def transition(action, panel):
                 source = candidate / "installer/templates" / name
                 if digest(source) == digest(unit):
                     continue
-                require(uid_worker_change(unit.read_bytes(), source.read_bytes()),
+                require(managed_worker_change(name, unit.read_bytes(), source.read_bytes()),
                         "alteração de unidade não autorizada")
                 panel.run("/usr/bin/systemd-analyze", "verify", source)
                 to_replace.append((unit, source))

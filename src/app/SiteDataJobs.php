@@ -67,7 +67,7 @@ final class SiteDataJobs
     {
         $slug=$post['slug']??null;
         $action=$post['action']??null;
-        if (!is_string($slug)||!is_string($action)||!in_array($action,['reserve','activate','dns-create'],true)) {
+        if (!is_string($slug)||!is_string($action)||!in_array($action,['reserve','activate','dns-create','tls-enable'],true)) {
             throw new \DomainException('Operação de hospedagem inválida.');
         }
         SiteInventory::slug($slug);
@@ -75,7 +75,8 @@ final class SiteDataJobs
         $q->execute([$slug]);
         $site=$q->fetch(\PDO::FETCH_ASSOC);
         if (!$site || ($action==='reserve' && !in_array($site['state'],['draft','reserved'],true))
-            || (in_array($action,['activate','dns-create'],true) && ($site['state']!=='reserved'||(int)$site['local_only']!==0))) {
+            || (in_array($action,['activate','dns-create'],true) && ($site['state']!=='reserved'||(int)$site['local_only']!==0))
+            || ($action==='tls-enable' && ($site['state']!=='active'||(int)$site['local_only']!==0))) {
             throw new \DomainException('Estado do site incompatível.');
         }
         return ['slug'=>$slug,'action'=>$action];

@@ -29,6 +29,8 @@ def command(params):
         return ["/usr/bin/python3", "-I", "-B", str(base/"bind_site_inventory.py"), "reserve", slug]
     if params["action"] == "dns-create":
         return ["/usr/bin/python3", "-I", "-B", str(base/"site_cloudflare_admin.py"), "create", slug, "--confirm"]
+    if params["action"] == "tls-enable":
+        return ["/usr/bin/python3", "-I", "-B", str(base/"activate_hosting_tls.py"), slug, "--confirm"]
     return ["/usr/bin/python3", "-I", "-B", str(base/"activate_hosting_site.py"), "activate", slug, "--confirm"]
 
 

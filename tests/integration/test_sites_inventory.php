@@ -98,6 +98,18 @@ try {
     $cloudflarePage=ob_get_clean();
     ensure(str_contains($cloudflarePage,'name="action" value="dns-create"')
         &&str_contains($cloudflarePage,'Configurar DNS na Cloudflare'),'Formulario DNS ausente.');
+    try {
+        \VpsControl\SiteDataJobs::hostingParams($db,['slug'=>'cloudflare-test','action'=>'tls-enable']);
+        throw new RuntimeException('TLS aceitou site reservado.');
+    } catch (DomainException) {}
+    $db->exec("UPDATE sites SET state='active' WHERE slug='cloudflare-test'");
+    ensure(\VpsControl\SiteDataJobs::hostingParams($db,['slug'=>'cloudflare-test','action'=>'tls-enable'])===
+        ['slug'=>'cloudflare-test','action'=>'tls-enable'], 'TLS nao validado.');
+    ob_start();
+    sitesPage($db,['username'=>'admin-test','csrf_token'=>'synthetic-csrf']);
+    $tlsPage=ob_get_clean();
+    ensure(str_contains($tlsPage,'name="action" value="tls-enable"')
+        &&str_contains($tlsPage,'Ativar SSL (HTTPS)'),'Formulario TLS ausente.');
     $db->exec("DELETE FROM site_domains WHERE site_id=".(int)$public);
     $db->exec("DELETE FROM sites WHERE id=".(int)$public);
     foreach (['files'=>['Listar arquivos','Criar arquivo'],'sqlite'=>['Listar bancos','Criar banco']] as $tab=>[$read,$write]) {

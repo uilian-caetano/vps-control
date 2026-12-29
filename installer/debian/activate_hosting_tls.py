@@ -66,7 +66,12 @@ def prepare_challenge(candidate):
     base = Path("/var/lib/vps-control-acme")
     require(root == base / "challenges" / candidate["slug"], "webroot ACME divergente")
     for path in (base, base/"challenges", root, root/".well-known", root/".well-known/acme-challenge"):
-        path.mkdir(mode=0o755, exist_ok=True)
+        try:
+            path.mkdir(mode=0o755)
+        except FileExistsError:
+            pass
+        else:
+            path.chmod(0o755)
         root_dir(path)
         require(stat.S_IMODE(path.lstat().st_mode) == 0o755, "webroot ACME deve ser root 0755")
 
