@@ -41,7 +41,8 @@ def install(app):
         info=path.lstat()
         require(stat.S_ISDIR(info.st_mode) and info.st_uid==record["uid"] and not info.st_mode & 0o022,
                 "diretório da aplicação divergente")
-    regular(root/".venv/bin"/app.command()[0],record["uid"])
+    require(Path(app.command()[0]) == root/".venv/bin/python3", "interpretador divergente")
+    regular(Path(app.command()[0]),record["uid"])
     env=Path("/etc/vps-control-sites/python")/(app.site.slug+".env")
     regular(env,0)
     require(stat.S_IMODE(env.stat().st_mode)==0o600,"ambiente deve ser privado")

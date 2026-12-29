@@ -17,6 +17,8 @@ class PythonApplication(unittest.TestCase):
             service = parts[app.name+".service"]
             self.assertIn("User=vps-site-sample",service)
             self.assertIn("/.venv/bin/python3 -I -B -m "+server,service)
+            self.assertEqual(app.command()[0], "/srv/vps-control/sites/sample/app/.venv/bin/python3")
+            self.assertIn("ExecStart="+" ".join(app.command()),service)
             self.assertIn("ReadWritePaths=/srv/vps-control/sites/sample/data",service)
             self.assertIn("RestrictAddressFamilies=AF_UNIX",service)
             self.assertIn("MemoryMax=192M",service)

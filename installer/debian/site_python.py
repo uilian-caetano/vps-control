@@ -40,9 +40,9 @@ class PythonSite:
     def command(self):
         root=f"/srv/vps-control/sites/{self.site.slug}/app"
         if self.protocol == "asgi":
-            return ["python3", "-I", "-B", "-m", "uvicorn", self.entry, "--app-dir", root,
+            return [root+"/.venv/bin/python3", "-I", "-B", "-m", "uvicorn", self.entry, "--app-dir", root,
                     "--fd", "3", "--no-proxy-headers", "--no-access-log"]
-        return ["python3", "-I", "-B", "-m", "gunicorn", "--chdir", root,
+        return [root+"/.venv/bin/python3", "-I", "-B", "-m", "gunicorn", "--chdir", root,
                 "--workers", "1", "--bind", "fd://3", "--timeout", "30", self.entry]
 
     def render(self):
@@ -72,7 +72,7 @@ Group={self.site.user}
 WorkingDirectory={root}
 EnvironmentFile=/etc/vps-control-sites/python/{self.site.slug}.env
 Environment=PYTHONDONTWRITEBYTECODE=1
-ExecStart={root}/.venv/bin/{' '.join(self.command())}
+ExecStart={' '.join(self.command())}
 Restart=on-failure
 RestartSec=5
 MemoryMax={self.memory}M

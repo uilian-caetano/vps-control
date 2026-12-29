@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Homologacao Python privada - build 000117
+
+CI 000116: 112 testes Debian passaram, mas smoke Python antigo usava /run e comando sem venv, falhou com chdir do app real. Corrigida sem reduzir teste: fixture privada criada sob UID real pelo mesmo script de preparo, venv com pacotes oficiais, comando absoluto unificado entre unit, deploy e smoke, limpeza limitada ao CI descartavel. Workflow passa a instalar python3-venv e disparar com mudancas dos adaptadores. CI pendente; nao implantar ate todas suites aprovadas.
+
 ## Cloudflare real e tolerancia ao reload HTTP - build 000116
 
 Token QA restrito, configurado pelo mantenedor via painel com TOTP; credenciais root 0600 verificadas. Agente criou apenas A cf-teste.cdns.dev.br autorizado, consulta API e DNS confirmaram. Ativacao HTTP inicial detectou 404 no probe imediatamente apos reload; transacao reverteu configuracoes, painel 8443 e site anterior continuaram saudaveis. Adicionada janela global de 12s para readiness HTTP, exige nonce exato e recusa redirecionamento/resposta divergente. CI pendente; recuperar journal rolled_back com backup e verificacao, repetir publicacao pelo agente e SSL apos deploy.
