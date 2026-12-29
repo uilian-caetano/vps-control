@@ -8,7 +8,8 @@ from site_data_worker import publish,read_request
 sys.path.insert(0,str(ROOT/"installer/debian"))
 from site_hosting_transaction import directory,require
 from github_qa_deploy import deploy
-from github_qa_credential import save
+from github_qa_credential import save,read_token
+from github_qa_client import GithubQA
 
 STATE=QA_RESULTS;QUEUE=COMPONENT_QUEUE
 
@@ -35,6 +36,8 @@ def process(path,uid):
         params=read_request(path,uid,validate_qa)
         if params["action"]=="configure":
             save(params["ciphertext"],confirm=True);value={"status":"done"}
+        elif params["action"]=="check":
+            value={"status":"done",**GithubQA(read_token()).latest((ROOT/"BUILD").read_text().strip())}
         else:
             review_block(history)
             approved=deploy(params["sha"],jobdir);value={"status":"done",**approved}

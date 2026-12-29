@@ -328,6 +328,8 @@ final class SiteDataJobs
         $value=self::request('qa.status',['id'=>$job]);$status=$value['status']??null;
         $result=['status'=>in_array($status,['queued','running','done','failed','review','unknown'],true)?$status:'unknown'];
         if ($status==='done'&&is_string($value['build']??null)&&preg_match('/\A[0-9]{6}\z/D',$value['build'])) $result['build']=$value['build'];
+        if ($status==='done'&&($value['latest']??null)===false) $result['latest']=false;
+        if ($status==='done'&&($value['latest']??null)===true&&isset($result['build'])&&is_string($value['sha']??null)&&preg_match('/\A[a-f0-9]{40}\z/D',$value['sha'])) { $result['latest']=true;$result['sha']=$value['sha']; }
         return $result;
     }
 

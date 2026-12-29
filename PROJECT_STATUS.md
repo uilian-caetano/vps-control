@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Atualizacao simplificada - build 000168
+
+Busca build posterior aprovada via fila read-only, sem TOTP para consulta; resultado root vinculado a sessao e revisao, botao Atualizar QA com confirmacao e TOTP unico. SHA manual fica em avancado. Pacote sempre revalidado pelo worker. CI e nova tentativa real pendentes.
+
 ## Descoberta de build aprovada - build 000167
 
 Cliente GitHub consulta recentes execucoes base push bem-sucedidas e verifica integralmente CI, artefato, SHA/digest/BUILD antes de indicar uma versao posterior. Busca nao instala nem altera VPS. Usuario quer evitar colar SHA manual em toda atualizacao. Falta projecao por worker e botao TOTP.

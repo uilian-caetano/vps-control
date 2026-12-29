@@ -275,6 +275,7 @@ QA_RESULTS=Path("/var/lib/vps-control-qa-updater")
 
 def validate_qa(params):
     if not isinstance(params,dict):return False
+    if params.get("action")=="check":return set(params)=={"action"}
     if params.get("action")=="configure":
         return set(params)=={"action","ciphertext"} and isinstance(params["ciphertext"],str) and re.fullmatch(r"[A-Za-z0-9+/]{512}",params["ciphertext"]) is not None
     if params.get("action")=="deploy":

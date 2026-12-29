@@ -413,14 +413,25 @@ function authRequest(string $path, string $method): void
         if (($_POST['operation']??null)==='qa.submit') {
             try {
                 $action=$_POST['action']??null;$info=\VpsControl\SiteDataJobs::qaInfo();
-                if (!$info['enabled']||!in_array($action,['configure','deploy'],true)||($action==='deploy'&&!$info['configured'])||($action==='configure'&&$info['configured'])) throw new DomainException();
+                if (!$info['enabled']||!in_array($action,['configure','deploy','check'],true)||(in_array($action,['deploy','check'],true)&&!$info['configured'])||($action==='configure'&&$info['configured'])) throw new DomainException();
+                if ($action==='check') {
+                    $job=\VpsControl\SiteDataJobs::qaSubmit(['action'=>'check']);
+                    redirectTo('/sites?tab=updates&qa_job='.$job.'&qa_proof='.\VpsControl\SiteDataJobs::qaProof($job,$session));return;
+                }
                 if (($_POST['confirm']??null)!=='yes') throw new DomainException();
                 if (temporarilyLimited($limits->factor($session['username'],$origin,$now,(int)$session['administrator_id']))) return;
                 $code=$_POST['code']??null;
                 if (!is_string($code)||!preg_match('/\A[0-9]{6}\z/D',$code)||!$mfa->authorizeComponent($session,$code,$now)) {
                     sitesPage($connection,$session,'TOTP inválido ou reutilizado.',401);return;
                 }
-                try {$params=$action==='configure'?\VpsControl\SiteDataJobs::qaConfigureParams($_POST):\VpsControl\SiteDataJobs::qaDeployParams($_POST);}
+                try {
+                    if ($action==='deploy'&&isset($_POST['selection_job'])) {
+                        $selection=\VpsControl\SiteDataJobs::qaStatus($_POST['selection_job'],$_POST['selection_proof']??null,$session);
+                        if (($selection['latest']??false)!==true||!is_string($_POST['sha']??null)||!hash_equals($selection['sha'],$_POST['sha'])) throw new DomainException();
+                        $_POST['sha_confirm']=$selection['sha'];
+                    }
+                    $params=$action==='configure'?\VpsControl\SiteDataJobs::qaConfigureParams($_POST):\VpsControl\SiteDataJobs::qaDeployParams($_POST);
+                }
                 finally {unset($_POST['github_token']);}
                 $job=\VpsControl\SiteDataJobs::qaSubmit($params);
                 error_log('VPS Control: QA updater administrator='.(int)$session['administrator_id'].' job='.$job.' action='.$action);

@@ -9,7 +9,7 @@ class QaWorkerTests(unittest.TestCase):
         import github_qa_worker as worker
         import server
         job="4a1be4bf-8a33-4511-82fa-e9b6ce567193";p={"action":"deploy","sha":"a"*40}
-        self.assertTrue(server.validate_qa(p));self.assertFalse(server.validate_qa({**p,"url":"https://external"}));self.assertFalse(server.validate_qa({"action":"configure","ciphertext":"raw-secret"}))
+        self.assertTrue(server.validate_qa({"action":"check"}));self.assertFalse(server.validate_qa({"action":"check","sha":"a"*40}));self.assertTrue(server.validate_qa(p));self.assertFalse(server.validate_qa({**p,"url":"https://external"}));self.assertFalse(server.validate_qa({"action":"configure","ciphertext":"raw-secret"}))
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp);root.chmod(0o750);history=root/"history";history.mkdir(mode=0o700)
             queue=root/"queue";queue.mkdir(mode=0o700);request=queue/(job+".qa-request");result=root/(job+".json")
