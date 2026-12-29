@@ -5,6 +5,7 @@ replacement without a separate rotation workflow; no automatic permission grant.
 """
 import argparse,json,os,stat,sys
 from pathlib import Path
+sys.path.insert(0,str(Path(__file__).resolve().parent))
 from cloudflare_ingress import read_key,openssl,decode_ciphertext
 from github_qa_client import GithubQA,TOKEN
 from site_hosting_transaction import create,require,sync_directory,directory

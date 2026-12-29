@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Bootstrap QA homologado - build 000164
+
+QA 161 implantada apos CI, backup privado e sites existentes preservados. Bootstrap exigiu path explicito sob python -I, corrigido nos CLIs. Timer independente ativo, chave ingresso privada 0600/publica0644, qa.info enabled true configured false. Nenhuma credencial externa gravada. Usuario instruido a criar fine-grained Actions Read/Metadata Read repo vps-control e cadastrar diretamente no painel com TOTP. Aguardando confirmacao.
+
 ## Projecao public SFTP - build 000163
 
 Bind exclusivamente public em chroot root-owned, verifica inode/device/mount ID, flags rw,nodev,nosuid,noexec, recusa mounts aninhados, desmontagem sem lazy/force e rollback validado. Ainda sem daemon, montagem real ou acesso publico; testes sinteticos.

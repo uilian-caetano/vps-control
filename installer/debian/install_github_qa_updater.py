@@ -5,6 +5,7 @@ update is performed. Existing externally altered units are refused.
 """
 import argparse,json,os,stat,subprocess,sys
 from pathlib import Path
+sys.path.insert(0,str(Path(__file__).resolve().parent))
 from site_hosting_transaction import create,directory,check_file,require,sync_directory
 from github_qa_credential import initialize
 
