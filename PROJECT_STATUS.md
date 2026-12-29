@@ -1,6 +1,8 @@
 # Estado do projeto
 
-## Etapa 1 retomada para entrega agrupada · 0.4.0-alpha.1 · build 000087
+## Etapa 1 retomada para entrega agrupada · 0.4.0-alpha.1 · build 000088
+
+Build 000088: ajuste da fixture CI 000074 para aplicar a mesma política de permissões do pacote real. Build 000087: três suítes PR passaram, incluindo o contador SQLite em Nginx/PHP-FPM; suíte base recusou diretório histórico com escrita de grupo. VPS sem alterações.
 
 Build 000087: ensaio CI da árvore exata 000074 para candidato e rollback com dados sintéticos e callbacks de serviço simulados; teste real Nginx/PHP-FPM temporário com SQLite persistente entre aliases. CI das builds 000085/86 aprovado nas quatro suítes PR. Nenhuma alteração na VPS. CI do candidato pendente.
 

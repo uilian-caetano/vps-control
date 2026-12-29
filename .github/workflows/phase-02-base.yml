@@ -70,6 +70,7 @@ jobs:
           git -c safe.directory="$PWD" archive 2f2367a059429aff23232e6134067877dc230d10 | tar -x -C /tmp/legacy74
           cmp /tmp/legacy74/composer.lock /tmp/review/composer.lock
           cp -a /tmp/review/vendor /tmp/legacy74/vendor
+          chmod -R go-w /tmp/legacy74
           python3 -I -B tests/integration/upgrade_074_smoke.py /tmp/legacy74 /tmp/review
           python3 -I -B tests/integration/python_activation_test.py
           python3 -I -B tests/installer/test_prepare_host.py
