@@ -286,6 +286,7 @@ final class SiteDataJobs
                 'auto'=>in_array($auto,['disabled','waiting','checking','installing','blocked','unavailable'],true)?$auto:'unavailable'];
             if (is_int($value['auto_next_check']??null)&&$value['auto_next_check']>=0) $result['auto_next_check']=$value['auto_next_check'];
             if (is_string($value['auto_build']??null)&&preg_match('/\A[0-9]{6}\z/D',$value['auto_build'])) $result['auto_build']=$value['auto_build'];
+            if (in_array($value['auto_result']??null,['done','blocked','current','check_failed','disk','busy'],true)&&is_int($value['auto_checked_at']??null)&&$value['auto_checked_at']>=0) {$result['auto_result']=$value['auto_result'];$result['auto_checked_at']=$value['auto_checked_at'];}
             return $result;}
         catch (\Throwable) {return ['enabled'=>false,'configured'=>false,'auto'=>'unavailable'];}
     }

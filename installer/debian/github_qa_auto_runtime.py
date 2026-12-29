@@ -5,13 +5,15 @@ agent jobs during unattended checks/deployments. No new daemon or listener.
 """
 import json,os,shutil,stat,subprocess,time,uuid
 from pathlib import Path
-from github_qa_auto import default,validate,configure,due,defer,begin,finish,pause
+from github_qa_auto import default,validate,configure,due,defer,begin,finish,pause,MIN_FREE_BYTES
 from github_qa_client import GithubQA
 from github_qa_credential import read_token
 from github_qa_deploy import deploy,pending_jobs
 from site_hosting_transaction import create,directory,require,sync_directory,check_file
 
 STATE_NAME="auto.json"
+REPORT_NAME="auto-health.json"
+REPORT_STATES={"done","blocked","current","check_failed","disk","busy"}
 ENABLE_NAME="auto-enabled"
 RUNNING_NAME="auto-running"
 MARKER=b"qa-only\n"
@@ -50,6 +52,21 @@ def save(state,value,publish):
     validate(value);path=Path(state)/STATE_NAME
     if os.path.lexists(path):metadata(path,0o640)
     publish(path,value);require(read(state)==value,"estado automatico divergente")
+
+
+
+def report(state,outcome,publish,*,now=None):
+    """Group-readable diagnostic projection; no SHA, secrets or raw errors."""
+    if outcome not in REPORT_STATES:return
+    state=Path(state);path=state/REPORT_NAME;now=int(time.time()) if now is None else now
+    previous=None
+    if os.path.lexists(path):
+        i=metadata(path,0o640);require(i.st_size<=4096,"relatorio automatico grande")
+        previous=json.loads(path.read_text())
+    value={"status":outcome,"checked_at":now}
+    # Busy may persist across 20-second ticks: do not rewrite unchanged state.
+    if outcome=="busy" and isinstance(previous,dict) and previous.get("status")==outcome:return
+    publish(path,value);metadata(path,0o640)
 
 
 def configure_runtime(state,enabled,publish,ensure_dropin,verify_token,review,*,now=None):
@@ -101,7 +118,10 @@ def auto_tick(state,history,queue,app,publish,review,*,now=None,free=None,latest
     if not value['enabled']:remove_marker(flag);return 'disabled'
     free=shutil.disk_usage(state).free if free is None else free
     # Both state and installed application filesystem must have margin.
-    if not due(value,now,min(free,shutil.disk_usage(app).free)):return 'waiting'
+    if now<value['next_check']:return 'waiting'
+    if min(free,shutil.disk_usage(app).free)<MIN_FREE_BYTES:
+        save(state,defer(value,now),publish);return 'disk'
+    if not due(value,now,free):return 'waiting'
     busy=busy or pending_jobs
     if busy() or any(queue.glob('*.qa-request')):return 'busy'
     try:review()
@@ -114,7 +134,7 @@ def auto_tick(state,history,queue,app,publish,review,*,now=None,free=None,latest
         try:candidate=(latest or (lambda build:GithubQA(read_token()).latest(build)))(current)
         except Exception:save(state,defer(value,now),publish);return 'check_failed'
         if not isinstance(candidate,dict) or candidate.get('latest') is not True or candidate.get('sha')==value['last_sha'] or (value['last_build'] is not None and isinstance(candidate.get('build'),str) and candidate['build']<=value['last_build']):
-            save(state,defer(value,now),publish);return 'waiting'
+            save(state,defer(value,now),publish);return 'current'
         try:attempt=begin(value,candidate,current,now)
         except (TypeError,ValueError):save(state,defer(value,now),publish);return 'check_failed'
         save(state,attempt,publish)

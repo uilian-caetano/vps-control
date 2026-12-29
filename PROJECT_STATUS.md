@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Diagnostico de atualizacao automatica - build 000173
+
+Prioridade do mantenedor: desenvolvimento e homologacao sem PC antes de 17h20. Diagnostico root legivel apenas ao agente projeta resultado/horario sem credenciais, espaco insuficiente adia consulta com margem, fila ocupada preserva outras operacoes. Painel mostra ultima verificacao; selecao antiga nao permite instalar build ja ativa/superada. Guia operacional de QA. Build172 em homologacao; 173 deve servir como primeira atualizacao automatica apos opt-in TOTP.
+
 ## Worker automatico QA - build 000172
 
 Mesmo servico systemd independente, condicao OR via drop-in exato somente apos opt-in, sem daemon adicional. Estado root 0640, marcadores de habilitacao e bloqueio durante operacao, fila manual prioritaria, check 15 min, protecao de disco e tentativa duravel antes de deploy. Falha ou interrupcao bloqueia repeticao. UI distingue busca de instalacao e destaca build ativa. Painel oferece ativar/desativar via TOTP, status de busca/instalacao/pausa e proxima checagem. 5 testes runtime locais passaram; CI PHP/root e ativacao real pendentes.

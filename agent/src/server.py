@@ -306,6 +306,13 @@ def qa_auto_info():
             if status=="waiting":status="checking"
         result={"auto":status,"auto_next_check":due}
         if isinstance(build,str) and re.fullmatch(r"[0-9]{6}",build):result["auto_build"]=build
+        report=QA_RESULTS/"auto-health.json"
+        if os.path.lexists(report) and protected(report):
+            try:
+                r=json.loads(report.read_text())
+                if isinstance(r,dict) and set(r)=={"status","checked_at"} and r["status"] in ("done","blocked","current","check_failed","disk","busy") and type(r["checked_at"]) is int and r["checked_at"]>=0:
+                    result.update({"auto_result":r["status"],"auto_checked_at":r["checked_at"]})
+            except (OSError,ValueError,TypeError):pass
         return result
     except (OSError,ValueError,TypeError):return {"auto":"unavailable"}
 

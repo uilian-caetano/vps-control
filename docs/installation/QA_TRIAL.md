@@ -40,3 +40,11 @@ Não são simples pendências de validação: ativação/configuração de opcio
 ## Homologação
 
 Registre resultado de setup/doctor, login e TOTP, reinício e persistência de serviços, memória disponível, swap, pressão de memória, OOM, consumo em repouso e sob carga, permissões/isolamento, preparação de opcionais, aplicação de teste, backup e restauração, falhas e recuperação. Utilize apenas dados sintéticos. Não considere CI equivalente à validação real; nenhuma release estável sem os critérios de segurança e aceite.
+
+## Fluxo independente via GitHub (builds 168+)
+
+A partir da build 168, em QA, a própria VPS verifica a CI e baixa o artefato de uma revisão exata do repositório; backup, validação e rollback de código ocorrem no servidor. No painel, **Sites → Atualizações → Buscar atualização aprovada**; busca não instala. Confira a **versão instalada**, selecione a build aprovada, marque a confirmação e autorize com TOTP. Não use token de escrita. A credencial fine-grained de leitura é cadastrada diretamente no painel (Actions Read, Metadata Read, apenas o repositório), nunca no chat ou Git.
+
+A partir da build 172, a opção **Ativar atualização automática** exige autorização expressa e TOTP; somente QA, consulta a cada 15 minutos, evita operações concorrentes, verifica margem de disco e pausa diante de falha/interrupção. A instalação é feita pela própria VPS, não pelo navegador ou PC conectado. A opção Desativar também exige TOTP. O modo manual permanece. Não habilitar em produção nem tratar um pacote aprovado como uma entrega estável.
+
+O desenvolvimento pode ser realizado em checkout na nuvem, com publicação revisada na branch `feature/lite-qa`. Para acompanhar por celular/tablet, basta entrar no painel e conferir a versão instalada e a última verificação. A opção automática não concede SSH administrativo à nuvem; diagnósticos root ainda dependem de acesso autorizado ao servidor. Nunca copie a chave privada SSH para outro ambiente nem cole token/TOTP em chat. Se aparecer revisão necessária, preserve o estado e analise antes de reativar; não repita a mesma build às cegas.

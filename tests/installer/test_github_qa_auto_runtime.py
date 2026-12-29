@@ -2,7 +2,7 @@ import json,os,sys,tempfile,unittest
 from pathlib import Path
 from unittest.mock import Mock
 sys.path.insert(0,str(Path(__file__).resolve().parents[2]/"installer/debian"))
-from github_qa_auto_runtime import auto_tick,configure_runtime,read,marker,add_marker,save,install_dropin,ENABLE_NAME,RUNNING_NAME,STATE_NAME
+from github_qa_auto_runtime import auto_tick,configure_runtime,read,marker,add_marker,save,install_dropin,report,REPORT_NAME,ENABLE_NAME,RUNNING_NAME,STATE_NAME
 from github_qa_auto import default,begin,INTERVAL,MIN_FREE_BYTES
 
 @unittest.skipUnless(os.name=='posix','POSIX protected state')
@@ -23,7 +23,7 @@ class AutoRuntimeTests(unittest.TestCase):
         self.assertEqual(self.tick(),'disabled');self.latest.assert_not_called();self.enable();self.assertTrue(marker(self.state/ENABLE_NAME))
         self.assertEqual(self.tick(100+INTERVAL-1),'waiting');self.latest.assert_not_called()
         self.assertEqual(self.tick(),'done');self.apply.assert_called_once();self.assertEqual(read(self.state)['last_build'],'000172');self.assertFalse(marker(self.state/RUNNING_NAME))
-        self.assertEqual(self.tick(100+2*INTERVAL),'waiting');self.apply.assert_called_once()
+        self.assertEqual(self.tick(100+2*INTERVAL),'current');self.apply.assert_called_once()
     def test_failed_deploy_blocks_and_no_replay(self):
         self.enable();self.apply.side_effect=RuntimeError('failed');self.assertEqual(self.tick(),'blocked')
         self.assertFalse(marker(self.state/ENABLE_NAME));self.assertEqual(read(self.state)['status'],'blocked');self.assertEqual(self.tick(99999),'disabled');self.apply.assert_called_once()
@@ -33,6 +33,13 @@ class AutoRuntimeTests(unittest.TestCase):
         self.assertEqual(self.tick(),'blocked');self.assertFalse(marker(self.state/ENABLE_NAME));self.assertFalse(marker(self.state/RUNNING_NAME));self.apply.assert_not_called()
     def test_review_blocks_without_network(self):
         self.enable();self.review.side_effect=RuntimeError('review');self.assertEqual(self.tick(),'blocked');self.latest.assert_not_called();self.assertFalse(marker(self.state/ENABLE_NAME));self.assertEqual(read(self.state)['status'],'blocked')
+    def test_disk_and_public_report(self):
+        self.enable();out=auto_tick(self.state,self.history,self.queue,self.app,self.publish,self.review,now=100+INTERVAL,free=MIN_FREE_BYTES-1,latest=self.latest,apply=self.apply,busy=self.busy)
+        self.assertEqual(out,'disk');self.latest.assert_not_called();self.assertEqual(read(self.state)['next_check'],100+2*INTERVAL)
+        report(self.state,out,self.publish,now=100+INTERVAL);file=self.state/REPORT_NAME
+        self.assertEqual(json.loads(file.read_text()),{'status':'disk','checked_at':100+INTERVAL});self.assertEqual(file.stat().st_mode&0o777,0o640)
+        report(self.state,'busy',self.publish,now=100+2*INTERVAL);report(self.state,'busy',self.publish,now=100+2*INTERVAL+20)
+        self.assertEqual(json.loads(file.read_text())['checked_at'],100+2*INTERVAL)
     def test_bad_state_or_dropin_refused(self):
         self.enable();(self.state/STATE_NAME).chmod(0o666)
         with self.assertRaises(RuntimeError):self.tick()
