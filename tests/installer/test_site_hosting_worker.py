@@ -59,7 +59,7 @@ class HostingWorkerTests(unittest.TestCase):
         job="4a1be4bf-8a33-4511-82fa-e9b6ce567193"
         params={"slug":"sample","action":"publish","fingerprint":"a"*64,"retry":False}
         with tempfile.TemporaryDirectory() as tmp:
-            root=Path(tmp);request=root/(job+".hosting-request");result=root/(job+".json")
+            root=Path(tmp);root.chmod(0o750);request=root/(job+".hosting-request");result=root/(job+".json")
             with patch.object(worker,"STATE",root),patch.object(worker,"run_publication") as run:
                 request.write_text(json.dumps(params));request.chmod(0o600)
                 run.side_effect=[{"status":"pending","stage":"dns"},{"status":"pending","stage":"http"},{"status":"done","stage":"complete"}]
@@ -68,6 +68,8 @@ class HostingWorkerTests(unittest.TestCase):
                 worker.process(request,os.getuid());self.assertTrue(request.exists())
                 worker.process(request,os.getuid());self.assertFalse(request.exists())
                 self.assertEqual(json.loads(result.read_text()),{"status":"done","stage":"complete"})
+                projected=json.loads((root/"publication-status/sample.json").read_text())
+                self.assertEqual((projected["status"],projected["stage"],projected["fingerprint"]),("done","complete","a"*64))
                 self.assertEqual([call.kwargs["continuation"] for call in run.call_args_list],[False,True,True])
                 request.write_text(json.dumps(params));request.chmod(0o600)
                 result.write_text(json.dumps({"status":"running"}))

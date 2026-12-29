@@ -105,6 +105,16 @@ class ProtocolTests(unittest.TestCase):
                     params|{"zone_id":"wrong"},params|{"zone_name":"example.net;id"}):
             self.assertEqual(server.parse_request(wire(request|{"params":bad})),(REQUEST_ID,"invalid_request"))
 
+    def test_publication_site_status_contract(self):
+        req=PING|{"operation":"hosting.publication-status","params":{"slugs":["sample"]}}
+        self.assertEqual(server.parse_request(wire(req)),(REQUEST_ID,"hosting_publication_status"))
+        for slugs in ([],["../secret"],["sample","sample"]):
+            self.assertEqual(server.parse_request(wire(req|{"params":{"slugs":slugs}})),(REQUEST_ID,"invalid_request"))
+        val={"slug":"sample","fingerprint":"a"*64,"job":REQUEST_ID,"stage":"dns","status":"running","updated_at":100}
+        self.assertIsNotNone(server.publication_metadata(val,"sample",150))
+        self.assertIsNone(server.publication_metadata(val|{"stage":"complete"},"sample",150))
+        self.assertIsNone(server.publication_metadata(val|{"secret":"x"},"sample",150))
+
     def test_tls_status_contract(self):
         req=PING|{"operation":"hosting.tls-status","params":{"slugs":["sample","site-two"]}}
         self.assertEqual(server.parse_request(wire(req)),(REQUEST_ID,"hosting_tls_status"))

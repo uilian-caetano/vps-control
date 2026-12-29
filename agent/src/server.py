@@ -363,6 +363,44 @@ def hosting_tls_status(slugs):
     return {"sites":result}
 
 
+PUBLICATION_STAGES={"starting","reserve","dns","http","ssl","complete"}
+
+
+def publication_metadata(value,slug,now):
+    if not isinstance(value,dict) or set(value)!={"slug","fingerprint","job","stage","status","updated_at"} or value["slug"]!=slug:
+        return None
+    if (not isinstance(value["fingerprint"],str) or re.fullmatch(r"[a-f0-9]{64}",value["fingerprint"]) is None
+            or not isinstance(value["job"],str) or not JOB_ID.fullmatch(value["job"])
+            or not isinstance(value["stage"],str) or value["stage"] not in PUBLICATION_STAGES
+            or not isinstance(value["status"],str) or value["status"] not in {"running","done","failed","review"}
+            or (value["stage"]=="complete")!=(value["status"]=="done")
+            or type(value["updated_at"]) is not int or not 0<value["updated_at"]<=now+300):
+        return None
+    return {key:value[key] for key in ("fingerprint","job","stage","status","updated_at")}
+
+
+def hosting_publication_status(slugs):
+    root=HOSTING_RESULTS/"publication-status"
+    try:
+        for path in (HOSTING_RESULTS,root):
+            info=path.lstat()
+            if not stat.S_ISDIR(info.st_mode) or info.st_uid!=0 or info.st_gid!=os.getegid() or stat.S_IMODE(info.st_mode)!=0o750:
+                return {"sites":{}}
+    except OSError:return {"sites":{}}
+    result={}
+    for slug in slugs:
+        try:
+            fd=os.open(root/(slug+".json"),os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK)
+            with os.fdopen(fd) as source:
+                info=os.fstat(source.fileno())
+                if (not stat.S_ISREG(info.st_mode) or info.st_uid!=0 or info.st_gid!=os.getegid()
+                        or info.st_nlink!=1 or stat.S_IMODE(info.st_mode)!=0o640 or not 0<info.st_size<=4096):continue
+                data=publication_metadata(json.load(source),slug,int(time.time()))
+                if data is not None:result[slug]=data
+        except (OSError,ValueError):continue
+    return {"sites":result}
+
+
 def parse_request(frame):
     """Return the validated correlation ID and the outcome to send."""
     try:
@@ -387,6 +425,8 @@ def parse_request(frame):
         return request_id, "invalid_request"
     if request["operation"] == "hosting.submit":
         return request_id, "hosting_submit" if validate_hosting(request["params"]) else "invalid_request"
+    if request["operation"] == "hosting.publication-status":
+        return request_id,"hosting_publication_status" if valid_tls_slugs(request["params"]) and len(request["params"]["slugs"])<=20 else "invalid_request"
     if request["operation"] == "hosting.tls-status":
         return request_id,"hosting_tls_status" if valid_tls_slugs(request["params"]) else "invalid_request"
     if request["operation"] == "hosting.status":
@@ -469,6 +509,7 @@ def handle_connection(conn, allowed_uid, deadline):
             hosting_submit = outcome == "hosting_submit"
             hosting_query = outcome == "hosting_status"
             hosting_tls_query = outcome == "hosting_tls_status"
+            hosting_publication_query=outcome=="hosting_publication_status"
             data_submit = outcome == "data_submit"
             data_query = outcome == "data_status"
             component_prepare = outcome == "component_prepare"
@@ -482,9 +523,11 @@ def handle_connection(conn, allowed_uid, deadline):
                 operation = "hosting.submit" if hosting_submit else "hosting.status"
             if hosting_tls_query:
                 operation = "hosting.tls-status"
+            if hosting_publication_query:
+                operation = "hosting.publication-status"
             if data_submit or data_query:
                 operation = "site.data.submit" if data_submit else "site.data.status"
-            if outcome in ("inventory", "activation", "status", "component_prepare", "component_status", "data_submit", "data_status", "hosting_submit", "hosting_status", "hosting_tls_status"):
+            if outcome in ("inventory", "activation", "status", "component_prepare", "component_status", "data_submit", "data_status", "hosting_submit", "hosting_status", "hosting_tls_status", "hosting_publication_status"):
                 outcome = "ok"
             response = {"version": VERSION, "request_id": request_id, "ok": outcome == "ok"}
             if outcome == "ok":
@@ -503,6 +546,8 @@ def handle_connection(conn, allowed_uid, deadline):
                     response["result"] = hosting_status(json.loads(frame)["params"]["id"])
                 if hosting_tls_query:
                     response["result"] = hosting_tls_status(json.loads(frame)["params"]["slugs"])
+                if hosting_publication_query:
+                    response["result"]=hosting_publication_status(json.loads(frame)["params"]["slugs"])
                 if data_submit:
                     response["result"] = queue_site_data(request_id,json.loads(frame)["params"])
                 if data_query:

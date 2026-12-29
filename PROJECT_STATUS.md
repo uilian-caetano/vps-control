@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Status privado por hospedagem - build 000126
+
+Worker projeta etapa/status/job/fingerprint em arquivo root 0640 por slug; agente expoe somente campos validados por lista limitada de slugs, sem credenciais, persiste apos expiracao do job. Marcador running com identidade permite sinalizar interrupcao como review sem repetir. Testes portateis do protocolo e CI POSIX pendente. Falta PHP/rota/UI.
+
 ## Fila de publicacao segmentada - build 000125
 
 Acao estruturada publish recebe slug/fingerprint/retry booleano; worker executa CLI fixa com job UUID, uma etapa por timer. Continua somente se checkpoint root 0640 corresponder ao request exato, limpa marcador antes de mutacao, interrompido fica review. Sem argv de credencial; resultados limitados a estado/etapa. Testes de contrato e continuacao descartavel; falta status persistente por site, UI e homologacao. Sem alteracao remota.

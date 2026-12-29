@@ -11,7 +11,7 @@ import time
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from server import HOSTING_RESULTS, COMPONENT_QUEUE, JOB_ID, validate_hosting
+from server import HOSTING_RESULTS, COMPONENT_QUEUE, JOB_ID, validate_hosting, publication_metadata
 from site_data_worker import publish, read_request
 
 STATE = HOSTING_RESULTS
@@ -79,8 +79,8 @@ def run_publication(params,job,*,continuation=False):
     if len(result.stdout)>8192:raise ValueError("oversized publication result")
     value=json.loads(result.stdout.splitlines()[-1]) if result.stdout.strip() else None
     if (not isinstance(value,dict) or set(value)!={"status","stage"}
-            or value["status"] not in {"pending","failed","review","done"}
-            or value["stage"] not in PUBLICATION_STAGES
+            or not isinstance(value["status"],str) or value["status"] not in {"pending","failed","review","done"}
+            or not isinstance(value["stage"],str) or value["stage"] not in PUBLICATION_STAGES
             or (value["stage"]=="complete")!=(value["status"]=="done")):
         raise ValueError("invalid publication result")
     return value
@@ -103,38 +103,69 @@ def read_result(path):
         return value
 
 
+def publish_site_status(params,job,stage,status):
+    root=STATE/"publication-status"
+    base=STATE.lstat()
+    if not stat.S_ISDIR(base.st_mode) or base.st_uid!=os.geteuid() or base.st_gid!=os.getegid() or stat.S_IMODE(base.st_mode)!=0o750:
+        raise ValueError("unsafe publication state directory")
+    try:root.mkdir(mode=0o750)
+    except FileExistsError:pass
+    else:root.chmod(0o750)
+    info=root.lstat()
+    if not stat.S_ISDIR(info.st_mode) or info.st_uid!=os.geteuid() or info.st_gid!=os.getegid() or stat.S_IMODE(info.st_mode)!=0o750:
+        raise ValueError("unsafe publication status directory")
+    value={"slug":params["slug"],"fingerprint":params["fingerprint"],"job":job,"stage":stage,"status":status,"updated_at":int(time.time())}
+    if not validate_hosting(params) or params["action"]!="publish" or publication_metadata(value,params["slug"],int(time.time())) is None:
+        raise ValueError("invalid status projection")
+    target=root/(params["slug"]+".json")
+    if os.path.lexists(target):read_result(target)
+    publish(target,value)
+
+
 def process(path, uid):
     job = path.name.removesuffix(".hosting-request")
     if not JOB_ID.fullmatch(job):raise ValueError("invalid job id")
     result=STATE/(job+".json")
-    value={"status":"failed"};params=None;continuation=False
+    value={"status":"failed"};params=None;continuation=False;stage="starting"
     try:
         if os.path.lexists(result):
             previous=read_result(result)
             if previous.get("status")!="running":
                 path.unlink(missing_ok=True);return
             if previous.get("continuation") is not True:
+                # Root-owned marker contains the projection identity if this
+                # was a publication. Do not run an interrupted mutation again.
+                if previous.get("action")=="publish":
+                    candidate={key:previous.get(key) for key in ("slug","fingerprint","retry","action")}
+                    if validate_hosting(candidate):publish_site_status(candidate,job,previous.get("stage","starting"),"review")
                 publish(result,{"status":"review"});path.unlink(missing_ok=True);return
             params=read_request(path,uid,validate_hosting)
             stage=previous.get("stage")
-            if params["action"]!="publish" or stage not in PUBLICATION_STAGES-{"complete"} or previous!=continuation_value(params,stage):
+            if params["action"]!="publish" or not isinstance(stage,str) or stage not in PUBLICATION_STAGES-{"complete"} or previous!=continuation_value(params,stage):
                 raise ValueError("publication continuation mismatch")
             continuation=True
         else:params=read_request(path,uid,validate_hosting)
         # Clear the continuation marker BEFORE each mutation. A crash cannot
         # cause the worker to repeat an unknown side effect.
-        publish(result,{"status":"running"})
         if params["action"]=="publish":
+            marker={"status":"running","continuation":False,"stage":stage,**params}
+            publish(result,marker)
+            publish_site_status(params,job,stage,"running")
             value=run_publication(params,job,continuation=continuation)
             if value["status"]=="pending":
+                publish_site_status(params,job,value["stage"],"running")
                 publish(result,continuation_value(params,value["stage"]))
                 print("hosting job",job,"pending",value["stage"],flush=True)
                 return  # same validated queue request continues on next timer
         else:
+            publish(result,{"status":"running"})
             execute(params);value={"status":"done"}
     except (OSError,ValueError,RuntimeError,subprocess.SubprocessError) as exc:
         if os.path.lexists(result):value={"status":"review"}
         print("hosting job",job,type(exc).__name__,flush=True)
+    if params is not None and params.get("action")=="publish":
+        try:publish_site_status(params,job,value.get("stage",stage),value["status"])
+        except (OSError,ValueError,RuntimeError):value={"status":"review"}
     publish(result,value);path.unlink(missing_ok=True)
     print("hosting job",job,value["status"],flush=True)
 
