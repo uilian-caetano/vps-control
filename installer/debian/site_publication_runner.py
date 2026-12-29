@@ -25,6 +25,10 @@ class SafeStageFailure(RuntimeError):
     """Independent evidence proves this stage may be retried."""
 
 
+class SafeCapacityFailure(SafeStageFailure):
+    """Verified preflight declined HTTP for memory headroom."""
+
+
 def successor(target,stage):
     if stage=="complete" or (target.site.local and stage=="reserve"):return "complete"
     return STAGES[STAGES.index(stage)+1]
@@ -86,6 +90,8 @@ def step(slug,fingerprint,job,*,retry=False,inspector=inspect,journal_factory=Pu
             # is known to be safe; no blind retry of uncertain API writes.
             return store.end(job,stage,wait_dns=stage=="dns" and observed=="dns")
         return store.end(job,stage,next_stage=nxt)
+    except SafeCapacityFailure:
+        return store.end(job,stage,safe_failure=True,reason="capacity")
     except SafeStageFailure:
         return store.end(job,stage,safe_failure=True)
     except FAILURES:
@@ -197,11 +203,13 @@ def execute(target,stage,*,verified_retry=False):
             if observed!="dns":break
             time.sleep(1)
     elif stage=="http":
+        from hosting_runtime import CapacityError
         if verified_retry:http_rollback(target,archive=True)
         try:hosting.enable(slug,expected_fingerprint=target.fingerprint)
         except FAILURES as error:
             try:verified=http_rollback(target)
             except FAILURES:raise error
+            if verified and isinstance(error,CapacityError):raise SafeCapacityFailure("capacidade insuficiente") from None
             if verified:raise SafeStageFailure("rollback HTTP comprovado") from None
             raise
     elif stage=="ssl":
@@ -225,7 +233,7 @@ def main():
         # The protocol returns only a bounded status/step, never adapter output.
         with open(os.devnull,"w") as sink,contextlib.redirect_stdout(sink):
             value=step(args.slug,args.fingerprint,args.job,retry=args.retry)
-        print(json.dumps({"stage":"dns-wait" if "dns_wait_until" in value else value["stage"],"status":value["status"]},separators=(",",":")))
+        print(json.dumps({"stage":"http-capacity" if value.get("reason")=="capacity" else ("dns-wait" if "dns_wait_until" in value else value["stage"]),"status":value["status"]},separators=(",",":")))
     except FAILURES:
         sys.exit("FALHA: publicacao recusada; revisar estado")
 

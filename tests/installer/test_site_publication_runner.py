@@ -3,7 +3,7 @@ import sys
 import unittest
 import time
 sys.path.insert(0,str(Path(__file__).resolve().parents[2]/"installer/debian"))
-from site_publication_runner import step,SafeStageFailure,rollback_record
+from site_publication_runner import step,SafeStageFailure,SafeCapacityFailure,rollback_record
 from site_publication_journal import start_record,end_record
 from site_publication_plan import PublicationTarget,STAGES
 from site_specs import SiteSpec
@@ -67,6 +67,14 @@ class RunnerTests(unittest.TestCase):
         value=self.run_step(action=fail)
         self.assertEqual((value["status"],value["stage"]),("failed","dns"))
         self.assertEqual(self.run_step(B,retry=True)["stage"],"http")
+
+    def test_capacity_failure_is_narrow_and_retired_on_retry(self):
+        self.observed="http"
+        def fail(*a,**k):raise SafeCapacityFailure("memory")
+        value=self.run_step(action=fail)
+        self.assertEqual((value["status"],value["stage"],value["reason"]),("failed","http","capacity"))
+        done=self.run_step(B,retry=True,retry_check=lambda t,s:s=="http")
+        self.assertEqual(done["stage"],"ssl");self.assertNotIn("reason",done)
 
     def test_rollback_record_is_exact_candidate(self):
         from site_hosting_plan import plan

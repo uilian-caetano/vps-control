@@ -371,7 +371,7 @@ def hosting_tls_status(slugs):
     return {"sites":result}
 
 
-PUBLICATION_STAGES={"starting","reserve","dns","dns-wait","http","ssl","complete"}
+PUBLICATION_STAGES={"starting","reserve","dns","dns-wait","http","http-capacity","ssl","complete"}
 
 
 def publication_metadata(value,slug,now):
@@ -382,6 +382,7 @@ def publication_metadata(value,slug,now):
             or not isinstance(value["stage"],str) or value["stage"] not in PUBLICATION_STAGES
             or not isinstance(value["status"],str) or value["status"] not in {"running","done","failed","review"}
             or (value["stage"]=="complete")!=(value["status"]=="done")
+            or (value["stage"]=="http-capacity" and value["status"]!="failed")
             or type(value["updated_at"]) is not int or not 0<value["updated_at"]<=now+300):
         return None
     return {key:value[key] for key in ("fingerprint","job","stage","status","updated_at")}

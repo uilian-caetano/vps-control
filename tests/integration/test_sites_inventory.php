@@ -77,6 +77,10 @@ try {
     $status=['fingerprint'=>$expected,'job'=>$job,'stage'=>'dns','status'=>'running','updated_at'=>100];
     ensure(\VpsControl\SiteDataJobs::publicationEntry($status,$expected,150)!==null,'Status de publicacao invalido.');
     ensure(\VpsControl\SiteDataJobs::publicationEntry($status,'bad',150)===null,'Status de outro inventario aceito.');
+    $capacity=$status; $capacity['stage']='http-capacity'; $capacity['status']='failed';
+    ensure(\VpsControl\SiteDataJobs::publicationEntry($capacity,$expected,150)!==null,'Falha de capacidade invalida.');
+    $capacity['status']='running';
+    ensure(\VpsControl\SiteDataJobs::publicationEntry($capacity,$expected,150)===null,'Capacidade em execucao aceita.');
     ensure(\VpsControl\SiteDataJobs::hostingParams($db,['slug'=>'fase4a','action'=>'reserve'])===['slug'=>'fase4a','action'=>'reserve'], 'Reserva não validada.');
     ensure(\VpsControl\SiteDataJobs::hostingProof($job,$session)!==\VpsControl\SiteDataJobs::proof($job,$session), 'Protocolo não separado.');
     foreach ([['slug'=>'fase4a','action'=>'activate'],['slug'=>'fase4a','action'=>'dns-create'],['slug'=>'../fora','action'=>'reserve'],['slug'=>'fase4a','action'=>'shell']] as $params) {

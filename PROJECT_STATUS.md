@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Motivo de capacidade na interface - build 000145
+
+Falha especifica HTTP somente apos verificacao de rollback/ausencia de mutacao, motivo restrito capacity no journal e etapa http-capacity na projecao agent/PHP, mensagem objetiva. Retry ainda exige TOTP e prova root; motivo sai na nova tentativa. Testes locais e CI Debian antes de QA.
+
 ## Admissao de novos sites - build 000144
 
 Conta workers dos pools ativos canonicos a partir de SQLite, journal root e bytes exatos, recusando configuracao desconhecida. Novo perfil preferencial 1 worker abaixo de 1 GiB, preflight revalida capacidade sob lock antes da mutacao. Sem reconfigurar pools existentes, swap excluido. Testes Linux CI e homologacao pendentes; falta motivo especifico para UI.

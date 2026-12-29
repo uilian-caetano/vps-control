@@ -22,7 +22,7 @@ DNS_WAIT_SECONDS=600
 
 
 def validate(value,target):
-    require(isinstance(target,PublicationTarget) and isinstance(value,dict) and set(value) in (KEYS,KEYS|{"dns_wait_until"})
+    require(isinstance(target,PublicationTarget) and isinstance(value,dict) and set(value) in (KEYS,KEYS|{"dns_wait_until"},KEYS|{"reason"})
             and value["fingerprint"]==target.fingerprint and value["stage"] in STAGES
             and value["status"] in STATUS and isinstance(value["job"],str) and JOB.fullmatch(value["job"])
             and type(value["attempts"]) is int and 1<=value["attempts"]<=1000
@@ -34,6 +34,8 @@ def validate(value,target):
         require(value["stage"]=="dns" and value["status"] in {"pending","running"}
                 and type(value["dns_wait_until"]) is int and 0<value["dns_wait_until"]<=value["updated_at"]+DNS_WAIT_SECONDS,
                 "prazo DNS invalido")
+    if "reason" in value:
+        require(value["stage"]=="http" and value["status"]=="failed" and value["reason"]=="capacity","motivo invalido")
     return value
 
 
@@ -58,11 +60,12 @@ def start_record(target,stage,job,previous=None,*,verified_retry=False,now=None)
     return validate(value,target)
 
 
-def end_record(target,previous,job,stage,*,next_stage=None,safe_failure=False,wait_dns=False,now=None):
+def end_record(target,previous,job,stage,*,next_stage=None,safe_failure=False,wait_dns=False,reason=None,now=None):
     validate(previous,target)
     require(previous["status"]=="running" and previous["job"]==job and previous["stage"]==stage,
             "execucao de publicacao divergente")
     require(type(safe_failure) is bool and type(wait_dns) is bool,"falha invalida")
+    require(reason is None or (reason=="capacity" and stage=="http" and safe_failure and not wait_dns and next_stage is None),"motivo invalido")
     result=dict(previous,updated_at=int(time.time() if now is None else now))
     if wait_dns:
         require(stage=="dns" and next_stage is None and not safe_failure,"espera DNS invalida")
@@ -75,6 +78,7 @@ def end_record(target,previous,job,stage,*,next_stage=None,safe_failure=False,wa
     if next_stage is None:
         require(stage!="complete","conclusao exige verificacao")
         result["status"]="failed" if safe_failure else "review"
+        if reason is not None:result["reason"]=reason
     else:
         require(not safe_failure and next_stage in STAGES,"transicao invalida")
         if stage=="complete":
@@ -115,8 +119,8 @@ class PublicationJournal:
             journal(self.path,value,initial=previous is None)
             return value
 
-    def end(self,job,stage,*,next_stage=None,safe_failure=False,wait_dns=False):
+    def end(self,job,stage,*,next_stage=None,safe_failure=False,wait_dns=False,reason=None):
         with lock(self.state):
-            value=end_record(self.target,self.read(),job,stage,next_stage=next_stage,safe_failure=safe_failure,wait_dns=wait_dns)
+            value=end_record(self.target,self.read(),job,stage,next_stage=next_stage,safe_failure=safe_failure,wait_dns=wait_dns,reason=reason)
             journal(self.path,value)
             return value
