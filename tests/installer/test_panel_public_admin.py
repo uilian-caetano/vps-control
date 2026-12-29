@@ -7,6 +7,7 @@ from unittest.mock import patch
 sys.path.insert(0,str(Path(__file__).resolve().parents[2]/"installer/debian"))
 if os.name=="posix":
     import panel_public_admin as admin
+    import panel_public_renew_hook as hook
 
 
 @unittest.skipUnless(os.name=="posix","adaptador Debian")
@@ -20,6 +21,13 @@ class AdminTests(unittest.TestCase):
         with self.assertRaises(RuntimeError):admin.names_without_managed(managed+managed,True)
         # A conflicting external name remains in the inventory.
         self.assertIn("panel.example.net",admin.names_without_managed(other.replace("site.example.net","panel.example.net")+managed,True))
+
+    def test_hook_scope(self):
+        settings={"domain":"panel.example.net"}
+        self.assertTrue(hook.scope(settings,"/etc/letsencrypt/live/panel.example.net","panel.example.net"))
+        self.assertFalse(hook.scope(settings,"/etc/letsencrypt/live/other.example.net","other.example.net"))
+        with self.assertRaises(RuntimeError):
+            hook.scope(settings,"/etc/letsencrypt/live/panel.example.net","panel.example.net other.example.net")
 
     def test_bound_ports(self):
         with patch.object(admin.hosting,"run") as run:

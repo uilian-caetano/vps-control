@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Gancho generico de renovacao administrativa - build 000105
+
+Certificado administrativo existente somente aceito com SAN unico, linhagem e webroot de renovacao exatos; gancho root exclusivo ignora linhagens alheias, evita reentrar na trava em emissao, confere journal, inventario, certificado e fingerprint apos reload. CI POSIX pendente, sintaxe local aprovada. Ativacao generica ainda exige configuracao inicial root e integracao menu; QA usa gancho especifico ja validado, preservado. Nao executar nova emissao para QA existente. Proximo: CI, integracao instalador/documentacao, status SSL, Python e demais modulos.
+
 ## Adaptador administrativo root - build 000104
 
 CLI protegida plan/activate, configuracao root 0600, IPs aprovados e DNS independente, inventario de sites/nomes/portas Nginx, recusa de destino ocupado, desafio HTTP-01 e Certbot restrito a hostname, cadeia e fingerprint, probe HTTPS com ACL, transacao reversivel. Ativacao exige confirmacao root e nao adota configuracao externa. Sintaxe Windows validada; homologacao Linux, gancho generico de renovacao e integracao menu ainda pendentes. Nenhuma alteracao remota.

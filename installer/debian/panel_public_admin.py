@@ -130,6 +130,27 @@ def certificate_exists(candidate):
     return all(states)
 
 
+def renewal_matches(candidate):
+    """An existing cert is acceptable only with the exact managed webroot."""
+    path=Path("/etc/letsencrypt/renewal")/(candidate["domain"]+".conf")
+    tls.root_dir(path.parent)
+    info=path.lstat()
+    require(stat.S_ISREG(info.st_mode) and info.st_uid==0 and info.st_nlink==1
+            and not info.st_mode&0o022 and 0<info.st_size<=32768,"renovacao administrativa insegura")
+    lines=path.read_text(encoding="utf-8").splitlines()
+    require(sum(line.strip()=="authenticator = webroot" for line in lines)==1,
+            "certificado existente exige migracao webroot confirmada")
+    marker="[[webroot_map]]"
+    require(lines.count(marker)==1,"mapa de renovacao invalido")
+    mapping=[]
+    for line in lines[lines.index(marker)+1:]:
+        line=line.strip()
+        if line.startswith("["):break
+        if line and not line.startswith("#"):mapping.append(line)
+    require(mapping==[candidate["domain"]+" = "+candidate["webroot"]],
+            "webroot de renovacao divergente")
+
+
 def verify_certificate(candidate):
     domain=candidate["domain"]
     live=Path(candidate["lineage"]);archive=Path("/etc/letsencrypt/archive")/domain
@@ -149,6 +170,11 @@ def verify_certificate(candidate):
         files[kind]=target
     require(files["fullchain"].read_bytes()==files["cert"].read_bytes()+files["chain"].read_bytes(),"cadeia divergente")
     validate(domain,files["cert"],files["chain"],files["privkey"])
+    output=hosting.run("/usr/bin/openssl","x509","-in",str(files["cert"]),"-noout","-ext","subjectAltName",
+                       capture_output=True,text=True).stdout.splitlines()
+    require(len(output)>=2 and ",".join(line.strip() for line in output[1:])=="DNS:"+domain,
+            "SAN administrativo deve conter somente o hostname")
+    renewal_matches(candidate)
     return hashlib.sha256(ssl.PEM_cert_to_DER_cert(files["cert"].read_text("ascii"))).digest()
 
 
@@ -212,10 +238,14 @@ def execute(settings):
         else:candidate=build_plan(settings)
         def preflight(current,phase):
             require(build_plan(settings,phase,current)==current,"inventario administrativo alterado")
-        return activate(candidate,base=Path("/"),state=STATE,preflight=preflight,prepare_challenge=prepare_challenge,
+        from panel_public_renew_hook import check_hook,install_hook
+        check_hook()
+        result=activate(candidate,base=Path("/"),state=STATE,preflight=preflight,prepare_challenge=prepare_challenge,
                         syntax=syntax,reload_nginx=tls.reload_nginx,probe_http=probe_http,
                         certificate_exists=certificate_exists,issue=issue,verify_certificate=verify_certificate,
                         probe_https=lambda c:probe_https(c,settings),probe_previous=probe_previous)
+        install_hook()
+        return result
     finally:os.close(fd)
 
 
