@@ -16,6 +16,7 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import bind_site_inventory as inventory
 from provision_site_account import manifest_path, read_manifest, state_lock, verify
+from hosting_runtime import capacity, available_memory
 from site_dns import lookup
 from site_hosting_guard import occupied_nginx_names, safe_pool_inventory
 from site_hosting_plan import plan
@@ -212,6 +213,7 @@ def enable(slug):
             services()
             syntax()
             runtime_conflicts(site, names)
+            capacity(available_memory(), len(list(Path('/etc/php/8.4/fpm/pool.d').glob('vps-site-*.conf'))) + 1)
             require(plan(site, names, read_ips(), dns_answers(site, names), occupied) == candidate,
                     "DNS ou IP aprovado alterado")
 

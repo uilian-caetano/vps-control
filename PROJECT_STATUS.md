@@ -1,6 +1,8 @@
 # Estado do projeto
 
-## Etapa 1 retomada para entrega agrupada · 0.4.0-alpha.1 · build 000085
+## Etapa 1 retomada para entrega agrupada · 0.4.0-alpha.1 · build 000086
+
+Build 000086: preparação root de PHP-FPM global com verificação do pool original Debian, backup privado, pool ocioso de socket root, IP aprovado e margem mínima de RAM. Restauração do estado mascarado somente sem pools de sites; capacidade reavaliada na ativação. Três testes portáteis de política passaram; três ensaios da transação em diretório descartável e CI pendentes. CI das builds 000082–000084 aprovado nas quatro suítes PR; build 000085 aguarda suíte base. Sem alteração na VPS.
 
 Build 000085: atualização isolada do código do agente gerenciado, com backup privado, verificação de identidade/digest, socket e journal de interrupção; restauração explícita ou automática em falha. A VPS QA confirmou por leitura build 000074, manifesto íntegro do agente, Nginx ativo, PHP-FPM padrão mascarado e 691 MiB de RAM disponíveis. Nenhuma alteração remota. CI e ensaio do upgrade pendentes.
 
