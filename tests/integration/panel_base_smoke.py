@@ -45,6 +45,7 @@ FILES = (
     "src/app/Capacity.php", "src/app/Dashboard.php",
     "src/resources/admin.php",
     "src/resources/auth_style.php",
+    "src/app/AdminBoundary.php",
     "src/app/ComponentJobs.php",
     "BUILD", "VERSION",
     "src/resources/dashboard.php",

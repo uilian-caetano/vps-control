@@ -1,6 +1,8 @@
 # Estado do projeto
 
-## Entrega experimental da Etapa 1 encerrada para QA · 0.4.0-alpha.1 · build 000075
+## Entrega experimental da Etapa 1 encerrada para QA · 0.4.0-alpha.1 · build 000076
+
+Build 000076: fronteira administrativa provisória com recusa de identidades adicionais em todas as rotas administrativas autenticadas e TOTP para ativação Python; política de Super Admin e hospedagem documentada. Teste de unidade da fronteira adicionado. Contas de clientes, autorização por site e executor de atualização assinada continuam pendentes; não habilitar usuários adicionais. Build 000075: quatro suítes CI aprovadas. CI 000076 pendente.
 
 Build 000075: navegação lateral responsiva, atalhos de hospedagem, cadastro de domínios públicos e subdomínios em rascunho, aliases de rascunho com validação e inventário. PHP 8.4 inclui HTML/CSS/JS. Estado público ainda não provisiona Nginx, contas, SSL ou DNS. Central de atualizações informa limitação real do executor; atualização pelo navegador não implementada. Corrigida fixture CI da build 000074 (auth_style.php ausente no ambiente de teste). QA da 000074 atualizou e mostrou dashboard escuro conforme mantenedor. CI 000075 pendente.
 

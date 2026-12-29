@@ -143,7 +143,7 @@ function sitesPage(PDO $database, array $session, ?string $message = null, int $
 <form method="post" action="/sites"><input type="hidden" name="csrf" value="$token">
 <input type="hidden" name="operation" value="python.activate">
 <label>Identificador <input name="slug" required pattern="[a-z][a-z0-9-]{1,18}[a-z0-9]"></label>
-<button>Solicitar ativação Python</button></form>
+<label><input type="checkbox" name="confirm" value="yes" required> Confirmo a ativação administrativa.</label><label>Código TOTP atual <input name="code" inputmode="numeric" required maxlength="6" pattern="[0-9]{6}" autocomplete="one-time-code"></label><button>Solicitar ativação Python</button></form>
 <form method="post" action="/sites"><input type="hidden" name="csrf" value="$token">
 <input type="hidden" name="operation" value="python.status">
 <label>Protocolo <input name="job" required maxlength="36"></label>
@@ -392,6 +392,12 @@ function authRequest(string $path, string $method): void
         redirectTo($challenge === null ? '/login' : '/mfa');
         return;
     }
+    require_once __DIR__.'/../app/AdminBoundary.php';
+    if (!\VpsControl\AdminBoundary::allows($connection,$session)) {
+        http_response_code(403);
+        echo '{"status":"super_admin_required"}';
+        return;
+    }
     $refresh = $method === 'GET' && $path === '/admin' && ($_GET['refresh'] ?? null) === '1';
     if (!$refresh && !$auth->touch($session, $now)) {
         redirectTo('/login');
@@ -468,6 +474,12 @@ function authRequest(string $path, string $method): void
             return;
         }
         if (($_POST['operation'] ?? '') === 'python.activate') {
+            if (($_POST['confirm']??null)!=='yes') { http_response_code(400); return; }
+            if (temporarilyLimited($limits->factor($session['username'],$origin,$now,(int)$session['administrator_id']))) return;
+            $code=$_POST['code']??null;
+            if (!is_string($code)||!preg_match('/\A[0-9]{6}\z/D',$code)||!$mfa->authorizeComponent($session,$code,$now)) {
+                sitesPage($connection,$session,'TOTP inválido ou reutilizado.',401); return;
+            }
             require_once __DIR__.'/../app/PythonActivation.php';
             try {
                 $job = \VpsControl\PythonActivation::submit($connection, $_POST['slug'] ?? null);

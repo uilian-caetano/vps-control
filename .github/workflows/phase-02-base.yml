@@ -89,6 +89,7 @@ jobs:
           php8.4 -l src/bin/create-first-admin.php
           php8.4 -l src/public/index.php
           php8.4 tests/integration/capacity.php
+          php8.4 tests/integration/admin_boundary.php
           php8.4 tests/integration/panel_backup.php
           php8.4 tests/integration/test_admin_bootstrap.php
           php8.4 tests/integration/test_auth_sessions.php

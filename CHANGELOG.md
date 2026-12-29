@@ -1,5 +1,10 @@
 # Histórico de alterações
 
+## 0.4.0-alpha.1 · build 000076
+
+- Reforça fronteira administrativa de instalação com administrador único e exige TOTP novo na ativação Python.
+- Documenta separação Super Admin, hospedagem e consulta. RBAC multiusuário e atualização web permanecem pendentes.
+
 ## 0.4.0-alpha.1 · build 000075
 
 - Navegação lateral responsiva e atalhos de hospedagem.

@@ -223,3 +223,7 @@ Não duplique regras de negócio.
 A interface completa deverá ser disponibilizada independentemente do modo de instalação escolhido.
 
 A diferença entre instalações estará nos serviços instalados, ativos e nos respectivos limites de recursos, não no código-fonte do VPS Control.
+
+## Separação de privilégios (decisão do mantenedor)
+
+Somente o Super Administrador criado pelo instalador executado por root pode administrar o servidor, instalar componentes, atualizar o painel ou alterar políticas globais. A senha do painel é distinta da senha Linux root; nunca solicitar nem armazenar a senha root em formulários web. Contas de hospedagem devem usar autenticação e autorização separadas, acesso negado por padrão, escopo por site atribuído e validação independente no agente/worker. O perfil consulta é somente leitura. Não habilitar contas de clientes antes de testar acesso cruzado, IDOR, escalada de privilégio e isolamento de arquivos e processos. Atualizações web exigem senha administrativa, TOTP novo, pacote assinado com chave confiável instalada por root, executor dedicado, backup e rollback. Nenhuma execução arbitrária de comandos pelo navegador. A fronteira provisória da build 000076 aceita apenas o administrador único já existente; não constitui RBAC multiusuário completo.
