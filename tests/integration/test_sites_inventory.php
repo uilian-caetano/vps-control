@@ -86,12 +86,12 @@ try {
     $page = ob_get_clean();
     ensure(str_contains($page, 'aria-label="Menu principal"') &&
         str_contains($page, 'href="/admin"') && str_contains($page, 'href="/sites" aria-current="page"') &&
-        str_contains($page, 'fase4a.test') && str_contains($page, 'hosting.submit') && str_contains($page, 'Criar conta do site (isolada)'), 'Navegação ou inventário não renderizou.');
+        str_contains($page, 'fase4a.test') && str_contains($page, 'hosting.submit') && str_contains($page,'Tentar novamente') && !str_contains($page, 'Preparar e publicar'), 'Navegação ou inventário não renderizou.');
     ensure(SiteInventory::suggestSlug($db,'loja.exemplo.com.br',false)==='loja-exemplo-com-br','Nome interno não gerado.');
     ensure(strlen(SiteInventory::suggestSlug($db,'uma-loja-com-nome-muito-longo.example.com',false))<=20,'Nome longo não limitado.');
     ensure(preg_match('/\A[a-z][a-z0-9-]{1,18}[a-z0-9]\z/D',SiteInventory::suggestSlug($db,'12loja.exemplo.com.br',false))===1,'Nome numérico inválido.');
     ensure(str_contains($page,'Adicionar site')&&str_contains($page,'Domínio')&&str_contains($page,'Subdomínio')
-        &&str_contains($page,'Opções avançadas')&&!str_contains($page,'Ativar aplicação Python preparada'),'Tela principal não simplificada.');
+        &&str_contains($page,'Opções avançadas')&&str_contains($page,'name="code"')&&str_contains($page,'name="confirm"')&&!str_contains($page,'Ativar aplicação Python preparada'),'Tela principal não simplificada.');
     foreach(['domains'=>'Vincular outro endereço','files'=>'Arquivos','sqlite'=>'Bancos de dados SQLite','python'=>'Aplicações Python','cloudflare'=>'Integração Cloudflare'] as $tab=>$title) {
         $_GET['tab']=$tab;
         ob_start();
@@ -113,8 +113,8 @@ try {
     ob_start();
     sitesPage($db,['username'=>'admin-test','csrf_token'=>'synthetic-csrf']);
     $cloudflarePage=ob_get_clean();
-    ensure(str_contains($cloudflarePage,'name="action" value="dns-create"')
-        &&str_contains($cloudflarePage,'Configurar DNS na Cloudflare'),'Formulario DNS ausente.');
+    ensure(str_contains($cloudflarePage,'name="action" value="publish"')
+        &&!str_contains($cloudflarePage,'name="action" value="dns-create"')&&str_contains($cloudflarePage,'/srv/vps-control/sites/cloudflare-test/public'),'Publicacao automatica ou pasta ausente.');
     try {
         \VpsControl\SiteDataJobs::hostingParams($db,['slug'=>'cloudflare-test','action'=>'tls-enable']);
         throw new RuntimeException('TLS aceitou site reservado.');
@@ -125,8 +125,8 @@ try {
     ob_start();
     sitesPage($db,['username'=>'admin-test','csrf_token'=>'synthetic-csrf']);
     $tlsPage=ob_get_clean();
-    ensure(str_contains($tlsPage,'name="action" value="tls-enable"')
-        &&str_contains($tlsPage,'Ativar SSL (HTTPS)')&&str_contains($tlsPage,'<th>SSL</th>')&&str_contains($tlsPage,'Não verificado'),'Formulario ou status TLS ausente.');
+    ensure(str_contains($tlsPage,'name="action" value="publish"')
+        &&!str_contains($tlsPage,'name="action" value="tls-enable"')&&str_contains($tlsPage,'<th>SSL</th>')&&str_contains($tlsPage,'Não verificado'),'Publicacao automatica ou status TLS ausente.');
     $db->exec("DELETE FROM site_domains WHERE site_id=".(int)$public);
     $db->exec("DELETE FROM sites WHERE id=".(int)$public);
     foreach (['files'=>['Listar arquivos','Criar arquivo'],'sqlite'=>['Listar bancos','Criar banco']] as $tab=>[$read,$write]) {

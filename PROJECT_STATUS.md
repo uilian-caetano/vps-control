@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Tela e cadastro automatico - build 000128
+
+Cadastro exige confirmacao/TOTP uma vez antes de registrar e solicita fila publish; falha preserva rascunho. Tela lista pasta publica, etapa/SSL e tentativa apenas quando incompleto ou falha segura; remove etapas manuais, mantem integracao DNS dedicada. Site local sem DNS/SSL, HTTPS verificado nao recebe retry. Teste da tela adaptado. CI 124–127 quatro suites PR aprovadas; 128 testes locais e CI a verificar. Nao implantado.
+
 ## Contrato PHP de publicacao - build 000127
 
 PHP gera fingerprint canonico igual ao root a partir de ID, instante, slug, dominio, ambiente e nomes ordenados. Consulta status autenticado por slug em lotes de 20, compara fingerprint, valida estado e etapa, nunca confia em retry enviado pelo browser. Cadastro inicial somente draft; retry somente falha comprovada ou cadastro incompleto sem journal. Teste PHP de interoperabilidade com hash fixo; falta rota TOTP e tela. Sem mudancas remotas.

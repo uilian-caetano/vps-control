@@ -7,6 +7,7 @@ $token=html($session['csrf_token']);
 $name=html($session['username']);
 $sites=SiteInventory::list($database);
 $tlsStatus=$tab==='sites'?\VpsControl\SiteDataJobs::tlsStatus($database,$sites):[];
+$publicationStatus=$tab==='sites'?\VpsControl\SiteDataJobs::publicationStatus($database,$sites):[];
 $tabs=['sites'=>'Sites','domains'=>'Domínios','files'=>'Arquivos','sqlite'=>'Bancos de dados','python'=>'Python','cloudflare'=>'Cloudflare'];
 $states=['draft'=>'Rascunho','reserved'=>'Conta criada','active'=>'Publicado'];
 $release=html(panelReleaseLabel());
@@ -31,31 +32,32 @@ $release=html(panelReleaseLabel());
 <label>Endereço <input name="domain" required maxlength="253" placeholder="exemplo.com.br ou loja.exemplo.com.br"></label>
 <details><summary>Opções avançadas (opcional)</summary><label>Nome interno <input name="slug" maxlength="20" pattern="[a-z][a-z0-9-]{1,18}[a-z0-9]" placeholder="Deixe vazio para gerar automaticamente"></label>
 <label>Ambiente <select name="visibility"><option value="public">Público</option><option value="local">Teste local (.test)</option></select></label></details>
-<button>Adicionar site</button></form><p class="muted">O cadastro cria um rascunho. Não altera DNS nem configura SSL.</p></article>
-<article><h2>Meus sites</h2><?php if (!$sites): ?><p class="muted">Nenhum site cadastrado.</p><?php else: ?><div class="table-wrap"><table><thead><tr><th>Endereço</th><th>Nome interno</th><th>Ambiente</th><th>Estado</th><th>SSL</th></tr></thead><tbody>
-<?php foreach($sites as $s): ?><tr><td><?= html($s['primary_domain']) ?></td><td><?= html($s['slug']) ?></td><td><?= (int)$s['local_only']===1?'Teste local':'Público' ?></td><td><span class="badge <?= html($s['state']) ?>"><?= html($states[$s['state']]??$s['state']) ?></span></td><td><?php $ssl=$tlsStatus[$s['slug']]??null; if ($ssl): ?><span class="badge <?= $ssl['expires_at']>time()?'active':'reserved' ?>"><?= $ssl['expires_at']>time()?'Verificado':'Expirado' ?></span><br><small>Validade: <?= html(gmdate('d/m/Y',$ssl['expires_at'])) ?> · verificado <?= html(gmdate('d/m/Y',$ssl['checked_at'])) ?> UTC</small><?php elseif($s['state']==='active'&&(int)$s['local_only']===0): ?>Não verificado<?php else: ?>—<?php endif ?></td></tr><?php endforeach ?></tbody></table></div><?php endif ?></article>
-<article id="hospedagem"><h2>Preparar e publicar</h2>
+<label><input type="checkbox" name="confirm" value="yes" required> Confirmo a criação e publicação deste endereço.</label>
+<label>Código do autenticador <input name="code" inputmode="numeric" required maxlength="6" pattern="[0-9]{6}" autocomplete="one-time-code"></label>
+<button>Adicionar site</button></form><p class="muted">A conta isolada e a pasta serão criadas automaticamente. Para sites públicos, o painel configura o DNS, publica HTTP e ativa SSL quando a zona e os componentes estiverem disponíveis. O teste local não altera DNS.</p></article>
+<article id="hospedagem"><h2>Meus sites</h2>
 <?php
-$job=$_GET['hosting_job']??null;$proof=$_GET['hosting_proof']??null;
+$job=$_GET['hosting_job']??null;$proof=$_GET['hosting_proof']??null;$queueBusy=false;
 if ($job!==null||$proof!==null) {
     try {
         $state=\VpsControl\SiteDataJobs::hostingStatus($job,$proof,$session);
-        $label=['queued'=>'Na fila','running'=>'Em execução','done'=>'Concluído','failed'=>'Recusado','review'=>'Revisão necessária','unknown'=>'Indisponível'][$state];
+        $label=['queued'=>'Na fila','running'=>'Em execução','done'=>'Concluído','failed'=>'Falha; tente novamente','review'=>'Revisão necessária','unknown'=>'Indisponível'][$state];
+        $queueBusy=in_array($state,['queued','running'],true);
         echo '<p role="status">'.html($label).'</p>';
-        if (in_array($state,['queued','running'],true)) echo '<p><a href="/sites?tab=sites&amp;hosting_job='.html($job).'&amp;hosting_proof='.html($proof).'#hospedagem">Atualizar estado</a></p>';
+        if ($queueBusy) echo '<p><a href="/sites?tab=sites&amp;hosting_job='.html($job).'&amp;hosting_proof='.html($proof).'#hospedagem">Atualizar estado</a></p>';
     } catch(Throwable) { echo '<p role="status">Consulta indisponível.</p>'; }
 }
-$reserve=array_filter($sites,static fn($s)=>$s['state']==='draft');
-$activate=array_filter($sites,static fn($s)=>$s['state']==='reserved'&&(int)$s['local_only']===0);
-$tls=array_filter($sites,static fn($s)=>$s['state']==='active'&&(int)$s['local_only']===0);
+$steps=['starting'=>'Preparando','reserve'=>'Criando conta e pasta','dns'=>'Configurando DNS','http'=>'Publicando HTTP','ssl'=>'Ativando SSL','complete'=>'Concluído'];
 ?>
-<p class="muted">Crie a conta do site primeiro. Depois publique por HTTP se o DNS já aponta para este servidor.</p>
-<?php foreach (['reserve'=>[$reserve,'Criar conta do site (isolada)'],'dns-create'=>[$activate,'Configurar DNS na Cloudflare'],'activate'=>[$activate,'Publicar site (HTTP)'],'tls-enable'=>[$tls,'Ativar SSL (HTTPS)']] as $action=>[$choices,$label]): if(!$choices) continue; ?>
-<details><summary><?= html($label) ?></summary><?php if($action==='dns-create'): ?><p class="muted">Somente endereços autorizados no servidor. Cria registros A/AAAA ausentes, sem substituir DNS existente. Requer integração Cloudflare configurada pelo administrador do servidor.</p><?php elseif($action==='tls-enable'): ?><p class="muted">Valida DNS, certificado e acesso HTTPS. Requer Certbot e conta ACME configurados.</p><?php endif ?><form method="post" action="/sites?tab=sites"><input type="hidden" name="csrf" value="<?= $token ?>"><input type="hidden" name="operation" value="hosting.submit"><input type="hidden" name="action" value="<?= $action ?>">
-<label>Site <select name="slug" required><?php foreach($choices as $s): ?><option value="<?= html($s['slug']) ?>"><?= html($s['primary_domain']) ?></option><?php endforeach ?></select></label>
-<label><input type="checkbox" name="confirm" value="yes" required> Confirmo esta operação.</label><label>Código do autenticador <input name="code" inputmode="numeric" required maxlength="6" pattern="[0-9]{6}" autocomplete="one-time-code"></label><button><?= html($label) ?></button></form></details>
-<?php endforeach; if(!$reserve&&!$activate&&!$tls): ?><p>Nenhum site aguardando esta etapa.</p><?php endif ?>
-</article>
+<p class="muted"><a href="/sites?tab=sites#hospedagem">Atualizar status</a> · A renovação SSL é automática nos sites com certificado verificado.</p>
+<?php if (!$sites): ?><p class="muted">Nenhum site cadastrado.</p><?php else: ?><div class="table-wrap"><table><thead><tr><th>Endereço</th><th>Pasta pública</th><th>Ambiente</th><th>Publicação</th><th>SSL</th><th>Ações</th></tr></thead><tbody>
+<?php foreach($sites as $s):
+$local=(int)$s['local_only']===1;$pub=$publicationStatus[$s['slug']]??null;$ssl=$tlsStatus[$s['slug']]??null;
+$validSsl=$ssl!==null&&$ssl['expires_at']>time();$status=$pub['status']??null;
+$label=$pub?match($status){'done'=>$local?'Conta preparada':($validSsl?'Publicado com SSL':'Publicado (SSL não verificado)'),'running'=>$steps[$pub['stage']],'failed'=>'Falha: '.$steps[$pub['stage']],'review'=>'Revisão necessária: '.$steps[$pub['stage']],default=>'Indisponível'}:($s['state']==='draft'?'Aguardando publicação':($s['state']==='active'?($validSsl?'Publicado com SSL':'SSL não verificado'):($local?'Conta preparada':'Aguardando publicação')));
+$retry=!$queueBusy&&($status==='failed'||($status===null&&($s['state']==='draft'||($s['state']==='reserved'&&!$local)||($s['state']==='active'&&!$local&&!$validSsl))));
+?><tr><td><?php if($validSsl): ?><a href="<?= html('https://'.$s['primary_domain'].'/') ?>" target="_blank" rel="noopener noreferrer"><?= html($s['primary_domain']) ?></a><?php else: ?><?= html($s['primary_domain']) ?><?php endif ?></td><td><?php if($s['state']!=='draft'): ?><small><?= html('/srv/vps-control/sites/'.$s['slug'].'/public') ?></small><?php else: ?>Aguardando criação<?php endif ?></td><td><?= $local?'Teste local':'Público' ?></td><td><span class="badge <?= $status==='done'||$validSsl?'active':'reserved' ?>"><?= html($label) ?></span><?php if($pub): ?><br><small><?= html(gmdate('d/m/Y H:i',$pub['updated_at'])) ?> UTC</small><?php endif ?></td><td><?php if ($ssl): ?><span class="badge <?= $validSsl?'active':'reserved' ?>"><?= $validSsl?'Verificado':'Expirado' ?></span><br><small>Validade: <?= html(gmdate('d/m/Y',$ssl['expires_at'])) ?></small><?php elseif(!$local&&$s['state']==='active'): ?>Não verificado<?php else: ?>-<?php endif ?></td><td>
+<?php if($retry): ?><details><summary>Tentar novamente</summary><form method="post" action="/sites?tab=sites"><input type="hidden" name="csrf" value="<?= $token ?>"><input type="hidden" name="operation" value="hosting.submit"><input type="hidden" name="action" value="publish"><input type="hidden" name="slug" value="<?= html($s['slug']) ?>"><label><input type="checkbox" name="confirm" value="yes" required> Confirmo a tentativa</label><label>Código 2FA <input name="code" inputmode="numeric" required maxlength="6" pattern="[0-9]{6}" autocomplete="one-time-code"></label><button>Tentar novamente</button></form></details><?php elseif($status==='review'): ?><small>Confira a revisão antes de repetir.</small><?php else: ?>-<?php endif ?></td></tr><?php endforeach ?></tbody></table></div><?php endif ?></article>
 <?php elseif($tab==='cloudflare'): ?>
 <article id="hospedagem"><h2>Integração Cloudflare</h2>
 <p class="muted">Configure somente a zona do site de teste ou hospedagem aprovado. Use um token de API limitado à zona, com DNS Edit e Zone Read. Nunca use a chave global.</p>

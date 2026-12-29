@@ -412,7 +412,10 @@ function authRequest(string $path, string $method): void
         if (($_POST['operation']??null)==='hosting.submit') {
             try {
                 $configure=($_POST['action']??null)==='dns-configure';
-                if (!$configure) $params=\VpsControl\SiteDataJobs::hostingParams($connection,$_POST);
+                if (!$configure) {
+                    if (($_POST['action']??null)!=='publish'||!is_string($_POST['slug']??null)) throw new DomainException();
+                    $params=\VpsControl\SiteDataJobs::publicationParams($connection,$_POST['slug'],false);
+                }
                 if (($_POST['confirm']??null)!=='yes') throw new DomainException();
                 if (temporarilyLimited($limits->factor($session['username'],$origin,$now,(int)$session['administrator_id']))) return;
                 $code=$_POST['code']??null;
@@ -500,6 +503,15 @@ function authRequest(string $path, string $method): void
             $domain=strtolower(trim($domain));
             if ($type==='subdomain' && count(explode('.',$domain))<3) throw new DomainException();
             if (trim($slug)==='') $slug=SiteInventory::suggestSlug($connection,$domain,$visibility==='local');
+            SiteInventory::slug($slug);SiteInventory::domain($domain,$visibility==='local');
+            if (($_POST['confirm']??null)!=='yes') {
+                sitesPage($connection,$session,'Confirme a criacao e publicacao do site.',400);return;
+            }
+            if (temporarilyLimited($limits->factor($session['username'],$origin,$now,(int)$session['administrator_id']))) return;
+            $code=$_POST['code']??null;
+            if (!is_string($code)||!preg_match('/\A[0-9]{6}\z/D',$code)||!$mfa->authorizeComponent($session,$code,$now)) {
+                sitesPage($connection,$session,'TOTP inválido ou reutilizado.',401);return;
+            }
             SiteInventory::register($connection, $slug, $domain, $visibility==='local', (int) $session['administrator_id'], $now);
         } catch (DomainException) {
             sitesPage($connection, $session, 'Endereço ou nome interno inválido. Informe o domínio completo, sem https://.', 400);
@@ -511,7 +523,15 @@ function authRequest(string $path, string $method): void
             sitesPage($connection, $session, 'Identificador ou domínio já cadastrado.', 409);
             return;
         }
-        redirectTo('/sites');
+        try {
+            $params=\VpsControl\SiteDataJobs::publicationParams($connection,$slug,true);
+            $job=\VpsControl\SiteDataJobs::hostingSubmit($params);
+            error_log('VPS Control: hosting administrator='.(int)$session['administrator_id'].' job='.$job.' action=publish slug='.$slug);
+            redirectTo('/sites?tab=sites&hosting_job='.$job.'&hosting_proof='.\VpsControl\SiteDataJobs::hostingProof($job,$session).'#hospedagem');
+        } catch (Throwable) {
+            // The inventory record is preserved if the worker is unavailable.
+            sitesPage($connection,$session,'Site cadastrado. Publicação ainda não iniciada; use Tentar novamente.',409);
+        }
         return;
     }
 
