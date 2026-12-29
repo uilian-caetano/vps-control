@@ -239,6 +239,14 @@ def validate_site_data(p):
 
 
 def validate_hosting(params):
+    if not isinstance(params,dict):return False
+    if params.get("action")=="dns-zone-enable":return set(params)=={"action"}
+    if params.get("action")=="dns-zone-configure":
+        return (set(params)=={"action","zone_name","zone_id","ciphertext"}
+                and isinstance(params["zone_name"],str) and 1<=len(params["zone_name"])<=253
+                and re.fullmatch(r"[a-z0-9.-]+",params["zone_name"]) is not None
+                and isinstance(params["zone_id"],str) and re.fullmatch(r"[a-f0-9]{32}",params["zone_id"]) is not None
+                and isinstance(params["ciphertext"],str) and re.fullmatch(r"[A-Za-z0-9+/]{512}",params["ciphertext"]) is not None)
     if (not isinstance(params,dict) or not isinstance(params.get("slug"),str)
             or not re.fullmatch(r"[a-z][a-z0-9-]{1,18}[a-z0-9]",params["slug"])
             or not isinstance(params.get("action"),str)):
@@ -401,6 +409,39 @@ def hosting_publication_status(slugs):
     return {"sites":result}
 
 
+def zone_metadata(value):
+    if not isinstance(value,list) or len(value)>50:return None
+    ids=set();names=set();result=[]
+    for item in value:
+        if (not isinstance(item,dict) or set(item)!={"zone_id","zone_name","mode","legacy"}
+                or not isinstance(item["zone_id"],str) or re.fullmatch(r"[a-f0-9]{32}",item["zone_id"]) is None
+                or not isinstance(item["zone_name"],str) or not 1<=len(item["zone_name"])<=253
+                or re.fullmatch(r"[a-z0-9.-]+",item["zone_name"]) is None
+                or item["mode"] not in ("zone","allowlist") or type(item["legacy"]) is not bool
+                or item["zone_id"] in ids or item["zone_name"] in names):return None
+        ids.add(item["zone_id"]);names.add(item["zone_name"]);result.append(item)
+    return result
+
+
+def hosting_zones(offset):
+    root=HOSTING_RESULTS/"zone-status"
+    try:
+        for path in (HOSTING_RESULTS,root):
+            info=path.lstat()
+            if not stat.S_ISDIR(info.st_mode) or info.st_uid!=0 or info.st_gid!=os.getegid() or stat.S_IMODE(info.st_mode)!=0o750:
+                return {"zones":[],"next":None,"available":False}
+        fd=os.open(root/"registry.json",os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK)
+        with os.fdopen(fd) as source:
+            info=os.fstat(source.fileno())
+            if (not stat.S_ISREG(info.st_mode) or info.st_uid!=0 or info.st_gid!=os.getegid() or info.st_nlink!=1
+                    or stat.S_IMODE(info.st_mode)!=0o640 or not 0<info.st_size<=32768):raise ValueError("unsafe registry status")
+            records=zone_metadata(json.load(source))
+            if records is None:raise ValueError("invalid registry status")
+        page=records[offset:offset+15]
+        return {"zones":page,"next":offset+len(page) if offset+len(page)<len(records) else None,"available":True}
+    except (OSError,ValueError):return {"zones":[],"next":None,"available":False}
+
+
 def parse_request(frame):
     """Return the validated correlation ID and the outcome to send."""
     try:
@@ -425,6 +466,9 @@ def parse_request(frame):
         return request_id, "invalid_request"
     if request["operation"] == "hosting.submit":
         return request_id, "hosting_submit" if validate_hosting(request["params"]) else "invalid_request"
+    if request["operation"] == "hosting.zones":
+        p=request["params"]
+        return request_id,"hosting_zones" if set(p)=={"offset"} and type(p["offset"]) is int and 0<=p["offset"]<=50 else "invalid_request"
     if request["operation"] == "hosting.publication-status":
         return request_id,"hosting_publication_status" if valid_tls_slugs(request["params"]) and len(request["params"]["slugs"])<=20 else "invalid_request"
     if request["operation"] == "hosting.tls-status":
@@ -510,6 +554,7 @@ def handle_connection(conn, allowed_uid, deadline):
             hosting_query = outcome == "hosting_status"
             hosting_tls_query = outcome == "hosting_tls_status"
             hosting_publication_query=outcome=="hosting_publication_status"
+            zones_query=outcome=="hosting_zones"
             data_submit = outcome == "data_submit"
             data_query = outcome == "data_status"
             component_prepare = outcome == "component_prepare"
@@ -525,9 +570,11 @@ def handle_connection(conn, allowed_uid, deadline):
                 operation = "hosting.tls-status"
             if hosting_publication_query:
                 operation = "hosting.publication-status"
+            if zones_query:
+                operation="hosting.zones"
             if data_submit or data_query:
                 operation = "site.data.submit" if data_submit else "site.data.status"
-            if outcome in ("inventory", "activation", "status", "component_prepare", "component_status", "data_submit", "data_status", "hosting_submit", "hosting_status", "hosting_tls_status", "hosting_publication_status"):
+            if outcome in ("inventory", "activation", "status", "component_prepare", "component_status", "data_submit", "data_status", "hosting_submit", "hosting_status", "hosting_tls_status", "hosting_publication_status", "hosting_zones"):
                 outcome = "ok"
             response = {"version": VERSION, "request_id": request_id, "ok": outcome == "ok"}
             if outcome == "ok":
@@ -548,6 +595,8 @@ def handle_connection(conn, allowed_uid, deadline):
                     response["result"] = hosting_tls_status(json.loads(frame)["params"]["slugs"])
                 if hosting_publication_query:
                     response["result"]=hosting_publication_status(json.loads(frame)["params"]["slugs"])
+                if zones_query:
+                    response["result"]=hosting_zones(json.loads(frame)["params"]["offset"])
                 if data_submit:
                     response["result"] = queue_site_data(request_id,json.loads(frame)["params"])
                 if data_query:

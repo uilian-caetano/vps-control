@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Fila e status das zonas DNS - build 000133
+
+Registro de zona sem slug por envelope cifrado; promocao explicita do token legado por acao fixa sem transmitir credencial. Worker root verifica/escreve registry e projeta somente nome, ID, modo e legado (consulta paginada max15 por agente), sem ler tokens de outras zonas. Testes de protocolo; falta UI/rota TOTP, e homologacao sem ampliar legado QA automaticamente. Sem alteracao real.
+
 ## Registro privado de zonas e continuidade Git - build 000132
 
 QA 000131 quatro suites PR/base push aprovados, pacote CI verificado e instalado 13:10; backup e dois HTTPS preservados. Cadastro local descartavel dotqa-publish01.test job 375a4236-141f-4007-b238-75837abfac97 concluiu, conta/pasta/UID e status confirmados, sem DNS/TLS. Registro root 0700 de zonas Cloudflare, token/config 0600 por ID, selecao zona mais especifica, legado intacto; promocao de allowlist explicitamente autoriza zona e reusa token sem copia. Testes sinteticos, falta contrato criptografado/worker/UI. Pedido 13:09: ao concluir etapas, continuidade Git/cloud sem PC, decisao 016 registrada.

@@ -90,6 +90,21 @@ class ProtocolTests(unittest.TestCase):
         self.assertEqual(server.parse_request(wire(request)),(REQUEST_ID,"hosting_status"))
         self.assertEqual(server.parse_request(wire(request|{"params":{"id":"../secret"}})),(REQUEST_ID,"invalid_request"))
 
+    def test_zone_protocol_no_site_or_plain_token(self):
+        p={"action":"dns-zone-configure","zone_name":"example.net","zone_id":"a"*32,"ciphertext":"A"*512}
+        req=PING|{"operation":"hosting.submit","params":p}
+        self.assertEqual(server.parse_request(wire(req)),(REQUEST_ID,"hosting_submit"))
+        self.assertEqual(server.parse_request(wire(req|{"params":{"action":"dns-zone-enable"}})),(REQUEST_ID,"hosting_submit"))
+        for bad in (p|{"token":"secret"},p|{"slug":"sample"},p|{"ciphertext":"secret"},p|{"zone_id":"bad"}):
+            self.assertEqual(server.parse_request(wire(req|{"params":bad})),(REQUEST_ID,"invalid_request"))
+        query=PING|{"operation":"hosting.zones","params":{"offset":0}}
+        self.assertEqual(server.parse_request(wire(query)),(REQUEST_ID,"hosting_zones"))
+        self.assertEqual(server.parse_request(wire(query|{"params":{"offset":True}})),(REQUEST_ID,"invalid_request"))
+        zone={"zone_id":"a"*32,"zone_name":"example.net","mode":"zone","legacy":False}
+        self.assertEqual(server.zone_metadata([zone]),[zone])
+        self.assertIsNone(server.zone_metadata([zone|{"token":"secret"}]))
+        self.assertIsNone(server.zone_metadata([zone,zone]))
+
     def test_publication_request_fingerprint_and_retry(self):
         params={"slug":"sample","action":"publish","fingerprint":"a"*64,"retry":False}
         request=PING|{"operation":"hosting.submit","params":params}

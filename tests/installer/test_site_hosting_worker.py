@@ -43,6 +43,15 @@ class HostingWorkerTests(unittest.TestCase):
             self.assertEqual(run.call_args.kwargs["stdout"],subprocess.DEVNULL)
             self.assertEqual(run.call_args.kwargs["stderr"],subprocess.DEVNULL)
 
+    def test_zone_commands_encrypted_input(self):
+        p={"action":"dns-zone-configure","zone_name":"example.net","zone_id":"a"*32,"ciphertext":"A"*512}
+        with patch.object(worker.subprocess,"run") as run:
+            worker.execute(p)
+            args=run.call_args.args[0];self.assertTrue(args[3].endswith("/site_cloudflare_registry.py"))
+            self.assertEqual(args[4:],["configure-envelope","--confirm"])
+            self.assertEqual(json.loads(run.call_args.kwargs["input"]),p)
+        self.assertEqual(worker.command({"action":"dns-zone-enable"})[4:],["promote-legacy","--confirm"])
+
     def test_publication_command_contract(self):
         job="4a1be4bf-8a33-4511-82fa-e9b6ce567193"
         p={"slug":"sample","action":"publish","fingerprint":"a"*64,"retry":True}

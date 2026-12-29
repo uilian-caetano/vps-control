@@ -11,7 +11,7 @@ import time
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from server import HOSTING_RESULTS, COMPONENT_QUEUE, JOB_ID, validate_hosting, publication_metadata
+from server import HOSTING_RESULTS, COMPONENT_QUEUE, JOB_ID, validate_hosting, publication_metadata, zone_metadata
 from site_data_worker import publish, read_request
 
 STATE = HOSTING_RESULTS
@@ -24,6 +24,9 @@ def command(params):
     if not validate_hosting(params) or params["action"]=="publish":
         raise ValueError("invalid single-stage hosting request")
     base = ROOT / "installer/debian"
+    if params["action"] in ("dns-zone-configure","dns-zone-enable"):
+        mode="configure-envelope" if params["action"]=="dns-zone-configure" else "promote-legacy"
+        return ["/usr/bin/python3","-I","-B",str(base/"site_cloudflare_registry.py"),mode,"--confirm"]
     slug = params["slug"]
     if params["action"] == "reserve":
         return ["/usr/bin/python3", "-I", "-B", str(base/"bind_site_inventory.py"), "reserve", slug]
@@ -52,7 +55,7 @@ def execute(params):
         # Ciphertext only is written to stdin; credentials never enter argv,
         # stdout, stderr, request logs or the unprivileged queue in plaintext.
         input_options = ({"input":json.dumps(params,separators=(",",":")).encode("ascii")}
-                         if params["action"]=="dns-configure" else {"stdin":subprocess.DEVNULL})
+                         if params["action"] in ("dns-configure","dns-zone-configure") else {"stdin":subprocess.DEVNULL})
         subprocess.run(args, **input_options, stdout=subprocess.DEVNULL,
                        stderr=subprocess.DEVNULL, check=True, timeout=180, env=ENV)
     finally:
@@ -160,6 +163,7 @@ def process(path, uid):
         else:
             publish(result,{"status":"running"})
             execute(params);value={"status":"done"}
+            if params["action"] in ("dns-zone-configure","dns-zone-enable","dns-configure"):refresh_zones()
     except (OSError,ValueError,RuntimeError,subprocess.SubprocessError) as exc:
         if os.path.lexists(result):value={"status":"review"}
         print("hosting job",job,type(exc).__name__,flush=True)
@@ -170,6 +174,36 @@ def process(path, uid):
     print("hosting job",job,value["status"],flush=True)
 
 
+def refresh_zones():
+    """Safe projection of root registry, no provider calls or token reads."""
+    try:
+        command=["/usr/bin/python3","-I","-B",str(ROOT/"installer/debian/site_cloudflare_registry.py"),"summary","--confirm"]
+        call=subprocess.run(command,stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,check=True,timeout=8,env=ENV)
+        if len(call.stdout)>32768:raise ValueError("zone summary too large")
+        value=zone_metadata(json.loads(call.stdout))
+        if value is None:raise ValueError("invalid zone list")
+        root=STATE/"zone-status"
+        try:root.mkdir(mode=0o750)
+        except FileExistsError:pass
+        else:root.chmod(0o750)
+        info=root.lstat()
+        if not stat.S_ISDIR(info.st_mode) or info.st_uid!=os.geteuid() or info.st_gid!=os.getegid() or stat.S_IMODE(info.st_mode)!=0o750:
+            raise ValueError("unsafe zone status directory")
+        path=root/"registry.json"
+        if os.path.lexists(path):
+            fd=os.open(path,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK)
+            with os.fdopen(fd) as file:
+                info=os.fstat(file.fileno())
+                if (not stat.S_ISREG(info.st_mode) or info.st_uid!=os.geteuid() or info.st_gid!=os.getegid() or info.st_nlink!=1
+                        or stat.S_IMODE(info.st_mode)!=0o640 or info.st_size>32768):raise ValueError("unsafe zone status")
+                if json.load(file)==value:return
+        publish(path,value)
+    except (OSError,ValueError,RuntimeError,subprocess.SubprocessError):
+        # A busy maintenance lock must not interrupt independent hosting jobs.
+        # Do not claim any permission change when refresh is not possible.
+        return
+
+
 def main():
     if os.geteuid() != 0 or Path("/proc/1/comm").read_text().strip() != "systemd":
         raise RuntimeError("requires root and systemd")
@@ -178,6 +212,7 @@ def main():
     if (not stat.S_ISDIR(info.st_mode) or info.st_uid != 0 or info.st_gid != agent.pw_gid
             or info.st_mode & 0o027):
         raise RuntimeError("unsafe holding directory")
+    refresh_zones()
     if not QUEUE.exists():
         return
     info = QUEUE.lstat()

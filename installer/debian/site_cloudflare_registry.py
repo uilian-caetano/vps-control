@@ -8,7 +8,10 @@ import os
 from pathlib import Path
 import stat
 import tempfile
+import sys
 from contextlib import contextmanager
+
+if __name__=="__main__":sys.path.insert(0,str(Path(__file__).resolve().parent))
 
 from site_cloudflare import Cloudflare
 from site_cloudflare_zone_policy import ID,ZonePolicy,select_zone
@@ -121,3 +124,32 @@ def promote_legacy(*,base=BASE,client_type=Cloudflare):
     create(previous,(json.dumps(config,sort_keys=True)+"\n").encode("ascii"),0o600);sync_directory(history)
     journal(config_path,new)
     return ZonePolicy.parse(new)
+
+
+def configure_envelope(value):
+    from cloudflare_ingress import decrypt
+    require(isinstance(value,dict) and set(value)=={"action","zone_name","zone_id","ciphertext"}
+            and value["action"]=="dns-zone-configure" and isinstance(value["ciphertext"],str)
+            and len(value["ciphertext"])==512,"pedido de zona invalido")
+    # decrypt enforces exact encrypted envelope syntax and bounded token.
+    token=decrypt(value["ciphertext"])
+    return save_zone(value["zone_name"],value["zone_id"],token)
+
+
+def main():
+    import argparse,sys
+    sys.path.insert(0,str(Path(__file__).resolve().parent))
+    parser=argparse.ArgumentParser();parser.add_argument("action",choices=("summary","configure-envelope","promote-legacy"))
+    parser.add_argument("--confirm",action="store_true");args=parser.parse_args()
+    if not args.confirm or os.geteuid()!=0:parser.error("confirmacao root obrigatoria")
+    try:
+        with maintenance():
+            if args.action=="summary":print(json.dumps(summary(),separators=(",",":")))
+            elif args.action=="configure-envelope":
+                payload=sys.stdin.buffer.read(8193);require(len(payload)<=8192,"pedido de zona grande")
+                configure_envelope(json.loads(payload));print("OK zona configurada")
+            else:promote_legacy();print("OK zona legada autorizada")
+    except (OSError,ValueError,RuntimeError):sys.exit("FALHA: operacao de zona recusada")
+
+
+if __name__=="__main__":main()
