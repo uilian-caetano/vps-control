@@ -86,6 +86,36 @@ if ($job!==null):
 <h3>Preparar componente opcional</h3>
 <p>Instala somente os pacotes autorizados. Não ativa aplicações ou serviços; novas unidades permanecem mascaradas. Configuração existente ou parcial requer revisão manual. Exige capacidade livre, confirmação e snapshot.</p>
 <h3>Manutenção revisada: Python ou SFTP por senha</h3>
+<?php
+require_once __DIR__.'/../app/DisplayTime.php';
+$overview=\VpsControl\ComponentJobs::overview();
+$summaryLabels=['running'=>'Em manutenção','plan'=>'Plano pronto para revisar','prepared'=>'Pacotes preparados',
+    'sftp-ready'=>'Homologado','python-ready'=>'Homologado','refused'=>'Recusado','review'=>'Revisão necessária'];
+$summaryActions=['plan'=>'Verificação do plano','apply'=>'Preparação dos pacotes','sftp-smoke'=>'Homologação SFTP','python-smoke'=>'Homologação Python'];
+$summaryReasons=['request'=>'Pedido inválido','queue'=>'Outra operação está na fila','window'=>'A atualização automática está próxima; aguarde',
+    'capacity'=>'Memória ou disco insuficiente','packages'=>'Pacotes ausentes, parciais ou já instalados','plan'=>'Plano APT não comprovado',
+    'stale-plan'=>'O plano mudou; simule novamente','prior-review'=>'Uma operação anterior exige revisão','release'=>'Versões ativa/rollback incompatíveis',
+    'ssh'=>'SSH administrativo não comprovado','services'=>'Saúde dos serviços não comprovada','pam'=>'PAM dedicado não comprovado',
+    'schema'=>'Inventário Python ainda não preparado','sftp-preflight'=>'Pré-requisito SFTP ou conta ativa','python-preflight'=>'Pré-requisito Python não comprovado',
+    'apply'=>'Instalação dos pacotes não comprovada','sftp-smoke'=>'Ensaio SFTP interrompido','python-smoke'=>'Ensaio Python interrompido',
+    'retention'=>'Histórico de operações exige revisão','unknown'=>'Operação não comprovada'];
+?>
+<section aria-label="Estado dos componentes de hospedagem">
+<p><b>SFTP por senha:</b> <?= html($states['sftp-password']??'Indeterminado') ?> · <?= ($overview['sftp_ready']??false)?'Homologado (local)':'Ainda não homologado' ?></p>
+<p><b>Python:</b> <?= html($states['python']??'Indeterminado') ?> · <?= ($overview['python_ready']??false)?'Homologado':'Ainda não homologado' ?></p>
+<?php if(($overview['available']??false)===true): ?>
+<?php if($overview['blocked']): ?><p class="warn" role="alert">Uma manutenção anterior exige revisão. Não repita operações de instalação ou homologação.</p><?php endif ?>
+<?php if($overview['pending_age']!==null): ?><p role="status">Pedido na fila há <?= (int)$overview['pending_age'] ?> s. <?= $overview['pending_age']>=120?'A fila está demorando; não envie novamente.':'Aguarde a conclusão.' ?></p><?php endif ?>
+<?php foreach($overview['last'] as $component=>$row): ?>
+<p><b><?= $component==='python'?'Python':'SFTP por senha' ?></b> · <?= html($summaryActions[$row['action']]) ?>: <?= html($summaryLabels[$row['status']]) ?>
+<?php if($row['reason']!==null): ?> · <?= html($summaryReasons[$row['reason']]??'Revisão necessária') ?><?php endif ?>
+<br><small><?= html(\VpsControl\DisplayTime::format('d/m H:i',$row['checked_at'])) ?> (Brasília)</small>
+<?php if(in_array($row['status'],['plan','running'],true)): ?>
+<a href="/admin?maintenance_job=<?= html($row['job']) ?>&amp;proof=<?= html(\VpsControl\ComponentJobs::proof($row['job'],$session)) ?>#maintenance-result"><?= $row['status']==='plan'?'Reabrir plano':'Acompanhar pedido' ?></a>
+<?php endif ?></p>
+<?php endforeach ?>
+<?php else: ?><p class="muted">Consulta de histórico indisponível nesta versão. Confira o resultado da operação atual abaixo.</p><?php endif ?>
+</section>
 <p>Primeiro simule o plano de pacotes e versões. A instalação só começa após confirmar o plano exato, o snapshot de recuperação e o TOTP. Não inicia aplicações nem abre portas. Uso exclusivo no ambiente de homologação.</p>
 <?php if (isset($_GET['maintenance_error'])): ?><p id="maintenance-error" class="warn" role="alert">Não foi possível iniciar a manutenção. Verifique a fila, o snapshot e simule novamente.</p><?php endif ?>
 <form method="post" action="/admin">

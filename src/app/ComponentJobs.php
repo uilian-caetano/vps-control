@@ -102,6 +102,31 @@ final class ComponentJobs
         return self::request('components.maintenance',['action'=>'python-smoke','component'=>'python','snapshot'=>true]);
     }
 
+    public static function overview(): array
+    {
+        try {$value=self::request('components.dependencies',[],true);}
+        catch (\Throwable) {return ['available'=>false];}
+        if (($value['available']??null)!==true||!is_bool($value['blocked']??null)
+            ||!array_key_exists('pending_age',$value)||($value['pending_age']!==null&&(!is_int($value['pending_age'])||$value['pending_age']<0||$value['pending_age']>86400))
+            ||!is_array($value['last']??null)||!is_bool($value['sftp_ready']??null)||!is_bool($value['python_ready']??null))
+            return ['available'=>false];
+        $last=[];
+        foreach (['python','sftp-password'] as $component) {
+            $row=$value['last'][$component]??null;
+            if (!is_array($row)||($row['component']??null)!==$component
+                ||!is_string($row['job']??null)||!preg_match('/\A[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\z/D',$row['job'])
+                ||!in_array($row['action']??null,['plan','apply','sftp-smoke','python-smoke'],true)
+                ||!in_array($row['status']??null,['running','plan','prepared','sftp-ready','python-ready','refused','review'],true)
+                ||!is_int($row['checked_at']??null)||$row['checked_at']<=0||$row['checked_at']>time()+300) continue;
+            $reason=$row['reason']??null;
+            if ($reason!==null&&!in_array($reason,['request','queue','window','capacity','packages','plan','stale-plan','prior-review','release','ssh','services','pam','schema','sftp-preflight','python-preflight','apply','sftp-smoke','python-smoke','retention','unknown'],true)) continue;
+            $last[$component]=['component'=>$component,'action'=>$row['action'],'job'=>$row['job'],'status'=>$row['status'],
+                'reason'=>$reason,'checked_at'=>$row['checked_at']];
+        }
+        return ['available'=>true,'blocked'=>$value['blocked'],'pending_age'=>$value['pending_age'],'last'=>$last,
+            'sftp_ready'=>$value['sftp_ready'],'python_ready'=>$value['python_ready']];
+    }
+
     private static function request(string $operation, array $params,bool $detailed=false): string|array
     {
         $socket=@stream_socket_client('unix:///run/vps-control/agent.sock',$errno,$error,0.5);
@@ -109,11 +134,15 @@ final class ComponentJobs
         try {
             stream_set_timeout($socket,2);
             $id=implode('-',array_map(static fn($n)=>bin2hex(random_bytes($n)),[4,2,2,2,6]));
-            $frame=json_encode(['version'=>1,'request_id'=>$id,'operation'=>$operation,'params'=>$params],JSON_THROW_ON_ERROR)."\n";
+            $frame=json_encode(['version'=>1,'request_id'=>$id,'operation'=>$operation,'params'=>$params===[]?(object)[]:$params],JSON_THROW_ON_ERROR)."\n";
             if (fwrite($socket,$frame)!==strlen($frame)) throw new \RuntimeException();
             $reply=json_decode((string)fgets($socket,8193),true,8);
             if (($reply['version']??null)!==1 || ($reply['request_id']??null)!==$id ||
                 ($reply['ok']??false)!==true) throw new \RuntimeException();
+            if ($operation==='components.dependencies') {
+                if (!is_array($reply['result']??null)) throw new \RuntimeException();
+                return $reply['result'];
+            }
             $status=$reply['result']['status']??null;
             if (in_array($operation,['components.prepare','components.maintenance'],true)) {
                 if ($status!=='queued' || ($reply['result']['request_id']??null)!==$id) throw new \RuntimeException();

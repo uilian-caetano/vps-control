@@ -41,6 +41,9 @@ class ProtocolTests(unittest.TestCase):
             self.assertEqual(states["redis"], "masked")
             self.assertEqual(states["nginx"], "active")
             self.assertEqual(states["certbot"], "absent")
+            self.assertEqual(states["sftp-password"],"absent")
+        with patch.object(server.subprocess,"run",return_value=subprocess.CompletedProcess([],1,"libpam-pwdfile installed\n")):
+            self.assertEqual(server.component_inventory()["sftp-password"],"installed")
 
     def test_python_runtime_requires_all_packages(self):
         for installed,expected in (("nginx installed\npython3-venv installed\n","unknown"),
@@ -80,11 +83,21 @@ class ProtocolTests(unittest.TestCase):
             self.assertEqual(server.parse_request(wire(request|{"params":bad})),(REQUEST_ID,"invalid_request"))
         self.assertEqual(server.parse_request(wire(PING|{"operation":"hosting.python-info"})),(REQUEST_ID,"hosting_python_info"))
         self.assertEqual(server.parse_request(wire(PING|{"operation":"hosting.python-info","params":{"override":True}})),(REQUEST_ID,"invalid_request"))
+        self.assertEqual(server.parse_request(wire(PING|{"operation":"components.dependencies"})),(REQUEST_ID,"dependency_overview"))
+        self.assertEqual(server.parse_request(wire(PING|{"operation":"components.dependencies","params":{"job":REQUEST_ID}})),(REQUEST_ID,"invalid_request"))
         value={"component":"python","upgrades":[],"installations":[{"name":"gunicorn","to":"23.0.0-1"}],
                "active_build":197,"rollback_build":196,"approval":"a"*64}
         self.assertEqual(server.dependency_plan(value),value)
         for bad in (value|{"ssh":"secret"},value|{"rollback_build":195},value|{"installations":[{"name":"../bad","to":"1"}]}):
             with self.assertRaises(ValueError):server.dependency_plan(bad)
+
+    def test_dependency_summary_only_fixed_metadata(self):
+        now=100
+        valid={"component":"sftp-password","action":"sftp-smoke","job":REQUEST_ID,"status":"review","reason":"sftp-preflight","checked_at":99}
+        self.assertEqual(server.dependency_summary(valid,"sftp-password",now),valid)
+        for bad in (valid|{"secret":"provider"},valid|{"reason":"arbitrary output"},valid|{"status":"prepared"},
+                    valid|{"reason":None},valid|{"checked_at":1000},valid|{"component":"python"}):
+            self.assertIsNone(server.dependency_summary(bad,"sftp-password",now))
 
     def test_site_data_contract(self):
         valid={"kind":"files","action":"upload","slug":"sample","path":"hello.txt","content":"aGk="}

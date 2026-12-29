@@ -190,7 +190,8 @@ def root_plan(component,job=None):
     if component=='python':
         require(all(by_name(before,n) is None for n in REQUIRED),'Python parcial exige revisao')
         code=r'require $argv[1]; $p=\VpsControl\Capacity::additions(\VpsControl\Capacity::inventory(),["python"]); exit($p["bloqueios"]?1:0);'
-        run('/usr/bin/php8.4','-r',code,str(APP/'src/app/Capacity.php'))
+        try:run('/usr/bin/php8.4','-r',code,str(APP/'src/app/Capacity.php'))
+        except subprocess.CalledProcessError:raise RuntimeError('capacidade Python insuficiente') from None
     units={u:unit_state(u) for u in UNITS[component]}
     require(all(v=='not-found' for v in units.values()),'unidade opcional existente')
     outcome=simulation(component,run(*APT,'-s','install',*PACKAGES[component]),before)

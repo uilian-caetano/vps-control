@@ -110,6 +110,19 @@ class ComponentWorkerTests(unittest.TestCase):
                 verify.assert_called_once_with(job,confirm=True,snapshot_confirmed=True)
             self.assertEqual(json.loads((state/(job+".json")).read_text()),{"status":"python-ready"})
 
+    def test_summary_survives_navigation_and_never_returns_exception_text(self):
+        job="12345678-1234-1234-1234-123456789012"
+        with tempfile.TemporaryDirectory() as tmp:
+            state=Path(tmp);path=state/(job+".component-request")
+            path.write_text(json.dumps({"component":"sftp-password","action":"sftp-smoke","snapshot":True}));path.chmod(0o600)
+            with patch.object(worker,"STATE",state),patch("site_sftp_password_maintenance.preflight",side_effect=RuntimeError("componente PAM SFTP nao preparado")):
+                worker.process(path,os.geteuid())
+            summary=json.loads((state/"dependency-status/sftp-password.json").read_text())
+            self.assertEqual(summary["status"],"refused")
+            self.assertEqual(summary["reason"],"packages")
+            self.assertNotIn("componente PAM",str(summary))
+            self.assertFalse((state/"needs-review").exists())
+
 
 if __name__=="__main__":
     unittest.main()

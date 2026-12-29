@@ -18,7 +18,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "installer/debian"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from prepare_host import APT, ENV, changes, require, run
-from server import validate_dependency_request,dependency_plan
+from server import validate_dependency_request,dependency_plan,dependency_summary,DEPENDENCY_REASONS
 
 QUEUE = Path("/var/lib/vps-control-agent-jobs")
 STATE = Path("/var/lib/vps-control-component-worker")
@@ -143,44 +143,96 @@ def prepare(logdir, component="python"):
         POLICY.unlink()
 
 
+def dependency_reason(error,default):
+    """Never project an exception body, APT output, token or filesystem path."""
+    message=str(error)
+    exact={
+        "fila QA ocupada":"queue","operacoes pendentes":"queue","aguarde proxima atualizacao QA antes do ensaio":"window",
+        "instalação anterior requer revisão":"prior-review","manutencao anterior exige revisao":"prior-review",
+        "plano aprovado mudou":"stale-plan","instalacao parcial/existente exige revisao":"packages",
+        "Python parcial exige revisao":"packages","componente PAM SFTP nao preparado":"packages","prepare os componentes Python":"packages",
+        "capacidade Python insuficiente":"capacity","duas releases compativeis obrigatorias":"release",
+        "release ativa divergente":"release","release rollback divergente":"release","agente ativo diverge da release":"release",
+        "painel local indisponivel":"services","SSH administrativo alterado":"ssh","PAM administrativo divergente":"ssh",
+        "SQLite invalido ou integridade divergente":"schema","colunas inesperadas":"schema",
+        "homologacao exige acessos SFTP retirados":"sftp-preflight","ensaio exige SFTP vazio":"sftp-preflight",
+        "retenção requer revisão":"retention"}
+    return exact.get(message,default if default in DEPENDENCY_REASONS else "unknown")
+
+
+def record_dependency(component,job,status,reason=None):
+    if not isinstance(component,dict) or not validate_dependency_request(component):return
+    value={"component":component["component"],"action":component["action"],"job":job,"status":status,
+           "reason":reason,"checked_at":int(time.time())}
+    require(dependency_summary(value,component["component"],int(time.time())) is not None,"resumo manutencao invalido")
+    folder=STATE/"dependency-status"
+    if not os.path.lexists(folder):
+        folder.mkdir(mode=0o755);folder.chmod(0o755);sync_dir(STATE)
+    info=folder.lstat()
+    require(stat.S_ISDIR(info.st_mode) and info.st_uid==os.geteuid() and stat.S_IMODE(info.st_mode)==0o755,"resumo manutencao inseguro")
+    target=folder/(component["component"]+".json")
+    if os.path.lexists(target):
+        i=target.lstat()
+        require(stat.S_ISREG(i.st_mode) and i.st_uid==os.geteuid() and i.st_nlink==1
+                and stat.S_IMODE(i.st_mode)==0o644 and 0<i.st_size<=2048,"resumo manutencao inseguro")
+    publish(target,value)
+
+
+def safe_summary(component,job,status,reason=None):
+    # A failed diagnostic projection never claims or changes an operation's
+    # real result; the individual job remains the source of truth.
+    try:record_dependency(component,job,status,reason)
+    except (OSError,RuntimeError,ValueError,TypeError):print("component summary unavailable",flush=True)
+
+
 def process(path, uid):
     job = path.name.split(".")[0]
     result = STATE / (job + ".json")
     blocked = STATE / "needs-review"
-    status = "refused"
+    status = "refused";component=None;reason="request"
     if result.exists():
         previous = json.loads(result.read_text())
         status = "review" if previous.get("status") == "running" else previous
+        try:component=read_request(path,uid)
+        except (OSError,RuntimeError,ValueError):pass
+        reason="prior-review"
     else:
         try:
             component = read_request(path, uid)
             maintenance=isinstance(component,dict)
             if maintenance and component["action"]=="plan":
+                reason="plan"
                 from site_dependency_maintenance import root_plan,safe_public_plan
                 # Main already holds install/panel locks; plan is read only.
                 value=safe_public_plan(root_plan(component["component"],job))
                 status={"status":"plan","plan":dependency_plan(value)}
                 publish(result,status)
+                safe_summary(component,job,"plan")
                 path.unlink(missing_ok=True)
                 print("component plan",job,"ready",flush=True)
                 return
             if blocked.exists():
                 status = "review"
+                reason="prior-review"
                 raise RuntimeError("instalação anterior requer revisão")
             if maintenance:
                 # A stale plan is rejected before creating a review marker
                 # or touching packages. The executor revalidates it again.
                 if component["action"]=="sftp-smoke":
+                    reason="sftp-preflight"
                     from site_sftp_password_maintenance import preflight
                     preflight(job,confirm=True,snapshot_confirmed=component["snapshot"])
                 elif component["action"]=="python-smoke":
+                    reason="python-preflight"
                     from site_python_qa_smoke import preflight
                     preflight(job,confirm=True,snapshot_confirmed=component["snapshot"])
                 else:
+                    reason="stale-plan"
                     from site_dependency_maintenance import root_plan
                     require(root_plan(component["component"],job)["approval"]==component["approval"],
                             "plano aprovado mudou")
             if not maintenance:capacity(component)
+            reason="retention"
             # Bound retained jobs. Never overwrite or delete diagnostic evidence.
             require(len(list(STATE.glob("*.json"))) < 100, "retenção requer revisão")
             logdir = STATE / (job + ".private")
@@ -191,20 +243,24 @@ def process(path, uid):
                 os.fsync(marker.fileno())
             sync_dir(STATE)
             publish(result, "running")
+            safe_summary(component,job,"running")
             status = "review"
             success="prepared"
             if maintenance:
                 if component["action"]=="sftp-smoke":
+                    reason="sftp-smoke"
                     from site_sftp_password_maintenance import verify_and_enable
                     value=verify_and_enable(job,confirm=True,snapshot_confirmed=component["snapshot"])
                     require(value=={"status":"done","password_ready":True},"ensaio SFTP nao confirmado")
                     success="sftp-ready"
                 elif component["action"]=="python-smoke":
+                    reason="python-smoke"
                     from site_python_ready import verify_and_enable
                     value=verify_and_enable(job,confirm=True,snapshot_confirmed=component["snapshot"])
                     require(value=={"status":"done","python_ready":True},"ensaio Python nao confirmado")
                     success="python-ready"
                 else:
+                    reason="apply"
                     from site_dependency_maintenance import apply
                     value=apply(component["component"],component["approval"],snapshot_confirmed=component["snapshot"],
                                 confirm=True,job=job,already_locked=True)
@@ -215,8 +271,12 @@ def process(path, uid):
             sync_dir(STATE)
             status = success
         except (OSError, RuntimeError, ValueError, subprocess.SubprocessError) as exc:
+            reason=dependency_reason(exc,reason)
             print("component prepare", job, type(exc).__name__, flush=True)
     publish(result, status)
+    code=status.get("status") if isinstance(status,dict) else status
+    if code in {"refused","review"}:safe_summary(component,job,code,reason)
+    else:safe_summary(component,job,code)
     path.unlink(missing_ok=True)
     print("component prepare", job, status, flush=True)
 

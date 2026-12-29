@@ -268,6 +268,7 @@ try {
         &&str_contains($dashboard,'maintenancePoll'), 'Manutencao revisada ou polling ausente.');
     ensure(str_contains($dashboard,'components.sftp-smoke')&&str_contains($dashboard,'Homologar SFTP (local)'), 'Ensaio SFTP separado ausente.');
     ensure(str_contains($dashboard,'components.python-smoke')&&str_contains($dashboard,'Homologar Python (local)'), 'Ensaio Python separado ausente.');
+    ensure(str_contains($dashboard,'Estado dos componentes de hospedagem')&&str_contains($dashboard,'SFTP por senha:'), 'Estado persistente de dependencias ausente.');
     echo "OK inventário, unicidade, transação, migração e autenticação preservados.\n";
 } finally {
     unset($db);

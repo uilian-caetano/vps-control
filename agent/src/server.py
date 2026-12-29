@@ -58,6 +58,7 @@ COMPONENTS = {
     "php-fpm": ("php8.4-fpm", "vps-control-panel-fpm.service"),
     "sqlite": ("php8.4-sqlite3", None),
     "python": ("python3-venv", None),
+    "sftp-password": ("libpam-pwdfile", None),
     "mariadb": ("mariadb-server", "mariadb.service"),
     "mysql": ("mysql-server", "mysql.service"),
     "redis": ("redis-server", "redis-server.service"),
@@ -135,6 +136,62 @@ JOB_ID = re.compile(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}")
 
 COMPONENT_ALLOWED = ("python", "mariadb", "redis", "certbot")
 DEPENDENCY_ALLOWED = ("python", "sftp-password")
+DEPENDENCY_REASONS={"request","queue","window","capacity","packages","plan","stale-plan","prior-review",
+                    "release","ssh","services","pam","schema","sftp-preflight","python-preflight","apply",
+                    "sftp-smoke","python-smoke","retention","unknown"}
+
+
+def dependency_summary(value,component,now):
+    if not isinstance(value,dict) or set(value)!={"component","action","job","status","reason","checked_at"} or value["component"]!=component:
+        return None
+    action=value["action"];status=value["status"];reason=value["reason"]
+    if (not isinstance(value["job"],str) or not JOB_ID.fullmatch(value["job"])
+            or action not in ("plan","apply","sftp-smoke","python-smoke")
+            or (action=="sftp-smoke" and component!="sftp-password")
+            or (action=="python-smoke" and component!="python")
+            or status not in ("running","plan","prepared","sftp-ready","python-ready","refused","review")
+            or (status=="plan" and action!="plan")
+            or (status=="prepared" and action!="apply")
+            or (status=="sftp-ready" and action!="sftp-smoke")
+            or (status=="python-ready" and action!="python-smoke")
+            or (reason is not None and (not isinstance(reason,str) or reason not in DEPENDENCY_REASONS))
+            or (status in {"refused","review"} and reason is None)
+            or (status not in {"refused","review"} and reason is not None)
+            or type(value["checked_at"]) is not int or not 0<value["checked_at"]<=now+300):
+        return None
+    return value
+
+
+def dependencies_overview():
+    """Read only root-owned summaries, package gate projections and queue age."""
+    now=int(time.time());last={};pending=None
+    try:
+        info=COMPONENT_RESULTS.lstat()
+        if not stat.S_ISDIR(info.st_mode) or info.st_uid!=0 or info.st_mode&0o022:return {"available":False}
+        blocked=os.path.lexists(COMPONENT_RESULTS/"needs-review")
+        directory=COMPONENT_RESULTS/"dependency-status"
+        if os.path.lexists(directory):
+            info=directory.lstat()
+            if stat.S_ISDIR(info.st_mode) and info.st_uid==0 and stat.S_IMODE(info.st_mode)==0o755:
+                for component in DEPENDENCY_ALLOWED:
+                    try:
+                        fd=os.open(directory/(component+".json"),os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK)
+                        with os.fdopen(fd) as source:
+                            i=os.fstat(source.fileno())
+                            if not stat.S_ISREG(i.st_mode) or i.st_uid!=0 or i.st_nlink!=1 or stat.S_IMODE(i.st_mode)!=0o644 or not 0<i.st_size<=2048:continue
+                            value=dependency_summary(json.load(source),component,now)
+                        if value is not None:last[component]=value
+                    except (OSError,ValueError,TypeError):continue
+        ages=[]
+        for request in COMPONENT_QUEUE.glob("*.component-request"):
+            i=request.lstat()
+            if JOB_ID.fullmatch(request.name.removesuffix(".component-request")) and stat.S_ISREG(i.st_mode) and i.st_uid==os.geteuid():
+                ages.append(max(0,min(86400,now-int(i.st_mtime))))
+        if ages:pending=max(ages)
+        return {"available":True,"blocked":blocked,"pending_age":pending,"last":last,
+                "sftp_ready":sftp_registry([]).get("password_available") is True,
+                "python_ready":python_readiness().get("available") is True}
+    except (OSError,ValueError,TypeError):return {"available":False}
 
 
 def validate_dependency_request(params):
@@ -699,6 +756,8 @@ def parse_request(frame):
         params = request["params"]
         valid = set(params) == {"id"} and isinstance(params["id"], str) and JOB_ID.fullmatch(params["id"])
         return request_id, "component_status" if valid else "invalid_request"
+    if request["operation"] == "components.dependencies":
+        return request_id,"dependency_overview" if not request["params"] else "invalid_request"
     if request["operation"] == "python.status":
         params=request["params"]
         if set(params)!={"id"} or not isinstance(params["id"],str) or not re.fullmatch(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}",params["id"]):
@@ -771,6 +830,7 @@ def handle_connection(conn, allowed_uid, deadline):
             component_prepare = outcome == "component_prepare"
             component_maintenance = outcome == "component_maintenance"
             component_query = outcome == "component_status"
+            dependency_overview=outcome=="dependency_overview"
             status_query = outcome == "status"
             activation = outcome == "activation"
             operation = "python.activate" if activation else ("components.inventory" if outcome == "inventory" else "ping")
@@ -780,6 +840,8 @@ def handle_connection(conn, allowed_uid, deadline):
                 operation="sftp.submit" if sftp_submit else ("sftp.status" if sftp_query else "sftp.info")
             if component_prepare or component_query or component_maintenance:
                 operation = "components.maintenance" if component_maintenance else ("components.prepare" if component_prepare else "components.status")
+            if dependency_overview:
+                operation="components.dependencies"
             if hosting_submit or hosting_query:
                 operation = "hosting.submit" if hosting_submit else "hosting.status"
             if hosting_tls_query:
@@ -792,7 +854,7 @@ def handle_connection(conn, allowed_uid, deadline):
                 operation="hosting.zones"
             if data_submit or data_query:
                 operation = "site.data.submit" if data_submit else "site.data.status"
-            if outcome in ("inventory", "activation", "status", "component_prepare", "component_maintenance", "component_status", "data_submit", "data_status", "hosting_submit", "hosting_status", "hosting_tls_status", "hosting_publication_status", "hosting_python_info", "hosting_zones", "qa_submit", "qa_status", "qa_info", "sftp_submit", "sftp_status", "sftp_info"):
+            if outcome in ("inventory", "activation", "status", "component_prepare", "component_maintenance", "component_status", "dependency_overview", "data_submit", "data_status", "hosting_submit", "hosting_status", "hosting_tls_status", "hosting_publication_status", "hosting_python_info", "hosting_zones", "qa_submit", "qa_status", "qa_info", "sftp_submit", "sftp_status", "sftp_info"):
                 outcome = "ok"
             response = {"version": VERSION, "request_id": request_id, "ok": outcome == "ok"}
             try:
@@ -814,6 +876,8 @@ def handle_connection(conn, allowed_uid, deadline):
                         response["result"] = queue_component(request_id,json.loads(frame)["params"])
                     if component_query:
                         response["result"] = component_status(json.loads(frame)["params"]["id"])
+                    if dependency_overview:
+                        response["result"]=dependencies_overview()
                     if hosting_submit:
                         response["result"] = queue_hosting(request_id,json.loads(frame)["params"])
                     if hosting_query:

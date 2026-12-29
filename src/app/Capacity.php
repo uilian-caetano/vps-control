@@ -63,6 +63,7 @@ final class Capacity
         $labels=['active'=>'Ativo','inactive'=>'Inativo','masked'=>'Bloqueado pelo systemd',
             'failed'=>'Falha','installed'=>'Pacote instalado','absent'=>'Pacote ausente','unknown'=>'Indeterminado'];
         $result=array_fill_keys(array_keys(self::ITEMS),'Indeterminado');
+        $result['sftp-password']='Indeterminado';
         $stream=@stream_socket_client('unix:///run/vps-control/agent.sock',$errno,$error,0.3);
         if (!$stream) return $result;
         try {
