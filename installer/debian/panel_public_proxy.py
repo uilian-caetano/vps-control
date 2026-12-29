@@ -1,0 +1,71 @@
+"""Inert Nginx TLS front-end for the administrative panel.
+
+The internal panel remains restricted to loopback:18443. This renderer
+does not install configuration, open ports, obtain certificates, or
+change firewall/DNS. The installer must verify the port and certificate.
+"""
+import argparse
+import ipaddress
+
+from site_specs import domain_name
+
+PORTS = (2053, 2083, 2087, 2096, 8443)
+
+
+def render(domain, port=8443, *, allow_ips=(), allow_public=False):
+    domain_name(domain)
+    if type(port) is not int or port not in PORTS:
+        raise ValueError("porta administrativa HTTPS invalida")
+    if type(allow_public) is not bool or not isinstance(allow_ips, (tuple, list)) or len(allow_ips) > 32:
+        raise ValueError("politica de acesso invalida")
+    if allow_public == bool(allow_ips):
+        raise ValueError("especifique IPs permitidos ou autorize acesso publico explicitamente")
+    networks = []
+    for address in allow_ips:
+        if not isinstance(address, str):
+            raise ValueError("IP permitido invalido")
+        network = ipaddress.ip_network(address, strict=True)
+        if network.prefixlen == 0:
+            raise ValueError("rede universal proibida; use o modo publico explicito")
+        networks.append(str(network))
+    acl = "".join("        allow " + network + ";\n" for network in sorted(set(networks)))
+    if networks:
+        acl += "        deny all;\n"
+    return (
+        f"server {{\n    listen {port} ssl default_server;\n"
+        "    server_name _;\n    ssl_reject_handshake on;\n}\n\n"
+        f"server {{\n    listen {port} ssl;\n    server_name {domain};\n"
+        f"    ssl_certificate /etc/letsencrypt/live/{domain}/fullchain.pem;\n"
+        f"    ssl_certificate_key /etc/letsencrypt/live/{domain}/privkey.pem;\n"
+        "    ssl_protocols TLSv1.2 TLSv1.3;\n"
+        "    server_tokens off;\n    client_max_body_size 4k;\n"
+        f"    if ($host != {domain}) {{ return 444; }}\n"
+        "    location / {\n"
+        + acl +
+        "        proxy_pass https://127.0.0.1:18443;\n"
+        "        proxy_ssl_verify on;\n        proxy_ssl_name localhost;\n"
+        "        proxy_ssl_server_name on;\n"
+        "        proxy_ssl_trusted_certificate /etc/vps-control-panel/tls/ca.crt;\n"
+        f"        proxy_set_header Host {domain};\n"
+        "        proxy_set_header X-Real-IP $remote_addr;\n"
+        "        proxy_set_header X-Forwarded-For $remote_addr;\n"
+        "        proxy_set_header X-Forwarded-Proto https;\n"
+        "        proxy_set_header X-Forwarded-Port $server_port;\n"
+        "        proxy_redirect off;\n    }\n}\n")
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Gerar candidato de proxy HTTPS administrativo, sem instalar")
+    parser.add_argument("domain")
+    parser.add_argument("--port", type=int, choices=PORTS, default=8443)
+    parser.add_argument("--allow-ip", action="append", default=[])
+    parser.add_argument("--allow-public", action="store_true")
+    args = parser.parse_args()
+    try:
+        print(render(args.domain, args.port, allow_ips=args.allow_ip, allow_public=args.allow_public), end="")
+    except ValueError as error:
+        parser.error(str(error))
+
+
+if __name__ == "__main__":
+    main()

@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Porta administrativa separada · build 000092
+
+Em 29/12/2026 o mantenedor solicitou porta administrativa separada, pois cdns.dev.br sera o site principal. QA: 8443 HTTPS habilitada no proxy Nginx com backup privado e verificacao de sintaxe, reload, login HTTPS 200 com certificado valido nas duas portas. Navegador cloud autenticado confirmou dashboard e links na 8443 (build 000090). A 443 permanece temporariamente para continuidade; retirar somente apos migrar e validar o acesso administrativo. Nenhuma mudanca DNS nem producao. O painel interno continua exclusivo no loopback 18443. Build 000092 acrescenta gerador inerte de proxy administrativo com porta configuravel permitida pela Cloudflare, hostname exclusivo, TLS verificado, ACL por IP por padrao ou publico explicitamente, rejeicao de SNI/Host desconhecido. Quatro testes locais aprovados. Integracao ao instalador, protecao de firewall e renovacao do certificado do painel ainda pendentes. Consulte docs/installation/PANEL_PUBLIC_PROXY.md. Retomar integracao DNS/SSL de hospedagem e demais modulos conforme roadmap.
+
 ## Etapa 1 retomada · build 000091
 
 Build 000091: cliente Cloudflare limitado a zona ativa explicitamente aprovada, registros A/AAAA DNS-only e enderecos publicos do inventario independente. Consulta completa e recusa de conflitos; cria somente ausentes com confirmacao, nunca sobrescreve ou exclui. HTTPS fixo sem redirecionamento, segredos nao retornados. Cinco testes sinteticos aprovados no Windows. Nenhuma chamada externa Cloudflare ou alteracao remota. Falta adaptador privilegiado, credencial restrita, fila/painel, teste real DNS e integracao ACME. Proxima entrega: integrar publicacao e SSL com seguranca e rollback; depois demais modulos do ROADMAP, sem formatar VPS nem modificar DNS de producao.
