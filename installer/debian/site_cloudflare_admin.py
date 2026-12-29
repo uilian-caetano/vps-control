@@ -4,6 +4,7 @@ DNS names/addresses come only from verified hosting inventory and a separate
 root-managed allowlist. Credentials never enter argv, stdout, SQLite or PHP.
 """
 import argparse
+import getpass
 import json
 import os
 from pathlib import Path
@@ -100,15 +101,74 @@ def execute(slug, apply):
         os.close(fd)
 
 
+def verify_setup(config, token, reserved_names, occupied_names, *, client_type=Cloudflare):
+    allowed=validate_config(config)
+    if not allowed <= reserved_names or allowed & occupied_names:
+        raise ValueError("somente nomes reservados e ainda nao publicados")
+    client=client_type(token,config["zone_id"],config["zone_name"])
+    client.verify_zone()
+    for name in sorted(allowed):client.records(name)
+    return allowed
+
+
+def configure():
+    """Read token without echo, verify only read access, then create private files."""
+    import fcntl
+    from contextlib import closing
+    import activate_hosting_site as hosting
+    import bind_site_inventory as inventory
+    from site_hosting_guard import occupied_nginx_names
+    from site_hosting_transaction import create,sync_directory
+    if os.geteuid()!=0 or not sys.stdin.isatty() or not sys.stdout.isatty():
+        raise ValueError("requer terminal root interativo")
+    fd=os.open(hosting.LOCK,os.O_RDWR|os.O_CREAT|os.O_NOFOLLOW,0o600)
+    try:
+        info=os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode) or info.st_uid!=0 or info.st_nlink!=1 or info.st_mode&0o022:
+            raise ValueError("trava insegura")
+        fcntl.flock(fd,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        parent=CONFIG.parent.lstat()
+        if not stat.S_ISDIR(parent.st_mode) or parent.st_uid!=0 or parent.st_mode&0o022:
+            raise ValueError("diretorio inseguro")
+        if os.path.lexists(CONFIG) or os.path.lexists(SECRET):
+            raise ValueError("configuracao existente; revisao root necessaria")
+        config={"zone_name":input("Zona DNS: ").strip(),"zone_id":input("ID da zona: ").strip(),
+                "allowed_domains":input("Nomes reservados aprovados (separados por espaco): ").split()}
+        token=getpass.getpass("Token Cloudflare (entrada oculta): ").strip()
+        inventory.safe_database(inventory.DATABASE)
+        with closing(inventory.connect(inventory.DATABASE,True)) as db:
+            reserved={row[0] for row in db.execute("SELECT d.domain FROM site_domains d JOIN sites s ON s.id=d.site_id WHERE s.state='reserved' AND s.local_only=0")}
+        dump=hosting.run("/usr/sbin/nginx","-T",capture_output=True,text=True)
+        if "conflicting server name" in dump.stderr.lower():raise ValueError("conflito Nginx")
+        allowed=verify_setup(config,token,reserved,occupied_nginx_names(dump.stdout))
+        print("Zona ativa e consulta DNS aprovadas. Nomes:",", ".join(sorted(allowed)))
+        if input("Gravar credencial local? Digite CONFIRMAR: ").strip()!="CONFIRMAR":
+            print("Cancelado; nenhum arquivo criado.");return
+        raw=(token+"\n").encode("ascii")
+        if os.path.lexists(CONFIG) or os.path.lexists(SECRET):raise ValueError("destino ocupado")
+        create(SECRET,raw,0o600)
+        try:
+            create(CONFIG,(json.dumps(config,sort_keys=True)+"\n").encode("ascii"),0o600)
+            sync_directory(CONFIG.parent)
+        except BaseException:
+            if not os.path.lexists(CONFIG) and secure_read(SECRET,256)==raw:
+                SECRET.unlink();sync_directory(SECRET.parent)
+            raise
+        print("OK: credencial e allowlist root gravadas; nenhum DNS alterado.")
+    finally:os.close(fd)
+
+
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("action", choices=("plan", "create"))
-    parser.add_argument("slug")
+    parser.add_argument("action", choices=("plan", "create", "configure"))
+    parser.add_argument("slug", nargs="?")
     parser.add_argument("--confirm", action="store_true")
     args = parser.parse_args()
-    if args.confirm != (args.action == "create"):
+    if args.confirm != (args.action == "create") or (args.slug is None) != (args.action == "configure"):
         parser.error("criacao exige confirmacao explicita")
     try:
+        if args.action == "configure":
+            configure();return
         result = execute(args.slug, args.action == "create")
         print(json.dumps(result, ensure_ascii=True))
     except (ValueError, OSError, RuntimeError):

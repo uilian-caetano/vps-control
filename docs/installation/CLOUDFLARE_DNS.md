@@ -6,6 +6,15 @@ verificada, inventario de IP publico aprovado e arquivos privados root:root
 Edit **somente** para a zona escolhida, nunca a Global API Key. Nao envie
 tokens por chat, nao coloque em Git, argumentos, variaveis do painel ou logs.
 
+Em terminal root interativo, use o configurador sem eco do token e sem
+gravar segredo em argumentos ou historico:
+
+    sudo python3 -I -B /opt/vps-control-panel/installer/debian/site_cloudflare_admin.py configure
+
+Informe zona, ID da zona, nomes de sites reservados aprovados e o token
+limitado. O configurador consulta a zona e os nomes antes de gravar, recusa
+configuracao existente e solicita CONFIRMAR. Nenhum DNS e criado nessa etapa.
+
 Arquivo /etc/vps-control-panel/cloudflare.json (exemplo inerte):
 
     {"zone_id":"ID_DA_ZONA","zone_name":"example.net","allowed_domains":["site.example.net"]}

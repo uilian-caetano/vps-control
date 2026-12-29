@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Configuracao segura Cloudflare - build 000106
+
+Configurador root interativo recebe token sem eco e sem argv; valida nomes reservados, recusa vhosts existentes, consulta zona e registros sem criar DNS, exige CONFIRMAR e grava exclusivamente arquivos root 0600. Recusa sobrescrever credenciais. Testes portateis de consulta e recusa adicionados. Solicitada autorizacao explicita do subdominio descartavel para homologacao; token real ainda pendente. Sem alteracao de DNS. Proximo: CI, deploy agrupado, configuracao assistida segura, teste real e demais modulos.
+
 ## Gancho generico de renovacao administrativa - build 000105
 
 Certificado administrativo existente somente aceito com SAN unico, linhagem e webroot de renovacao exatos; gancho root exclusivo ignora linhagens alheias, evita reentrar na trava em emissao, confere journal, inventario, certificado e fingerprint apos reload. CI POSIX pendente, sintaxe local aprovada. Ativacao generica ainda exige configuracao inicial root e integracao menu; QA usa gancho especifico ja validado, preservado. Nao executar nova emissao para QA existente. Proximo: CI, integracao instalador/documentacao, status SSL, Python e demais modulos.
