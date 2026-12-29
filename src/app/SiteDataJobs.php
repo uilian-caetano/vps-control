@@ -279,6 +279,58 @@ final class SiteDataJobs
         return $found;
     }
 
+    public static function qaInfo(): array
+    {
+        try {$value=self::request('qa.info',[]);return ['enabled'=>($value['enabled']??false)===true,'configured'=>($value['configured']??false)===true];}
+        catch (\Throwable) {return ['enabled'=>false,'configured'=>false];}
+    }
+
+    public static function qaEnvelope(string $secret,string $publicKey): array
+    {
+        if (!preg_match('/\Agithub_pat_[A-Za-z0-9_]{30,240}\z/D',$secret)) throw new \DomainException('Token fine-grained inválido.');
+        $key=@openssl_pkey_get_public($publicKey);$details=$key===false?false:openssl_pkey_get_details($key);
+        if (!is_array($details)||$details['bits']!==3072||$details['type']!==OPENSSL_KEYTYPE_RSA
+            ||!@openssl_public_encrypt($secret,$ciphertext,$key,OPENSSL_PKCS1_OAEP_PADDING)||strlen($ciphertext)!==384) throw new \RuntimeException();
+        return ['action'=>'configure','ciphertext'=>base64_encode($ciphertext)];
+    }
+
+    public static function qaDeployParams(array $post): array
+    {
+        $sha=$post['sha']??null;$confirm=$post['sha_confirm']??null;
+        if (($post['confirm']??null)!=='yes'||!is_string($sha)||!preg_match('/\A[a-f0-9]{40}\z/D',$sha)||!is_string($confirm)||!hash_equals($sha,$confirm)) throw new \DomainException('Confirme a revisão exata.');
+        return ['action'=>'deploy','sha'=>$sha];
+    }
+
+    public static function qaConfigureParams(array $post): array
+    {
+        $secret=$post['github_token']??null;$path='/etc/vps-control-panel/github-qa-ingress.pub.pem';$info=@lstat($path);
+        if (($post['confirm']??null)!=='yes'||!is_string($secret)||!is_array($info)||($info['mode']&0170777)!==0100644||$info['uid']!==0||$info['nlink']!==1) throw new \DomainException();
+        $publicKey=@file_get_contents($path,false,null,0,8192);
+        if (!is_string($publicKey)) throw new \RuntimeException();
+        return self::qaEnvelope($secret,$publicKey);
+    }
+
+    public static function qaSubmit(array $params): string
+    {
+        $reply=self::request('qa.submit',$params);
+        if (($reply['status']??null)!=='queued'||!is_string($reply['request_id']??null)) throw new \RuntimeException();
+        return $reply['request_id'];
+    }
+
+    public static function qaProof(string $job,array $session): string
+    {
+        return hash_hmac('sha256','qa:'.$job,$session['csrf_token']);
+    }
+
+    public static function qaStatus(mixed $job,mixed $proof,array $session): array
+    {
+        if (!is_string($job)||!preg_match('/\A[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\z/D',$job)||!is_string($proof)||!hash_equals(self::qaProof($job,$session),$proof)) throw new \DomainException();
+        $value=self::request('qa.status',['id'=>$job]);$status=$value['status']??null;
+        $result=['status'=>in_array($status,['queued','running','done','failed','review','unknown'],true)?$status:'unknown'];
+        if ($status==='done'&&is_string($value['build']??null)&&preg_match('/\A[0-9]{6}\z/D',$value['build'])) $result['build']=$value['build'];
+        return $result;
+    }
+
     private static function request(string $operation,array $params): array
     {
         $socket=@stream_socket_client('unix:///run/vps-control/agent.sock',$errno,$error,0.5);
@@ -286,12 +338,12 @@ final class SiteDataJobs
         try {
             stream_set_timeout($socket,2);
             $id=implode('-',array_map(static fn($n)=>bin2hex(random_bytes($n)),[4,2,2,2,6]));
-            $frame=json_encode(['version'=>1,'request_id'=>$id,'operation'=>$operation,'params'=>$params],JSON_THROW_ON_ERROR)."\n";
+            $frame=json_encode(['version'=>1,'request_id'=>$id,'operation'=>$operation,'params'=>$params===[]?(object)[]:$params],JSON_THROW_ON_ERROR)."\n";
             if (strlen($frame)>8192 || fwrite($socket,$frame)!==strlen($frame)) throw new \RuntimeException();
             $reply=json_decode((string)fgets($socket,8193),true,8);
             if (($reply['version']??null)!==1 || ($reply['request_id']??null)!==$id ||
                 ($reply['ok']??false)!==true || !is_array($reply['result']??null)) throw new \RuntimeException();
-            if (in_array($operation,['site.data.submit','hosting.submit'],true) && ($reply['result']['request_id']??null)!==$id) throw new \RuntimeException();
+            if (in_array($operation,['site.data.submit','hosting.submit','qa.submit'],true) && ($reply['result']['request_id']??null)!==$id) throw new \RuntimeException();
             return $reply['result'];
         } finally { fclose($socket); }
     }

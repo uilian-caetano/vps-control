@@ -10,7 +10,7 @@ $name=html($session['username']);
 $sites=SiteInventory::list($database);
 $tlsStatus=$tab==='sites'?\VpsControl\SiteDataJobs::tlsStatus($database,$sites):[];
 $publicationStatus=$tab==='sites'?\VpsControl\SiteDataJobs::publicationStatus($database,$sites):[];
-$tabs=['sites'=>'Sites','domains'=>'Domínios','files'=>'Arquivos','sqlite'=>'Bancos de dados','python'=>'Python','cloudflare'=>'Cloudflare'];
+$tabs=['sites'=>'Sites','domains'=>'Domínios','files'=>'Arquivos','sqlite'=>'Bancos de dados','python'=>'Python','cloudflare'=>'Cloudflare','updates'=>'Atualizações'];
 $states=['draft'=>'Rascunho','reserved'=>'Conta criada','active'=>'Publicado'];
 $release=html(panelReleaseLabel());
 ?>
@@ -96,6 +96,24 @@ if ($job!==null||$proof!==null) {
 <label>Token de API <input type="password" name="api_token" required minlength="20" maxlength="200" autocomplete="new-password" spellcheck="false"></label>
 <p class="muted">A credencial é cifrada e armazenada no servidor. O cadastro verifica a zona, sem criar ou alterar DNS até publicar um novo site.</p>
 <label><input type="checkbox" name="confirm" value="yes" required> Autorizo a publicação automática de novos endereços cadastrados nesta zona.</label><label>Código do autenticador <input name="code" inputmode="numeric" required maxlength="6" pattern="[0-9]{6}" autocomplete="one-time-code"></label><button>Salvar zona</button></form><?php endif ?></article>
+<?php elseif($tab==='updates'): ?>
+<article><h2>Atualizações de código (QA)</h2><p class="muted">Canal de homologação GitHub. O servidor baixa apenas a revisão exata com testes aprovados, verifica o pacote, preserva dados e permite restauração do código se houver falha. Não atualiza produção.</p>
+<?php $qa=\VpsControl\SiteDataJobs::qaInfo();$qaBusy=false;
+if (isset($_GET['qa_job'])) {
+    try {$qaState=\VpsControl\SiteDataJobs::qaStatus($_GET['qa_job'],$_GET['qa_proof']??null,$session);$qaBusy=in_array($qaState['status'],['queued','running'],true);
+        $qaLabels=['queued'=>'Na fila','running'=>'Em atualização','done'=>'Concluído','failed'=>'Recusado ou código restaurado','review'=>'Revisão necessária','unknown'=>'Indisponível'];
+        echo '<p role="status">'.html($qaLabels[$qaState['status']]).(isset($qaState['build'])?' · Build '.html($qaState['build']):'').'</p>';
+        if ($qaBusy) echo '<p><a href="/sites?tab=updates&amp;qa_job='.html($_GET['qa_job']).'&amp;qa_proof='.html($_GET['qa_proof']).'">Atualizar status</a></p>';
+    } catch(Throwable) {echo '<p role="status">Consulta indisponível.</p>';}
+}
+?>
+<?php if(!$qa['enabled']): ?><p role="status">Atualizador protegido ainda não instalado. Nenhum acesso externo é aberto.</p>
+<?php elseif(!$qa['configured']): ?>
+<p>Configure uma credencial <strong>fine-grained</strong> exclusiva do repositório <code>uilian-caetano/vps-control</code>, com Actions: leitura e Metadata: leitura. Não use chave global ou permissões de escrita. A credencial é cifrada e armazenada no servidor.</p>
+<?php if(!$qaBusy): ?><form method="post" action="/sites?tab=updates" autocomplete="off"><input type="hidden" name="csrf" value="<?= $token ?>"><input type="hidden" name="operation" value="qa.submit"><input type="hidden" name="action" value="configure"><label>Token de leitura GitHub <input name="github_token" type="password" required maxlength="252" autocomplete="new-password" spellcheck="false"></label><label><input type="checkbox" name="confirm" value="yes" required> Autorizo armazenar a credencial de leitura</label><label>Código TOTP <input name="code" required maxlength="6" pattern="[0-9]{6}" inputmode="numeric" autocomplete="one-time-code"></label><button>Configurar acesso</button></form><?php endif ?>
+<?php else: ?><p><span class="badge active">Credencial configurada</span> · Nenhuma credencial exibida.</p>
+<?php if(!$qaBusy): ?><form method="post" action="/sites?tab=updates"><input type="hidden" name="csrf" value="<?= $token ?>"><input type="hidden" name="operation" value="qa.submit"><input type="hidden" name="action" value="deploy"><label>Revisão GitHub aprovada (SHA de 40 caracteres) <input name="sha" required maxlength="40" pattern="[a-f0-9]{40}" spellcheck="false"></label><label>Repita a revisão para confirmar <input name="sha_confirm" required maxlength="40" pattern="[a-f0-9]{40}" spellcheck="false"></label><label><input type="checkbox" name="confirm" value="yes" required> Confirmo a atualização da homologação</label><label>Código TOTP <input name="code" required maxlength="6" pattern="[0-9]{6}" inputmode="numeric" autocomplete="one-time-code"></label><button>Verificar e atualizar QA</button></form><?php endif ?>
+<?php endif ?><p><a href="https://github.com/uilian-caetano/vps-control/actions" target="_blank" rel="noopener noreferrer">Consultar builds e testes no GitHub</a></p></article>
 <?php elseif($tab==='domains'): ?>
 <article><h2>Domínios e subdomínios</h2><div class="table-wrap"><table><thead><tr><th>Endereço</th><th>Site</th><th>Tipo</th></tr></thead><tbody>
 <?php foreach($sites as $s): foreach(SiteInventory::domains($database,(int)$s['id']) as $e): ?><tr><td><?= html($e['domain']) ?></td><td><?= html($s['primary_domain']) ?></td><td><?= $e['domain']===$s['primary_domain']?'Principal':'Adicional' ?></td></tr><?php endforeach; endforeach ?></tbody></table></div></article>

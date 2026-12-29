@@ -32,7 +32,7 @@ main a:not([aria-current]){color:#174a78}main a:visited:not([aria-current]){colo
 <a href="/admin?range=<?= $key ?>"<?= $range === $key ? ' aria-current="page"' : '' ?>><?= $label ?></a>
 <?php endforeach ?>
 </nav></div>
-<section aria-label="Ferramentas de hospedagem"><h2>Gerenciar hospedagem</h2><div class="tools"><a href="/sites?tab=domains">Domínios e subdomínios</a><a href="/sites?tab=files">Arquivos e SQLite</a><a href="/sites">PHP, HTML e aplicações</a><a href="#componentes">Componentes</a><a href="#seguranca">Segurança</a><a href="#atualizacoes">Atualizações</a></div></section><div id="error" role="status"></div>
+<section aria-label="Ferramentas de hospedagem"><h2>Gerenciar hospedagem</h2><div class="tools"><a href="/sites?tab=domains">Domínios e subdomínios</a><a href="/sites?tab=files">Arquivos e SQLite</a><a href="/sites">PHP, HTML e aplicações</a><a href="#componentes">Componentes</a><a href="#seguranca">Segurança</a><a href="/sites?tab=updates">Atualizações</a></div></section><div id="error" role="status"></div>
 <div id="metrics"><?php dashboardContent($range); ?></div>
 <details id="componentes"<?= (isset($_GET['simular']) || isset($_GET['component_job'])) ? ' open' : '' ?>><summary>Servidor · Recomendações</summary>
 <?php
@@ -99,7 +99,7 @@ if ($job!==null):
 <form method="post" action="/recovery/codes"><input type="hidden" name="csrf" value="<?= $token ?>">
 <p><label>Código atual do autenticador <input name="code" inputmode="numeric" required maxlength="6" pattern="[0-9]{6}"></label></p>
 <button>Substituir códigos de recuperação</button></form>
-</details><details id="atualizacoes"><summary>Sistema · Atualizações</summary><p><?= html(panelReleaseLabel()) ?> · Canal experimental.</p><p>Atualização de código com preservação de dados disponível pelo instalador. Execução pelo navegador ainda indisponível: exige worker administrativo, chave de assinatura confiável e pacote assinado. Nenhum comando root será executado por este formulário.</p><p><a href="https://github.com/uilian-caetano/vps-control/actions" rel="noreferrer noopener">Consultar testes e pacotes</a></p></details><footer class="meta">VPS Control · <?= html(panelReleaseLabel()) ?> · Entrega experimental</footer></main>
+</details><details id="atualizacoes"><summary>Sistema · Atualizações</summary><p><?= html(panelReleaseLabel()) ?> · Canal experimental.</p><p>Atualização QA por revisão GitHub, com testes aprovados, checksum e restauração. A configuração e autorização da atualização ficam na página própria.</p><p><a href="/sites?tab=updates">Abrir atualizações</a></p></details><footer class="meta">VPS Control · <?= html(panelReleaseLabel()) ?> · Entrega experimental</footer></main>
 <script nonce="<?= $nonce ?>">
 async function refresh(){
     try {

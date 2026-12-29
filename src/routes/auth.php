@@ -52,7 +52,7 @@ function panelNavigation(string $active): string
          . '<a href="/sites"' . $sites . '>Sites</a>'
         . '<a href="/sites?tab=domains">Domínios</a><a href="/sites?tab=files">Arquivos e bancos</a>'
         . '<a href="/admin#componentes">Componentes</a><a href="/admin#seguranca">Segurança</a>'
-        . '<a href="/admin#atualizacoes">Atualizações</a></nav>';
+        . '<a href="/sites?tab=updates">Atualizações</a></nav>';
 }
 
 function loginForm(string $csrf, bool $failed = false): void
@@ -114,9 +114,10 @@ function sitesPage(PDO $database, array $session, ?string $message = null, int $
     $navigation=panelNavigation('sites');
     header('Cache-Control: no-store');
     $tab=$_GET['tab']??'sites';
-    if (!is_string($tab)||!in_array($tab,['sites','domains','files','sqlite','python','cloudflare'],true)) $tab='sites';
+    if (!is_string($tab)||!in_array($tab,['sites','domains','files','sqlite','python','cloudflare','updates'],true)) $tab='sites';
     $operation=$_POST['operation']??null;
-    if ($operation==='domain.add') $tab='domains';
+    if ($operation==='qa.submit'||isset($_GET['qa_job'])) $tab='updates';
+    elseif ($operation==='domain.add') $tab='domains';
     elseif ($operation==='python.activate'||$operation==='python.status') $tab='python';
     elseif ($operation==='data.submit') $tab=($_POST['kind']??null)==='sqlite'?'sqlite':'files';
     elseif ($operation==='hosting.submit'&&in_array($_POST['action']??null,['dns-configure','dns-zone-configure','dns-zone-enable'],true)) $tab='cloudflare';
@@ -407,6 +408,25 @@ function authRequest(string $path, string $method): void
                 return;
             }
             sitesPage($connection, $session);
+            return;
+        }
+        if (($_POST['operation']??null)==='qa.submit') {
+            try {
+                $action=$_POST['action']??null;$info=\VpsControl\SiteDataJobs::qaInfo();
+                if (!$info['enabled']||!in_array($action,['configure','deploy'],true)||($action==='deploy'&&!$info['configured'])||($action==='configure'&&$info['configured'])) throw new DomainException();
+                if (($_POST['confirm']??null)!=='yes') throw new DomainException();
+                if (temporarilyLimited($limits->factor($session['username'],$origin,$now,(int)$session['administrator_id']))) return;
+                $code=$_POST['code']??null;
+                if (!is_string($code)||!preg_match('/\A[0-9]{6}\z/D',$code)||!$mfa->authorizeComponent($session,$code,$now)) {
+                    sitesPage($connection,$session,'TOTP inválido ou reutilizado.',401);return;
+                }
+                try {$params=$action==='configure'?\VpsControl\SiteDataJobs::qaConfigureParams($_POST):\VpsControl\SiteDataJobs::qaDeployParams($_POST);}
+                finally {unset($_POST['github_token']);}
+                $job=\VpsControl\SiteDataJobs::qaSubmit($params);
+                error_log('VPS Control: QA updater administrator='.(int)$session['administrator_id'].' job='.$job.' action='.$action);
+                redirectTo('/sites?tab=updates&qa_job='.$job.'&qa_proof='.\VpsControl\SiteDataJobs::qaProof($job,$session));
+            } catch (Throwable) {sitesPage($connection,$session,'Atualização QA recusada ou indisponível.',409);}
+            finally {unset($_POST['github_token']);}
             return;
         }
         if (($_POST['operation']??null)==='hosting.submit') {

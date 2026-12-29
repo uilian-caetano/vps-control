@@ -70,6 +70,11 @@ try {
     ensure(\VpsControl\SiteDataJobs::zoneParams(['action'=>'dns-zone-enable'])===['action'=>'dns-zone-enable'],'Autorização de zona legada inválida.');
     try { \VpsControl\SiteDataJobs::encryptCloudflareToken('short',$testPublic);throw new RuntimeException('Token invalido aceito.'); }
     catch (DomainException) {}
+    $qa=\VpsControl\SiteDataJobs::qaEnvelope('github_pat_'.str_repeat('A',50),$testPublic);
+    ensure($qa['action']==='configure'&&strlen($qa['ciphertext'])===512,'Envelope QA inválido.');
+    $sha=str_repeat('a',40);
+    ensure(\VpsControl\SiteDataJobs::qaDeployParams(['sha'=>$sha,'sha_confirm'=>$sha,'confirm'=>'yes'])===['action'=>'deploy','sha'=>$sha],'Revisão QA inválida.');
+    try {\VpsControl\SiteDataJobs::qaDeployParams(['sha'=>$sha,'sha_confirm'=>str_repeat('b',40),'confirm'=>'yes']);throw new RuntimeException('Revisão divergente aceita.');}catch(DomainException){}
     $job='4a1be4bf-8a33-4511-82fa-e9b6ce567193';
     $session=['csrf_token'=>'synthetic-csrf'];
     $synthetic=['id'=>1,'created_at'=>100,'slug'=>'sample','primary_domain'=>'sample.example.net','local_only'=>0];

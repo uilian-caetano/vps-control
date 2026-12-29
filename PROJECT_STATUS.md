@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Aba de atualizacao QA via GitHub - build 000161
+
+Pagina atualizacoes separada, configure token fine-grained por envelope RSA dedicado e TOTP, confirme SHA exato + TOTP para enfileirar, status HMAC vinculado sessao, nenhum segredo exibido. Worker independente requer bootstrap e CI. Sem token real, deploy real ainda pendente. Testes sintaxe/conversao PHP.
+
 ## Bootstrap independente QA - build 000160
 
 Instalador root explicitamente confirmado, verifica manifesto ativo, cria estado root:agent e par de ingresso dedicado, unidades exclusivas e timer condicionado a fila. Reversao de unidades novas em erro. Nenhum token real ou SSH aberto. Falta UI TOTP e homologacao. Usuario pediu redesign visual final com kit CDNS e referencia DialHost (categorias/atalhos e resumo de conta; paginas separadas).
