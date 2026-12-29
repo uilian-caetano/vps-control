@@ -6,6 +6,7 @@ here. Installation must still check the live Nginx inventory and syntax.
 """
 from dataclasses import replace
 import ipaddress
+import hashlib
 from site_public_policy import eligible
 from site_specs import SiteSpec, domain_name
 
@@ -31,7 +32,7 @@ def _public_server(site: SiteSpec, addresses: list[str]) -> str:
 
 
 def plan(site: SiteSpec, domains: list[str], expected_ips: set[str],
-         dns_by_domain: dict, occupied_domains: set[str]) -> dict:
+         dns_by_domain: dict, occupied_domains: set[str], *, workers=2) -> dict:
     """Return inert Nginx/PHP-FPM candidate files for a single public site.
 
     occupied_domains is the set of exact names already assigned elsewhere.
@@ -65,5 +66,22 @@ def plan(site: SiteSpec, domains: list[str], expected_ips: set[str],
         "slug": site.slug, "domains": [site.domain] + sorted(set(names) - {site.domain}),
         "addresses": addresses, "http_only": True, "requires_activation": True,
         "files": {"etc/nginx/sites-available/" + filename: "\n".join(configs),
-                  "etc/php/8.4/fpm/pool.d/" + filename: site.fpm_pool()},
+                  "etc/php/8.4/fpm/pool.d/" + filename: site.fpm_pool(workers=workers)},
     }
+
+
+def match_http_plan(site,domains,expected_ips,dns_by_domain,occupied_domains,record,*,status):
+    """Match only exact known canonical variants to a root-verified journal.
+
+    No untrusted config is interpreted as a template or adopted. Callers
+    must still compare live files and links (or absence on rollback).
+    """
+    if status not in {"active","rolled_back"}:raise ValueError("estado HTTP invalido")
+    for workers in (2,1):
+        candidate=plan(site,domains,expected_ips,dns_by_domain,occupied_domains,workers=workers)
+        expected={"slug":site.slug,"domains":candidate["domains"],"status":status,
+                  "enabled":"etc/nginx/sites-enabled/vps-site-"+site.slug+".conf",
+                  "files":{name:hashlib.sha256(body.encode("ascii")).hexdigest()
+                           for name,body in candidate["files"].items()}}
+        if record==expected:return candidate,workers
+    raise RuntimeError("diario HTTP sem variante canonica")

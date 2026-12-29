@@ -4,7 +4,8 @@ import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "installer/debian"))
-from site_hosting_plan import plan
+from site_hosting_plan import plan,match_http_plan
+from site_publication_runner import rollback_record
 from site_specs import SiteSpec
 
 
@@ -39,6 +40,21 @@ class HostingPlanTests(unittest.TestCase):
             self.assertIn("if ($host != " + name + ") { return 444; }", block)
             self.assertLess(block.index("location ~ /\\."), block.index("location ~ \\.php"))
             self.assertIn("index index.php index.html;", block)
+
+    def test_exact_variant_and_legacy_match(self):
+        args=(self.site,self.names,{"8.8.8.8"},self.answers,set())
+        old=plan(*args);light=plan(*args,workers=1)
+        pool="etc/php/8.4/fpm/pool.d/vps-site-alpha.conf"
+        self.assertEqual(light["files"][pool],old["files"][pool].replace("pm.max_children = 2","pm.max_children = 1"))
+        for candidate,workers in ((old,2),(light,1)):
+            record=rollback_record(candidate)
+            self.assertEqual(match_http_plan(*args,record,status="rolled_back"),(candidate,workers))
+            record["status"]="active"
+            self.assertEqual(match_http_plan(*args,record,status="active"),(candidate,workers))
+            record["files"][pool]="0"*64
+            with self.assertRaises(RuntimeError):match_http_plan(*args,record,status="active")
+        for invalid in (0,3,True,"1"):
+            with self.assertRaises(ValueError):plan(*args,workers=invalid)
 
     def test_dual_stack_listeners_are_explicit(self):
         answers = {name: dns(name, aaaa=["2001:4860:4860::8888"]) for name in self.names}

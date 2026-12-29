@@ -9,7 +9,7 @@ from pathlib import Path
 import stat
 
 from site_publication_plan import PublicationTarget
-from site_hosting_plan import plan as http_plan
+from site_hosting_plan import match_http_plan
 from site_hosting_tls_plan import plan as tls_plan
 from site_hosting_tls_transaction import read_record,check_private_backup,tls_record_for
 from site_hosting_transaction import check_file,check_link,create,digest,directory,journal,require,sync_directory
@@ -33,10 +33,10 @@ def resources(target,ips,occupied,*,base=Path("/"),state=None):
     """Verify exact existing HTTP/TLS and pool journals and actual file bytes."""
     base=Path(base);state=Path(state or base/"var/lib/vps-control-hosting");directory(state,private=True)
     site=target.site;names=list(target.names);answers=expected_dns(target,ips)
-    candidate=http_plan(site,names,ips,answers,occupied)
+    http=read_record(state/(site.slug+".json"))
+    candidate,_=match_http_plan(site,names,ips,answers,occupied,http,status="active")
     filename="vps-site-"+site.slug+".conf";config_key="etc/nginx/sites-available/"+filename
     pool_key="etc/php/8.4/fpm/pool.d/"+filename;enabled_key="etc/nginx/sites-enabled/"+filename
-    http=read_record(state/(site.slug+".json"))
     require(http=={"slug":site.slug,"domains":candidate["domains"],"status":"active","enabled":enabled_key,
                    "files":{key:digest(body.encode("ascii")) for key,body in candidate["files"].items()}},"HTTP sem propriedade canonica")
     tls_record=state/("tls-"+site.slug+".json");backup=state/("tls-"+site.slug+"-http.conf")

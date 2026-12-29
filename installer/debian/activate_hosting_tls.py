@@ -192,10 +192,13 @@ def activate(slug,*,expected_fingerprint=None,retry=False):
             target,_,_=publication_load(slug)
             require(target.fingerprint==expected_fingerprint and target.site==site and list(target.names)==sorted(names),"inventario mudou apos autorizacao")
         email = contact()
-        candidate = plan(site,names,hosting.read_ips(),hosting.dns_answers(site,names),occupied,contact=email)
+        ips=hosting.read_ips();answers=hosting.dns_answers(site,names)
+        candidate = plan(site,names,ips,answers,occupied,contact=email)
         old_record = read_record(hosting.STATE/(slug+".json"))
         pool = Path("/etc/php/8.4/fpm/pool.d/vps-site-"+slug+".conf")
-        pool_data = site.fpm_pool().encode("ascii")
+        from site_hosting_plan import match_http_plan
+        http_candidate,_=match_http_plan(site,names,ips,answers,occupied,old_record,status="active")
+        pool_data=http_candidate["files"][str(pool).lstrip("/")].encode("ascii")
         require(old_record.get("files",{}).get(str(pool).lstrip("/"))==digest(pool_data),
                 "pool FPM diverge do diario")
         def preflight(current):

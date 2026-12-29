@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Templates PHP leves compativeis - build 000143
+
+Variante 1 worker preserva demais limites e bytes existentes no perfil 2. Reconhece somente journals HTTP completos e hashes canonicos, incluindo recuperacao, inventario, TLS e desativacao. Ainda nao seleciona perfil em producao; proxima etapa contagem verificada de pools e admissao antes de mutacao. QA 141 permanece.
+
 ## Admissao leve - build 000142
 
 QA build 141 implantada e DNS confirmado. Terceiro site recusado antes de mutacao HTTP, RAM disponivel ~653 MiB vs 704 MiB exigidos. Uilian quer otimizar a VPS. Calculo puro de perfil 1 ou 2 workers preserva reserva de 320 MiB, 64 MiB por worker e nao conta swap. Nao integrado ainda; ver decisao 017. Pendencia: templates historicos, contagem segura e estado de falha especifico; homologar antes de nova tentativa.

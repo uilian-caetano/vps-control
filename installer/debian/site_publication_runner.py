@@ -117,7 +117,7 @@ def http_rollback(target,*,archive=False):
     """
     import fcntl
     import activate_hosting_site as hosting
-    from site_hosting_plan import plan
+    from site_hosting_plan import plan,match_http_plan
     from site_hosting_tls_transaction import read_record
     from site_hosting_transaction import directory,lock,sync_directory
     fd=os.open(hosting.LOCK,os.O_RDWR|os.O_CREAT|os.O_NOFOLLOW,0o600)
@@ -128,7 +128,8 @@ def http_rollback(target,*,archive=False):
         require(current==target and state=="reserved" and not target.site.local,"inventario diverge do rollback")
         site=target.site;names=list(target.names)
         hosting.verify_account(site);hosting.services();hosting.syntax();hosting.runtime_conflicts(site,names)
-        candidate=plan(site,names,hosting.read_ips(),hosting.dns_answers(site,names),occupied)
+        ips=hosting.read_ips();answers=hosting.dns_answers(site,names)
+        candidate=plan(site,names,ips,answers,occupied)
         expected=rollback_record(candidate)
         require(all(not os.path.lexists("/"+name) for name in [*expected["files"],expected["enabled"]])
                 and not os.path.lexists(site.socket),"rollback HTTP incompleto")
@@ -136,7 +137,7 @@ def http_rollback(target,*,archive=False):
         with lock(hosting.STATE):
             record=hosting.STATE/(site.slug+".json")
             if not os.path.lexists(record):return True
-            require(read_record(record)==expected,"diario HTTP anterior nao revertido")
+            match_http_plan(site,names,ips,answers,occupied,read_record(record),status="rolled_back")
             if archive:
                 history=hosting.STATE/"rollback-history";history.mkdir(mode=0o700,exist_ok=True)
                 directory(history,private=True)

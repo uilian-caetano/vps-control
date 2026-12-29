@@ -56,10 +56,12 @@ class SiteSpec:
     def socket(self) -> str:
         return "/run/php/vps-site-" + self.slug + ".sock"
 
-    def fpm_pool(self) -> str:
+    def fpm_pool(self, *, workers=2) -> str:
+        if type(workers) is not int or workers not in (1,2):
+            raise ValueError("perfil PHP invalido")
         return (f"[{self.user}]\nuser = {self.user}\ngroup = {self.user}\n"
                 f"listen = {self.socket}\nlisten.owner = www-data\nlisten.group = www-data\n"
-                "listen.mode = 0600\npm = ondemand\npm.max_children = 2\n"
+                f"listen.mode = 0600\npm = ondemand\npm.max_children = {workers}\n"
                 "pm.process_idle_timeout = 10s\npm.max_requests = 200\n"
                 "request_terminate_timeout = 15s\nclear_env = yes\n"
                 "security.limit_extensions = .php\n"

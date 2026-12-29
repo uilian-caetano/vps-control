@@ -48,7 +48,7 @@ def hosting_facts(target,state,occupied,ips,answers,*,base=Path("/"),journal_dir
     verification. Refuse incomplete or altered active records rather than
     silently re-publish. A missing TLS journal means only HTTP is ready.
     """
-    from site_hosting_plan import plan as http_plan
+    from site_hosting_plan import match_http_plan
     from site_hosting_tls_plan import plan as tls_plan
     from activate_hosting_tls import contact,verify_certificate
     base=Path(base);journal_dir=Path(journal_dir or base/"var/lib/vps-control-hosting")
@@ -56,8 +56,8 @@ def hosting_facts(target,state,occupied,ips,answers,*,base=Path("/"),journal_dir
     if state!="active":return ready,False,False
     require(ready and not target.site.local,"site ativo sem DNS verificavel")
     site=target.site;names=list(target.names)
-    candidate=http_plan(site,names,ips,answers,occupied)
     http=read_record(journal_dir/(site.slug+".json"))
+    candidate,_=match_http_plan(site,names,ips,answers,occupied,http,status="active")
     filename="vps-site-"+site.slug+".conf"
     config_key="etc/nginx/sites-available/"+filename
     pool_key="etc/php/8.4/fpm/pool.d/"+filename
