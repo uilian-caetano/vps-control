@@ -6,6 +6,7 @@ use VpsControl\SiteInventory;
 $token=html($session['csrf_token']);
 $name=html($session['username']);
 $sites=SiteInventory::list($database);
+$tlsStatus=$tab==='sites'?\VpsControl\SiteDataJobs::tlsStatus($database,$sites):[];
 $tabs=['sites'=>'Sites','domains'=>'Domínios','files'=>'Arquivos','sqlite'=>'Bancos de dados','python'=>'Python'];
 $states=['draft'=>'Rascunho','reserved'=>'Conta criada','active'=>'Publicado'];
 $release=html(panelReleaseLabel());
@@ -31,8 +32,8 @@ $release=html(panelReleaseLabel());
 <details><summary>Opções avançadas (opcional)</summary><label>Nome interno <input name="slug" maxlength="20" pattern="[a-z][a-z0-9-]{1,18}[a-z0-9]" placeholder="Deixe vazio para gerar automaticamente"></label>
 <label>Ambiente <select name="visibility"><option value="public">Público</option><option value="local">Teste local (.test)</option></select></label></details>
 <button>Adicionar site</button></form><p class="muted">O cadastro cria um rascunho. Não altera DNS nem configura SSL.</p></article>
-<article><h2>Meus sites</h2><?php if (!$sites): ?><p class="muted">Nenhum site cadastrado.</p><?php else: ?><div class="table-wrap"><table><thead><tr><th>Endereço</th><th>Nome interno</th><th>Ambiente</th><th>Estado</th></tr></thead><tbody>
-<?php foreach($sites as $s): ?><tr><td><?= html($s['primary_domain']) ?></td><td><?= html($s['slug']) ?></td><td><?= (int)$s['local_only']===1?'Teste local':'Público' ?></td><td><span class="badge <?= html($s['state']) ?>"><?= html($states[$s['state']]??$s['state']) ?></span></td></tr><?php endforeach ?></tbody></table></div><?php endif ?></article>
+<article><h2>Meus sites</h2><?php if (!$sites): ?><p class="muted">Nenhum site cadastrado.</p><?php else: ?><div class="table-wrap"><table><thead><tr><th>Endereço</th><th>Nome interno</th><th>Ambiente</th><th>Estado</th><th>SSL</th></tr></thead><tbody>
+<?php foreach($sites as $s): ?><tr><td><?= html($s['primary_domain']) ?></td><td><?= html($s['slug']) ?></td><td><?= (int)$s['local_only']===1?'Teste local':'Público' ?></td><td><span class="badge <?= html($s['state']) ?>"><?= html($states[$s['state']]??$s['state']) ?></span></td><td><?php $ssl=$tlsStatus[$s['slug']]??null; if ($ssl): ?><span class="badge <?= $ssl['expires_at']>time()?'active':'reserved' ?>"><?= $ssl['expires_at']>time()?'Verificado':'Expirado' ?></span><br><small>Validade: <?= html(gmdate('d/m/Y',$ssl['expires_at'])) ?> · verificado <?= html(gmdate('d/m/Y',$ssl['checked_at'])) ?> UTC</small><?php elseif($s['state']==='active'&&(int)$s['local_only']===0): ?>Não verificado<?php else: ?>—<?php endif ?></td></tr><?php endforeach ?></tbody></table></div><?php endif ?></article>
 <article id="hospedagem"><h2>Preparar e publicar</h2>
 <?php
 $job=$_GET['hosting_job']??null;$proof=$_GET['hosting_proof']??null;

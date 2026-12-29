@@ -109,7 +109,7 @@ try {
     sitesPage($db,['username'=>'admin-test','csrf_token'=>'synthetic-csrf']);
     $tlsPage=ob_get_clean();
     ensure(str_contains($tlsPage,'name="action" value="tls-enable"')
-        &&str_contains($tlsPage,'Ativar SSL (HTTPS)'),'Formulario TLS ausente.');
+        &&str_contains($tlsPage,'Ativar SSL (HTTPS)')&&str_contains($tlsPage,'<th>SSL</th>')&&str_contains($tlsPage,'Não verificado'),'Formulario ou status TLS ausente.');
     $db->exec("DELETE FROM site_domains WHERE site_id=".(int)$public);
     $db->exec("DELETE FROM sites WHERE id=".(int)$public);
     foreach (['files'=>['Listar arquivos','Criar arquivo'],'sqlite'=>['Listar bancos','Criar banco']] as $tab=>[$read,$write]) {

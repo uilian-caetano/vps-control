@@ -81,6 +81,18 @@ class ProtocolTests(unittest.TestCase):
         self.assertEqual(server.parse_request(wire(request)),(REQUEST_ID,"hosting_status"))
         self.assertEqual(server.parse_request(wire(request|{"params":{"id":"../secret"}})),(REQUEST_ID,"invalid_request"))
 
+    def test_tls_status_contract(self):
+        req=PING|{"operation":"hosting.tls-status","params":{"slugs":["sample","site-two"]}}
+        self.assertEqual(server.parse_request(wire(req)),(REQUEST_ID,"hosting_tls_status"))
+        for slugs in ([],["../secret"],["sample","sample"],["sample"]*41,[None]):
+            self.assertEqual(server.parse_request(wire(req|{"params":{"slugs":slugs}})),(REQUEST_ID,"invalid_request"))
+        entry={"slug":"sample","domains":["example.net"],"checked_at":100,"expires_at":200}
+        self.assertIsNotNone(server.tls_metadata(entry,"sample",150))
+        self.assertIsNone(server.tls_metadata(entry,"other",150))
+        self.assertIsNone(server.tls_metadata(entry|{"expires_at":True},"sample",150))
+        self.assertIsNone(server.tls_metadata(entry|{"domains":["../secret"]},"sample",150))
+
+
     def test_activation(self):
         request=PING | {"operation":"python.activate","params":{"slug":"sample"}}
         self.assertEqual(server.parse_request(wire(request)),(REQUEST_ID,"activation"))

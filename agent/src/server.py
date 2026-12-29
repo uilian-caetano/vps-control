@@ -1,6 +1,7 @@
 """Local VPS Control agent for a systemd-activated Linux Unix socket."""
 
 import json
+import hashlib
 import base64
 import binascii
 from pathlib import Path
@@ -304,6 +305,49 @@ def site_job_status(job, results, suffix):
     return {"status":"queued" if (COMPONENT_QUEUE/(job+"."+suffix+"-request")).is_file() else "unknown"}
 
 
+def valid_tls_slugs(params):
+    slugs=params.get("slugs")
+    return (set(params)=={"slugs"} and isinstance(slugs,list) and 1<=len(slugs)<=40
+            and all(isinstance(v,str) and re.fullmatch(r"[a-z][a-z0-9-]{1,18}[a-z0-9]",v) for v in slugs)
+            and len(set(slugs))==len(slugs))
+
+
+def tls_metadata(value,slug,now):
+    if not isinstance(value,dict) or set(value)!={"slug","domains","checked_at","expires_at"} or value["slug"]!=slug:
+        return None
+    names=value["domains"];checked=value["checked_at"];expiry=value["expires_at"]
+    if (not isinstance(names,list) or not 1<=len(names)<=10
+            or any(not isinstance(v,str) or not 1<=len(v)<=253 or not re.fullmatch(r"[a-z0-9.-]+",v) for v in names)
+            or len(set(names))!=len(names) or type(checked) is not int or type(expiry) is not int
+            or not 0<checked<=now+300 or not checked<expiry<=checked+366*86400):
+        return None
+    return {"domains_sha256":hashlib.sha256("\n".join(sorted(names)).encode("ascii")).hexdigest(),
+            "checked_at":checked,"expires_at":expiry}
+
+
+def hosting_tls_status(slugs):
+    root=HOSTING_RESULTS/"tls-status"
+    try:
+        for path in (HOSTING_RESULTS,root):
+            info=path.lstat()
+            if not stat.S_ISDIR(info.st_mode) or info.st_uid!=0 or info.st_gid!=os.getegid() or stat.S_IMODE(info.st_mode)!=0o750:
+                return {"sites":{}}
+    except OSError:return {"sites":{}}
+    result={}
+    for slug in slugs:
+        try:
+            fd=os.open(root/(slug+".json"),os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK)
+            with os.fdopen(fd) as source:
+                info=os.fstat(source.fileno())
+                if (not stat.S_ISREG(info.st_mode) or info.st_uid!=0 or info.st_gid!=os.getegid()
+                        or info.st_nlink!=1 or stat.S_IMODE(info.st_mode)!=0o640 or not 0<info.st_size<=4096):
+                    continue
+                data=tls_metadata(json.load(source),slug,int(time.time()))
+                if data is not None:result[slug]=data
+        except (OSError,ValueError):continue
+    return {"sites":result}
+
+
 def parse_request(frame):
     """Return the validated correlation ID and the outcome to send."""
     try:
@@ -328,6 +372,8 @@ def parse_request(frame):
         return request_id, "invalid_request"
     if request["operation"] == "hosting.submit":
         return request_id, "hosting_submit" if validate_hosting(request["params"]) else "invalid_request"
+    if request["operation"] == "hosting.tls-status":
+        return request_id,"hosting_tls_status" if valid_tls_slugs(request["params"]) else "invalid_request"
     if request["operation"] == "hosting.status":
         params=request["params"]
         valid=set(params)=={"id"} and isinstance(params["id"],str) and JOB_ID.fullmatch(params["id"])
@@ -407,6 +453,7 @@ def handle_connection(conn, allowed_uid, deadline):
 
             hosting_submit = outcome == "hosting_submit"
             hosting_query = outcome == "hosting_status"
+            hosting_tls_query = outcome == "hosting_tls_status"
             data_submit = outcome == "data_submit"
             data_query = outcome == "data_status"
             component_prepare = outcome == "component_prepare"
@@ -418,9 +465,11 @@ def handle_connection(conn, allowed_uid, deadline):
                 operation = "components.prepare" if component_prepare else "components.status"
             if hosting_submit or hosting_query:
                 operation = "hosting.submit" if hosting_submit else "hosting.status"
+            if hosting_tls_query:
+                operation = "hosting.tls-status"
             if data_submit or data_query:
                 operation = "site.data.submit" if data_submit else "site.data.status"
-            if outcome in ("inventory", "activation", "status", "component_prepare", "component_status", "data_submit", "data_status", "hosting_submit", "hosting_status"):
+            if outcome in ("inventory", "activation", "status", "component_prepare", "component_status", "data_submit", "data_status", "hosting_submit", "hosting_status", "hosting_tls_status"):
                 outcome = "ok"
             response = {"version": VERSION, "request_id": request_id, "ok": outcome == "ok"}
             if outcome == "ok":
@@ -437,6 +486,8 @@ def handle_connection(conn, allowed_uid, deadline):
                     response["result"] = queue_hosting(request_id,json.loads(frame)["params"])
                 if hosting_query:
                     response["result"] = hosting_status(json.loads(frame)["params"]["id"])
+                if hosting_tls_query:
+                    response["result"] = hosting_tls_status(json.loads(frame)["params"]["slugs"])
                 if data_submit:
                     response["result"] = queue_site_data(request_id,json.loads(frame)["params"])
                 if data_query:

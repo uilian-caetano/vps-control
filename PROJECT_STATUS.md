@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Status SSL no painel - build 000108
+
+Operacao estruturada somente leitura hosting.tls-status, lotes de ate 40 slugs validados e arquivos root 0640; retorna hash de nomes, instante de verificacao e validade. PHP compara inventario de dominios e exibe verificado/expirado/nao verificado, sem afirmar disponibilidade continua. Nao le chave nem certificado privado. Dez testes de protocolo e PHP sites-only aprovados; dashboard completo depende de PHP 8.4 Linux (Windows 8.0 sem array_is_list); CI pendente. Implantar de forma agrupada (agente mudou); executar nova adocao idempotente QA para publicar metadados sem reemissao. Cloudflare depende autorizacao de nome e token via configurador seguro. Nenhuma alteracao remota.
+
 ## Metadados de SSL verificado - build 000107
 
 Apos ativacao/adocao/renovacao TLS aprovada, o root publica somente slug, nomes, instante de verificacao e validade em arquivo root 0640 legivel pelo grupo do agente, fora do SQLite e da pasta do site. Status e evidência historica, nao disponibilidade continua. Testes de validade e caminhos adicionados; CI pendente. Proximo: operacao estruturada agente e UI de SSL, deploy agrupado apos CI. Nenhuma alteracao remota.

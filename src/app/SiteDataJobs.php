@@ -102,6 +102,29 @@ final class SiteDataJobs
         return in_array($value,['queued','running','done','failed','review','unknown'],true)?$value:'unknown';
     }
 
+    public static function tlsStatus(\PDO $db,array $sites): array
+    {
+        $active=array_filter($sites,static fn($s)=>$s['state']==='active'&&(int)$s['local_only']===0);
+        $found=[];
+        foreach (array_chunk(array_column($active,'slug'),40) as $slugs) {
+            try {
+                $values=self::request('hosting.tls-status',['slugs'=>$slugs])['sites']??[];
+                if (!is_array($values)) continue;
+                foreach ($active as $site) {
+                    $value=$values[$site['slug']]??null;
+                    if (!is_array($value)||!is_int($value['checked_at']??null)||!is_int($value['expires_at']??null)
+                        ||$value['checked_at']<=0||$value['checked_at']>time()+300||$value['expires_at']<=$value['checked_at']
+                        ||!is_string($value['domains_sha256']??null)) continue;
+                    $names=array_column(SiteInventory::domains($db,(int)$site['id']),'domain');
+                    sort($names,SORT_STRING);
+                    if (!hash_equals(hash('sha256',implode("\n",$names)),$value['domains_sha256'])) continue;
+                    $found[$site['slug']]=$value;
+                }
+            } catch (\Throwable) { continue; }
+        }
+        return $found;
+    }
+
     private static function request(string $operation,array $params): array
     {
         $socket=@stream_socket_client('unix:///run/vps-control/agent.sock',$errno,$error,0.5);
