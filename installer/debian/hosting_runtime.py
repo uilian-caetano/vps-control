@@ -65,11 +65,38 @@ def secure_file(path):
     return path.read_bytes()
 
 
+class CapacityError(RuntimeError):
+    """Insufficient verified memory headroom, before any configuration write."""
+
+
+def worker_capacity(available_kib,workers):
+    # Preserve the 320 MiB reserve; charge 64 MiB per possible PHP worker.
+    # Swap is deliberately excluded from the admission calculation.
+    require(type(available_kib) is int and available_kib>=0
+            and type(workers) is int and 0<=workers<=200,"invalid capacity")
+    if available_kib < (320+64*workers)*1024:
+        raise CapacityError("insufficient memory headroom")
+
+
 def capacity(available_kib,pools):
-    # 320 MiB reserve and up to two 64 MiB PHP workers per site.
-    require(type(available_kib) is int and type(pools) is int and 0<=pools<=100,
-            "invalid capacity")
-    require(available_kib >= (320+128*pools)*1024,"insufficient memory headroom")
+    require(type(pools) is int and 0<=pools<=100,"invalid capacity")
+    worker_capacity(available_kib,2*pools)
+
+
+def admission_profile(available_kib,existing_workers,*,prefer_light=False):
+    """Pure recommendation; never changes existing pools or admits on swap.
+
+    The caller must count independently verified, configured worker maxima,
+    not just currently running workers. Lite allows one concurrent PHP
+    request for a new site; existing configurations are never rewritten.
+    """
+    require(type(existing_workers) is int and 0<=existing_workers<=198
+            and type(prefer_light) is bool,"invalid worker inventory")
+    for workers in ((1,) if prefer_light else (2,1)):
+        try:worker_capacity(available_kib,existing_workers+workers)
+        except CapacityError:continue
+        return workers
+    raise CapacityError("insufficient memory headroom")
 
 
 def available_memory():

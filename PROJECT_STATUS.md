@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Admissao leve - build 000142
+
+QA build 141 implantada e DNS confirmado. Terceiro site recusado antes de mutacao HTTP, RAM disponivel ~653 MiB vs 704 MiB exigidos. Uilian quer otimizar a VPS. Calculo puro de perfil 1 ou 2 workers preserva reserva de 320 MiB, 64 MiB por worker e nao conta swap. Nao integrado ainda; ver decisao 017. Pendencia: templates historicos, contagem segura e estado de falha especifico; homologar antes de nova tentativa.
+
 ## Consenso DNS publico e revisao recuperavel - build 000141
 
 Uilian retry 13:36: DNS confirmado publicamente e journal HTTP review antes de qualquer Nginx/FPM/TLS (arquivos ausentes); resolver NSS da VPS alterna resposta inexistente enquanto 1.1.1.1 e Google confirmam IP. Publicacao publica agora usa DoH HTTPS fixo Cloudflare/Google, pergunta/owner/tipo exatos e consenso A/AAAA; divergencia/indisponibilidade fecha gate. HTTP/TLS review so permite nova tentativa expressa se adaptador root comprovar limite seguro (DNS incerto nunca). UI oferece verificar e tentar novamente. Testes sinteticos, sem mutacao real.

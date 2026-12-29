@@ -18,6 +18,14 @@ class RuntimePolicyTests(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             runtime.capacity(-1,1)
 
+    def test_light_admission_keeps_reserve_and_existing_worker_budget(self):
+        self.assertEqual(runtime.admission_profile(704*1024,4),2)
+        self.assertEqual(runtime.admission_profile(653*1024,4),1)
+        self.assertEqual(runtime.admission_profile(900*1024,4,prefer_light=True),1)
+        with self.assertRaises(runtime.CapacityError):runtime.admission_profile(639*1024,4)
+        with self.assertRaises(RuntimeError):runtime.admission_profile(900*1024,True)
+        with self.assertRaises(RuntimeError):runtime.worker_capacity(-1,1)
+
     def test_public_ip(self):
         self.assertEqual(json.loads(runtime.approved_config(["1.1.1.1"]))["approved_ips"],["1.1.1.1"])
         for bad in ([],["127.0.0.1"],["192.168.0.1"],["1.1.1.1","1.1.1.1"]):
