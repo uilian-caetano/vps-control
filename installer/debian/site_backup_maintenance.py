@@ -23,10 +23,10 @@ from activate_hosting_site import hosting_capacity_inventory,read_ips
 from hosting_runtime import available_memory
 from release_compatibility import compatible_pair
 
-STORE=Path('/var/lib/vps-control-site-backups')
+STORE=Path('/var/lib/vps-control-hosting/site-backups')
 HISTORY=STORE/'jobs'
 ARCHIVES=STORE/'archives'
-MINIMUM=242
+MINIMUM=254
 SHA=re.compile(r'[a-f0-9]{64}\Z')
 def exact_folder(path,mode,uid=0):
     path=Path(path);i=path.lstat()

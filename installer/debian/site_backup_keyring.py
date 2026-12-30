@@ -11,7 +11,7 @@ from site_backup_manifest import site_identity
 from site_specs import SiteSpec
 from site_hosting_transaction import require
 
-ROOT=Path('/var/lib/vps-control-site-backup-keys')
+ROOT=Path('/var/lib/vps-control-hosting/site-backup-keys')
 SHA=re.compile(r'[a-f0-9]{64}\Z')
 CIPHER='vps-control-site-backup-cipher'
 

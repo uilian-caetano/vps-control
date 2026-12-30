@@ -14,6 +14,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from server import HOSTING_RESULTS, COMPONENT_QUEUE, JOB_ID, validate_hosting, publication_metadata, zone_metadata
 from site_data_worker import publish, read_request
+from hosting_dispatch import exclusive,destination
 
 STATE = HOSTING_RESULTS
 QUEUE = COMPONENT_QUEUE
@@ -358,7 +359,7 @@ def publish_site_status(params,job,stage,status):
     publish(target,value)
 
 
-def process(path, uid):
+def process(path, uid, parsed=None):
     job = path.name.removesuffix(".hosting-request")
     if not JOB_ID.fullmatch(job):raise ValueError("invalid job id")
     result=STATE/(job+".json")
@@ -378,12 +379,13 @@ def process(path, uid):
                     candidate={key:previous.get(key) for key in ("slug","fingerprint","domain","action")}
                     if validate_hosting(candidate):publish_site_status(candidate,job,"remove","review")
                 publish(result,{"status":"review"});path.unlink(missing_ok=True);return
-            params=read_request(path,uid,validate_hosting,ttl=1800)
+            params=parsed if parsed is not None else read_request(path,uid,validate_hosting,ttl=1800)
             stage=previous.get("stage")
             if params["action"]!="publish" or not isinstance(stage,str) or stage not in PUBLICATION_STAGES-{"complete"} or previous!=continuation_value(params,stage):
                 raise ValueError("publication continuation mismatch")
             continuation=True
-        else:params=read_request(path,uid,validate_hosting)
+        else:params=parsed if parsed is not None else read_request(path,uid,validate_hosting)
+        if destination(params)=="backup":return
         # Clear the continuation marker BEFORE each mutation. A crash cannot
         # cause the worker to repeat an unknown side effect.
         if params["action"]=="publish":
@@ -404,6 +406,12 @@ def process(path, uid):
         elif params["action"]=="python-deploy":
             # Never persist the source in group-readable results.
             publish(result,{"status":"running","action":"python-deploy"});value=execute_python_deploy(params,job)
+        elif params["action"] in {"backup-site-init-plan","backup-site-init-apply"}:
+            from site_backup_worker import execute_setup
+            publish(result,{"status":"running","action":params["action"]})
+            try:value=execute_setup(params,job,"initialize")
+            except (OSError,ValueError,RuntimeError):
+                value={"status":"failed" if params["action"].endswith("-plan") else "review"}
         elif params["action"]=="backup-status":
             publish(result,{"status":"running"});value=execute_backup_status(params,job)
         elif params["action"] in {"mariadb-host-status","mariadb-host-plan","mariadb-host-apply","mariadb-tenant-plan","mariadb-tenant-apply"}:
@@ -474,20 +482,36 @@ def main():
     info = QUEUE.lstat()
     if (not stat.S_ISDIR(info.st_mode) or info.st_uid != agent.pw_uid or info.st_mode & 0o077):
         raise RuntimeError("unsafe queue")
-    # Preserve review evidence; only expire completed/refused jobs.
-    for path in STATE.glob("*.json"):
-        info = path.lstat()
-        if (JOB_ID.fullmatch(path.stem) and stat.S_ISREG(info.st_mode) and info.st_uid == 0
-                and time.time()-info.st_mtime > 86400
-                and not (QUEUE/(path.stem+".hosting-request")).exists()
-                and json.loads(path.read_text()).get("status") in ("done", "failed")):
-            path.unlink()
-    if len(list(STATE.glob("*.json"))) >= 100:
-        return
-    jobs = sorted(p for p in QUEUE.glob("*.hosting-request")
-                  if JOB_ID.fullmatch(p.name.removesuffix(".hosting-request")))
-    if jobs:
-        process(jobs[0], agent.pw_uid)
+    with exclusive() as acquired:
+        if not acquired:return
+        # Result expiration shares the same lock as both writers.
+        for path in STATE.glob("*.json"):
+            info=path.lstat()
+            if (JOB_ID.fullmatch(path.stem) and stat.S_ISREG(info.st_mode) and info.st_uid==0
+                    and time.time()-info.st_mtime>86400
+                    and not (QUEUE/(path.stem+".hosting-request")).exists()):
+                try:
+                    if read_result(path).get("status") in ("done","failed"):path.unlink()
+                except (OSError,ValueError,RuntimeError):continue
+        if len(list(STATE.glob("*.json")))>=100:return
+        jobs=sorted(p for p in QUEUE.glob("*.hosting-request") if JOB_ID.fullmatch(p.name.removesuffix(".hosting-request")))
+        if not jobs:return
+        path=jobs[0];job=path.name.removesuffix(".hosting-request");result=STATE/(job+".json")
+        try:
+            prior=read_result(result) if os.path.lexists(result) else None
+        except (OSError,ValueError,RuntimeError):return  # preserve unsafe root marker
+        try:
+            ttl=1800 if prior is not None and prior.get("continuation") is True else 900
+            parsed=read_request(path,agent.pw_uid,validate_hosting,ttl=ttl)
+        except (OSError,ValueError,RuntimeError):
+            # Never reread malformed/expired request and dispatch a possible
+            # replacement. This path cannot perform a site mutation.
+            if prior is None:publish(result,{"status":"failed"})
+            elif prior.get("status")=="running":publish(result,{"status":"review"})
+            path.unlink(missing_ok=True);return
+        if destination(parsed)=="backup":return
+        process(path,agent.pw_uid,parsed)
+
 
 
 if __name__ == "__main__":

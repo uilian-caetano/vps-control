@@ -1,0 +1,28 @@
+[Unit]
+Description=VPS Control dedicated encrypted site backup worker
+After=vps-control-hosting-worker.service
+[Service]
+Type=oneshot
+# System unit defaults to root; runtime must prove exact UID/GID and caps.
+ExecStart=/usr/bin/python3 -I -B /opt/vps-control-panel/agent/src/site_backup_worker.py
+TimeoutStartSec=210
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectHome=yes
+ProtectSystem=strict
+ProtectControlGroups=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+RestrictNamespaces=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+IPAddressDeny=any
+IPAddressAllow=localhost
+TemporaryFileSystem=/run/vps-control-site-backup:rw,nosuid,nodev,noexec,noswap,mode=0711,size=64M
+ReadWritePaths=/run/lock -/var/lib/vps-control-agent-jobs -/var/lib/vps-control-hosting-worker -/var/lib/vps-control-sites/.lock -/var/lib/vps-control-hosting/site-backups -/var/lib/vps-control-hosting/site-backup-retired -/var/lib/vps-control-hosting/site-backup-keys -/var/lib/vps-control-hosting/site-backup-setup
+MemoryMax=256M
+MemorySwapMax=0
+MemoryZSwapMax=0
+TasksMax=8
+CapabilityBoundingSet=CAP_CHOWN CAP_SETUID CAP_SETGID CAP_DAC_OVERRIDE CAP_KILL

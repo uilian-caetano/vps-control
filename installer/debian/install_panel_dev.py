@@ -37,7 +37,8 @@ PRUNE_UNIT = "vps-control-audit-prune.service"
 TIMER_UNIT = "vps-control-audit-prune.timer"
 HOSTING_UNITS = ("vps-control-hosting-worker.service", "vps-control-hosting-worker.timer")
 FIREWALL_STATUS_UNITS = ("vps-control-firewall-status.service","vps-control-firewall-status.timer")
-MONITORS = ("vps-control-metrics", "vps-control-health", "vps-control-backups", "vps-control-python-worker", "vps-control-component-worker", "vps-control-site-data-worker", "vps-control-hosting-worker", "vps-control-firewall-status")
+SITE_BACKUP_UNITS = ("vps-control-site-backup-worker.service","vps-control-site-backup-worker.timer")
+MONITORS = ("vps-control-metrics", "vps-control-health", "vps-control-backups", "vps-control-python-worker", "vps-control-component-worker", "vps-control-site-data-worker", "vps-control-hosting-worker", "vps-control-firewall-status", "vps-control-site-backup-worker")
 MONITOR_SERVICES = tuple(name + ".service" for name in MONITORS)
 MONITOR_TIMERS = tuple(name + ".timer" for name in MONITORS)
 UNITS = (FPM_UNIT, WEB_UNIT, PRUNE_UNIT, TIMER_UNIT, *MONITOR_SERVICES, *MONITOR_TIMERS)
@@ -58,10 +59,11 @@ def select_installed_units():
         require(kind(info.st_mode) and info.st_uid == 0 and not info.st_mode & 0o022,
                 "metadados da instalação inseguros")
     registered = set(json.loads(manifest.read_text())["units"])
-    optional = {"vps-control-backups.service", "vps-control-backups.timer", "vps-control-python-worker.service", "vps-control-python-worker.timer", "vps-control-component-worker.service", "vps-control-component-worker.timer", "vps-control-site-data-worker.service", "vps-control-site-data-worker.timer", *HOSTING_UNITS, *FIREWALL_STATUS_UNITS}
+    optional = {"vps-control-backups.service", "vps-control-backups.timer", "vps-control-python-worker.service", "vps-control-python-worker.timer", "vps-control-component-worker.service", "vps-control-component-worker.timer", "vps-control-site-data-worker.service", "vps-control-site-data-worker.timer", *HOSTING_UNITS, *FIREWALL_STATUS_UNITS, *SITE_BACKUP_UNITS}
     require(set(UNITS)-optional <= registered <= set(UNITS), "conjunto de unidades incompatível")
     require(not (registered & set(HOSTING_UNITS)) or set(HOSTING_UNITS) <= registered, "par de hospedagem incompleto")
     require(not (registered & set(FIREWALL_STATUS_UNITS)) or set(FIREWALL_STATUS_UNITS) <= registered, "par de diagnóstico firewall incompleto")
+    require(not (registered & set(SITE_BACKUP_UNITS)) or set(SITE_BACKUP_UNITS) <= registered, "par de backup isolado incompleto")
     if registered != set(UNITS):
         require(not any(os.path.lexists(UNIT_DIR / name) for name in optional - registered),
                 "unidade de backup sem registro")

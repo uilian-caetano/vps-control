@@ -179,8 +179,58 @@ def backup_transaction():
             "private backup mount escaped")
     print("OK dedicated journaled synthetic site backup and restored candidate; no live or provider mutation.",flush=True)
 
+def backup_queue():
+    # Exact production worker unit in the disposable network-none container.
+    # Actual queue/result ownership, private mount, lock, receipt and retirement.
+    # No real panel manifest exists, so plan must fail safely; interrupted
+    # apply marker must become review without replay. No user data.
+    unit="vps-control-site-backup-worker.service"
+    agent=pwd.getpwnam("vps-control-agent")
+    for name in ("server.py","site_backup_worker.py","site_data_worker.py","hosting_dispatch.py","hosting_request_receipt.py"):
+        target=APP/"agent/src"/name
+        if not target.exists():fixed(target,(BASE/"agent/src"/name).read_text())
+    queue=Path("/var/lib/vps-control-agent-jobs")
+    state=Path("/var/lib/vps-control-hosting-worker")
+    retired=Path("/var/lib/vps-control-hosting/site-backup-retired")
+    for path,owner,group,mode in ((queue,agent.pw_uid,agent.pw_gid,0o700),(state,0,agent.pw_gid,0o750),(retired.parent,0,0,0o700),(retired,0,0,0o700)):
+        require(not os.path.lexists(path),"backup queue fixture occupied")
+        path.mkdir(mode=mode);os.chown(path,owner,group);path.chmod(mode)
+    # ReadWritePaths names exact optional existing lock file only. Only fixture.
+    unit_path=Path("/etc/systemd/system")/unit
+    require(unit_path.is_file() and unit_path.stat().st_uid==0,"fixture unit missing")
+    actual=(BASE/"installer/templates"/unit).read_text()
+    unit_path.write_text(actual)
+    run("/usr/bin/systemd-analyze","verify",str(unit_path));run("/usr/bin/systemctl","daemon-reload")
+    def invoke():
+        try:run("/usr/bin/systemctl","start",unit,timeout=60)
+        finally:print(run("/usr/bin/journalctl","--no-pager","-n","25","-u",unit,timeout=10,success=None).stdout,flush=True)
+    def request(job,params):
+        path=queue/(job+".hosting-request")
+        fixed(path,json.dumps(params),mode=0o600);os.chown(path,agent.pw_uid,agent.pw_gid)
+        return path
+    invoke() # idle, no mutation
+    normal=request("a4a39913-5ffa-47e7-936e-dc1577b9b14f",{"slug":"backupfixture","action":"reserve"})
+    invoke();require(normal.exists(),"dedicated worker consumed ordinary operation")
+    normal.unlink() # disposable synthetic queue only
+    job="a4a39913-5ffa-47e7-936e-dc1577b9b150"
+    params={"action":"backup-site-plan","slug":"backupfixture","fingerprint":"a"*64,"admitted_bytes":65536}
+    pending=request(job,params)
+    invoke()
+    result=state/(job+".json");row=json.loads(result.read_text());info=result.lstat()
+    require(row=={"status":"failed"} and info.st_uid==0 and info.st_gid==agent.pw_gid
+            and stat.S_IMODE(info.st_mode)==0o640 and not pending.exists() and not any(retired.iterdir()),
+            "dedicated plan refusal or retirement not proved")
+    job="a4a39913-5ffa-47e7-936e-dc1577b9b151"
+    pending=request(job,{**params,"action":"backup-site-apply","approval":"b"*64,"snapshot":True})
+    result=state/(job+".json");fixed(result,'{"status":"running","action":"backup-site-apply"}',0o640)
+    os.chown(result,0,agent.pw_gid)
+    invoke()
+    require(json.loads(result.read_text())=={"status":"review"} and not pending.exists() and not any(retired.iterdir()),
+            "interrupted backup replay/retirement refused")
+    print("OK actual dedicated backup worker idle, ordinary action preserved, protected plan refusal and interrupted apply no-replay.",flush=True)
+
 def main():
     ensure_disposable();copy_code()
     sys.path.insert(0,str(APP/"installer/debian"))
-    firewall();maria();backup_cgroup();backup_transaction()
+    firewall();maria();backup_cgroup();backup_transaction();backup_queue()
 if __name__=="__main__":main()
