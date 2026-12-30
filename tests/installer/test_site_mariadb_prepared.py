@@ -3,7 +3,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
 sys.path.insert(0,str(Path(__file__).resolve().parents[2]/'installer/debian'))
-from site_mariadb_prepared import metadata_tree,issue,verify,material,PACKAGES,MASKS,package_versions,mask_states,verify_prepared,prove_private_group
+from site_mariadb_prepared import metadata_tree,issue,verify,material,PACKAGES,MASKS,package_versions,mask_states,verify_prepared,prove_private_group,issue_after_fresh
 from site_hosting_transaction import TransactionError
 
 class ReceiptTests(unittest.TestCase):
@@ -43,6 +43,23 @@ class ReceiptTests(unittest.TestCase):
         intruder=SimpleNamespace(pw_name='other',pw_gid=1234)
         with self.assertRaises(TransactionError):prove_private_group(mysql,group=group,accounts=lambda:[mysql,intruder])
         with self.assertRaises(TransactionError):prove_private_group(mysql,group=lambda _:SimpleNamespace(gr_name='mysql',gr_gid=1234,gr_mem=['other']),accounts=lambda:[mysql])
+    def test_receipt_binds_exact_apt_plan_and_cannot_be_minted_late(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path=Path(tmp)/'receipt.json';args=self.material()
+            planned=[(name,version) for name,version in args['packages'].items()]
+            probe=Mock(return_value=args)
+            with self.assertRaises(TransactionError):issue_after_fresh(path,fresh_before=False,planned=planned,inspect=probe)
+            probe.assert_not_called()
+            with self.assertRaises(TransactionError):issue_after_fresh(path,fresh_before=True,planned=planned[:-1],inspect=probe)
+            probe.assert_not_called()
+            mismatched={**args,'packages':{**args['packages'],'mariadb-server':'1:11.8.2-1'}}
+            with self.assertRaises(TransactionError):issue_after_fresh(path,fresh_before=True,planned=planned,inspect=lambda:mismatched)
+            self.assertFalse(path.exists())
+            issue_after_fresh(path,fresh_before=True,planned=planned,inspect=probe)
+            self.assertTrue(verify(path,**args))
+            probe.reset_mock()
+            with self.assertRaises(TransactionError):issue_after_fresh(path,fresh_before=True,planned=planned,inspect=probe)
+            probe.assert_not_called()
     def test_missing_receipt_never_inspects_or_mints(self):
         with tempfile.TemporaryDirectory() as tmp:
             path=Path(tmp)/'receipt.json';probe=Mock(side_effect=AssertionError('unexpected proof'))

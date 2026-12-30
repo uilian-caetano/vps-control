@@ -9,6 +9,9 @@ import tempfile
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 from prepare_host import APT, ENV, changes, require, run
+from site_mariadb_prepared import RECEIPT,issue_after_fresh,verify_prepared
+from site_hosting_transaction import directory,sync_directory
+from site_dependency_maintenance import no_service_start,POLICY
 
 OPTIONAL = {
     "python": (("python3-venv", "gunicorn", "uvicorn"), ("gunicorn.service", "gunicorn.socket"), ()),
@@ -42,6 +45,8 @@ def review(mode, choices):
         raise RuntimeError("plano de capacidade recusado")
     plan = json.loads(result.stdout)
     packages, units, paths = resolve(plan)
+    if "mariadb-server" in packages:require(not os.path.lexists(RECEIPT),"recibo MariaDB anterior exige revisão")
+    if packages:require(not os.path.lexists(POLICY),"policy-rc.d existente exige revisão")
     for path in paths:
         require(not os.path.lexists(path), "destino existente " + path)
     for unit in units:
@@ -80,6 +85,9 @@ def main():
     require(review(mode, choices)[1] == proposal, "plano alterado")
     if not packages:
         return
+    exact=[name+"="+version for name,version in planned]
+    require(changes(run(*APT,"-s","install",*exact))==planned,"plano APT com versões exatas mudou")
+    require(not os.path.lexists(POLICY),"policy-rc.d existente exige revisão")
     backup = Path(tempfile.mkdtemp(prefix="vps-control-components-", dir="/var/backups"))
     print("Manifesto e log", backup, flush=True)
     (backup/"plan.json").write_text(json.dumps(proposal))
@@ -87,8 +95,9 @@ def main():
     for unit in units:
         (Path("/etc/systemd/system")/unit).symlink_to("/dev/null")
     run("/usr/bin/systemctl", "daemon-reload")
-    with (backup/"apt.log").open("x") as log:
-        result = subprocess.run([*APT, "-y", "install", *packages], stdout=log, stderr=subprocess.STDOUT, env=ENV)
+    with no_service_start():
+        with (backup/"apt.log").open("x") as log:
+            result = subprocess.run([*APT, "-y", "install", *exact], stdout=log, stderr=subprocess.STDOUT, env=ENV)
     require(not result.returncode, "APT interrompido. Consulte apt.log e preserve o snapshot.")
     for unit in units:
         require(run("/usr/bin/systemctl", "show", "-p", "LoadState", "--value", unit).strip()
@@ -96,6 +105,13 @@ def main():
     for package in packages:
         require(run("/usr/bin/dpkg-query", "-W", "-f=${db:Status-Status}", package) == "installed",
                 "pacote ausente " + package)
+    if "mariadb-server" in packages:
+        directory(RECEIPT.parent.parent)
+        if not os.path.lexists(RECEIPT.parent):
+            RECEIPT.parent.mkdir(mode=0o755);RECEIPT.parent.chmod(0o755);sync_directory(RECEIPT.parent.parent)
+        directory(RECEIPT.parent)
+        issue_after_fresh(RECEIPT,fresh_before=True,planned=planned)
+        require(verify_prepared(RECEIPT) is True,"recibo MariaDB não comprovado")
     run("/usr/bin/php8.4", HERE.parents[1]/"src/bin/capacity.php", "2")
     (backup/"installed.json").write_text(json.dumps(packages))
 

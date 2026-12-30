@@ -39,6 +39,46 @@ class ComponentWorkerTests(unittest.TestCase):
             worker.prepare(Path("/unused"))
             capacity.assert_not_called()
 
+    def test_existing_mariadb_requires_original_verified_receipt(self):
+        with patch.object(worker,"installed",return_value=True),patch("site_mariadb_prepared.verify_prepared",side_effect=RuntimeError("missing")) as verify,patch("site_mariadb_prepared.issue_after_fresh") as issue,patch.object(worker,"capacity") as capacity:
+            with self.assertRaises(RuntimeError):worker.prepare(Path("/unused"),"mariadb")
+            verify.assert_called_once();issue.assert_not_called();capacity.assert_not_called()
+        with patch.object(worker,"installed",return_value=True),patch("site_mariadb_prepared.verify_prepared",return_value=True),patch("site_mariadb_prepared.issue_after_fresh") as issue:
+            worker.prepare(Path("/unused"),"mariadb");issue.assert_not_called()
+    def test_partial_mariadb_refuses_before_mutation(self):
+        with patch.object(worker,"installed",side_effect=[True,False]),patch("site_mariadb_prepared.issue_after_fresh") as issue:
+            with self.assertRaises(RuntimeError):worker.maria_preparation_state()
+            issue.assert_not_called()
+
+    def test_fresh_mariadb_receipt_only_after_apt_and_masks(self):
+        planned=[("mariadb-server","1:11.8.1-1"),("php8.4-mysql","8.4.1-1")]
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);units=root/"units";units.mkdir();logdir=root/"job";logdir.mkdir()
+            order=[]
+            def apt(*args,**kwargs):
+                order.append("apt")
+                self.assertTrue((root/"policy").exists())
+            def issue(path,*,fresh_before,planned):
+                self.assertEqual(order,["apt"]);self.assertTrue(fresh_before)
+                self.assertEqual(path,root/"mariadb-prepared.json")
+                self.assertEqual(planned,[("mariadb-server","1:11.8.1-1"),("php8.4-mysql","8.4.1-1")])
+                for name in worker.CATALOG["mariadb"][1]:self.assertEqual(os.readlink(units/name),"/dev/null")
+                order.append("receipt")
+            def run(*args):
+                return "masked" if "LoadState" in args else ""
+            with patch.object(worker,"STATE",root),patch.object(worker,"UNITS",units),patch.object(worker,"POLICY",root/"policy"),patch.object(worker,"maria_preparation_state",return_value="fresh"),patch.object(worker,"capacity"),patch.object(worker,"check_fresh"),patch.object(worker,"plan",return_value=planned),patch.object(worker,"changes",return_value=planned),patch.object(worker,"run",side_effect=run),patch.object(worker,"installed",return_value=True),patch.object(worker.subprocess,"run",side_effect=apt),patch("site_mariadb_prepared.issue_after_fresh",side_effect=issue),patch("site_mariadb_prepared.verify_prepared",return_value=True):
+                worker.prepare(logdir,"mariadb")
+            self.assertEqual(order,["apt","receipt"])
+            self.assertFalse((root/"policy").exists())
+    def test_fresh_mariadb_failed_apt_does_not_mint_receipt(self):
+        planned=[("mariadb-server","1:11.8.1-1"),("php8.4-mysql","8.4.1-1")]
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);units=root/"units";units.mkdir();logdir=root/"job";logdir.mkdir()
+            with patch.object(worker,"STATE",root),patch.object(worker,"UNITS",units),patch.object(worker,"POLICY",root/"policy"),patch.object(worker,"maria_preparation_state",return_value="fresh"),patch.object(worker,"capacity"),patch.object(worker,"check_fresh"),patch.object(worker,"plan",return_value=planned),patch.object(worker,"changes",return_value=planned),patch.object(worker,"run"),patch.object(worker.subprocess,"run",side_effect=worker.subprocess.CalledProcessError(1,"apt")),patch("site_mariadb_prepared.issue_after_fresh") as issue:
+                with self.assertRaises(worker.subprocess.CalledProcessError):worker.prepare(logdir,"mariadb")
+                issue.assert_not_called()
+            self.assertFalse((root/"policy").exists())
+
     def test_catalog_and_existing_paths(self):
         self.assertEqual(worker.CATALOG["mariadb"][0],("mariadb-server","php8.4-mysql"))
         self.assertEqual(worker.CATALOG["python"][0],("python3-venv","gunicorn","uvicorn"))

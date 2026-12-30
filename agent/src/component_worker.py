@@ -101,9 +101,27 @@ def check_fresh(component):
                 == "not-found", "unidade carregada")
 
 
+def maria_preparation_state():
+    from site_mariadb_prepared import verify_prepared
+    present=[installed(p) for p in CATALOG["mariadb"][0]]
+    receipt=STATE/"mariadb-prepared.json"
+    if all(present):
+        require(verify_prepared(receipt) is True,"preparo MariaDB não comprovado")
+        return "prepared"
+    require(not any(present) and not os.path.lexists(receipt),"preparo MariaDB parcial exige revisão")
+    check_fresh("mariadb")
+    return "fresh"
+
+
 def prepare(logdir, component="python"):
     packages, units, _ = CATALOG[component]
-    if all(installed(p) for p in packages):
+    maria_fresh=False
+    if component=="mariadb":
+        state=maria_preparation_state()
+        if state=="prepared":return
+        require(state=="fresh","preparo MariaDB não comprovado")
+        maria_fresh=True
+    elif all(installed(p) for p in packages):
         return
     capacity(component)
     check_fresh(component)
@@ -114,6 +132,7 @@ def prepare(logdir, component="python"):
     require(changes(run(*APT, "-s", "install", *args)) == planned, "plano APT alterado")
     capacity(component)
     check_fresh(component)
+    if maria_fresh:require(maria_preparation_state()=="fresh","preparo MariaDB mudou")
     # Leave masks on failure: do not allow a partially configured service to start.
     for unit in units:
         (UNITS / unit).symlink_to("/dev/null")
@@ -136,6 +155,11 @@ def prepare(logdir, component="python"):
                     and run("/usr/bin/systemctl", "show", "-p", "LoadState", "--value", unit).strip()=="masked",
                     "máscara divergente")
         require(not run("/usr/bin/dpkg", "--audit").strip(), "dpkg requer revisão")
+        if maria_fresh:
+            from site_mariadb_prepared import issue_after_fresh,verify_prepared
+            receipt=STATE/"mariadb-prepared.json"
+            issue_after_fresh(receipt,fresh_before=True,planned=planned)
+            require(verify_prepared(receipt) is True,"recibo MariaDB não comprovado")
     finally:
         info = POLICY.lstat()
         require((info.st_dev, info.st_ino) == (identity.st_dev, identity.st_ino)
@@ -268,7 +292,11 @@ def process(path, uid):
                     from site_dependency_maintenance import root_plan
                     require(root_plan(component["component"],job)["approval"]==component["approval"],
                             "plano aprovado mudou")
-            if not maintenance:capacity(component)
+            if not maintenance:
+                capacity(component)
+                # Existing or partial MariaDB is rejected before any global
+                # review marker is created; never mint a fresh receipt late.
+                if component=="mariadb":maria_preparation_state()
             reason="retention"
             # Bound retained jobs. Never overwrite or delete diagnostic evidence.
             require(len(list(STATE.glob("*.json"))) < 100, "retenção requer revisão")

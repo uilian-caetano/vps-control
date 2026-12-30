@@ -147,3 +147,19 @@ def verify_prepared(path=RECEIPT,*,inspect=current):
     path=Path(path);directory(path.parent)
     require(os.path.lexists(path),'preparo MariaDB original não comprovado')
     return verify(path,**inspect())
+
+def issue_after_fresh(path,*,fresh_before,planned,inspect=current):
+    """Only original fresh APT path may use this entry point."""
+    require(fresh_before is True and type(planned) is list,'preparo MariaDB anterior não comprovado')
+    path=Path(path);directory(path.parent)
+    require(not os.path.lexists(path),'recibo MariaDB anterior exige revisão')
+    expected={}
+    for name in PACKAGES:
+        matches=[row[1] for row in planned if isinstance(row,(list,tuple)) and len(row)==2
+                 and isinstance(row[0],str) and row[0].split(':')[0]==name]
+        require(len(matches)==1 and type(matches[0]) is str and VERSION.fullmatch(matches[0]),'plano de pacote MariaDB divergente')
+        expected[name]=matches[0]
+    state=inspect()
+    require(type(state) is dict and set(state)=={'packages','masks','tree'} and state['packages']==expected,
+            'versões MariaDB instaladas divergem do plano')
+    return issue(path,fresh_before=True,**state)
