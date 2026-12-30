@@ -2,8 +2,8 @@
 Description=CDNS disposable no-swap confinement proof
 [Service]
 Type=oneshot
-User=root
-Group=vps-control-agent
+# System unit defaults to root; runtime verifies UID/GID, caps and NNP.
+# Explicit User=root can drop CAP_SETUID under affected systemd versions.
 ExecStart=/usr/bin/python3 -I -B /opt/vps-control-panel/tests/site_backup_cgroup_smoke.py
 Environment=VPS_CONTROL_CI_DISPOSABLE=1
 TimeoutStartSec=45

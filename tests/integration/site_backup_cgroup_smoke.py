@@ -30,6 +30,15 @@ def main():
     require(os.getenv("VPS_CONTROL_CI_DISPOSABLE")=="1" and Path("/.dockerenv").exists()
             and Path("/proc/1/comm").read_text().strip()=="systemd"
             and {p.name for p in Path("/sys/class/net").iterdir()}=={"lo"},"disposable systemd required")
+    # Narrow capabilities are exact, not merely present in bounding set.
+    # No explicit User= directive: systemd system-service defaults root,
+    # independently proven at runtime. Preserve NoNewPrivileges.
+    status=dict(line.split(":",1) for line in Path("/proc/self/status").read_text().splitlines() if ":" in line)
+    caps={k:int(status[k],16) for k in ("CapEff","CapPrm","CapBnd","CapInh","CapAmb")}
+    print("Fixture capability proof:",{k:hex(v) for k,v in caps.items()},"NNP",status["NoNewPrivs"].strip(),flush=True)
+    require(os.getresuid()==(0,0,0) and os.getresgid()==(0,0,0) and status["NoNewPrivs"].strip()=="1"
+            and all(caps[k]==0xc3 for k in ("CapEff","CapPrm","CapBnd"))
+            and caps["CapInh"]==caps["CapAmb"]==0,"coordinator identity/caps diverged")
     proof=prove();admit(N,2*N,proof)
     identity=stage_identity()
     st=STAGE.lstat()

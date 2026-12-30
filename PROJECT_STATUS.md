@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Identidade efetiva do coordenador da fixture — build 000252
+
+251 SHA 5c6590d0074bfb8e32f678d711c1f6c1514586cd recusada na Fase04 real (push52768934201/job163328423906), diagnóstico explícito setuid EPERM após setgroups/setgid. Relato primário systemd #44778 (https://github.com/systemd/systemd/issues/44778) descreve perda de CAP_SETUID quando User=root explícito e NNP em serviço semelhante Debian 13; hipótese para nossa fixture, não causa ainda comprovada. 252 usa identidade padrão de unidade systemd de sistema (root), exige UID/GID real, efetivo e salvo 0, CapEff/Prm/Bnd exatamente 0xc3 (CHOWN,DAC_OVERRIDE,SETGID,SETUID), Inh/Amb zero e NNP 1. Preserva todas as restrições e prova de UID do filho; nenhuma ampliação de capacidade, somente fixture descartável. CI pendente; 251 não será instalada.
+
 ## Diagnóstico de transição de UID na fixture — build 000251
 
 250 SHA 77b16a9b0d29c34fe81e662d8dba66ef9b21edcf recusada pela Fase04 systemd real (push52767624740/job163323940126): prova inicial de cgroup, montagem, identidade e recusa de escrita passou até subprocess.Popen, que recusou com EPERM sem indicar syscall. Demais jobs Fase04 e Fases01/02/03 aprovados. 251 usa fork ordinário explícito na fixture sintética monothread, transição setgroups/setgid/setuid/exec fixa, prova identidade, zero grupos, CapEff zero e NoNewPrivs no filho; diagnóstico distingue passo exato. Nenhuma ampliação de capacidade ou remoção de isolamento. CI pendente; 250 não será instalada.
