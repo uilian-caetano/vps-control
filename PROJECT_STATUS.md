@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Prova transacional do firewall próprio — build 000277
+
+276 SHA 1d503dee0b6a024577fab25d37c17a0356020567 aprovada nos sete fluxos disparados. Phase04 jobs 163544710451 e 163544742061 confirmaram migração PHP interrompida e recuperada, arquivo privado sob UID, retenção e projeção Python limitada à unidade exata. Artefato 18274074912; build 276 instalada automaticamente às 17h34 BRT, confirmada no painel autenticado, nova aba Logs presente e healthz/login/site teste HTTPS 200 às 17h42. PC desligado: sem inspeção SSH nem ativação de logs nos sites existentes. Build 277 acrescenta prova isolada de inventário nft, propriedade vinculada ao kernel, rollback e preservação de tabela alheia; o executor é restrito ao Debian descartável sem rede externa, não há endpoint de mutação do firewall nem alteração na VPS. CI pendente.
+
 ## Corrige fixtures de migração de logs — build 000276
 
 A 275 foi recusada na Fase04 e Fase02 push/PR antes da instalação. Fase02 job163540056639 prova falta de SITE_LOG_UNITS no mock de migração 074; a fixture EXDEV também usava mock sem esse par. 276 registra o par nas duas fixtures, verifica adição/remoção como unidades opcionais e amplia diagnóstico limitado somente do container sintético. Serviço de manutenção usa a identidade root/root padrão de unidade de sistema para preservar as capacidades de UID/GID estritamente limitadas; sem ampliar capabilities. CI pendente. A 274 permanece a última instalação confirmada. 17h12 diagnóstico somente de metadados: caetano ativo, Nginx habilitado, sem index.php ou index.html; 403 consistente com ausência de índice, não foi alterado conteúdo.
