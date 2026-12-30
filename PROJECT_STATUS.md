@@ -1,5 +1,11 @@
 # Estado do projeto
 
+## Fuso do servidor com prova e manutenção controlada - build 000211
+
+210 SHA eeb79270ef277aa09c9d0bbe827b06fc14d3be2a, quatro PR e tres push CI success, ativa confirmada 29/12 23h11 login HTTPS, healthz 200 apos uma tentativa com timeout e teste HTTPS 200. CI Debian 13 real run push 52658578154: job 162960927987 comprovou MariaDB PHP/PDO em dois UIDs, recusa cruzada e sem TCP; Redis dois sockets, cache separado, comandos administrativos recusados e sem TCP. Job 162960928511 comprovou WSGI e ASGI de codigo enviado, UID real, probe e rollback. Nenhum runtime opcional foi ativado na VPS.
+
+211 prepara inspecao de fuso por tzdb root, localtime e texto legado, plano exato para America/Sao_Paulo e adaptador root sem rota. Exige par compativel futuro, locks, janela QA, fila exclusiva, revisao anterior ausente, snapshot e aprovacao vinculada ao estado. Chamada fixa timedatectl set-timezone, nunca set-time/NTP/RTC; confirma symlink antes de reconciliar arquivo legado exato, preserva epoch, servicos/listeners e timers, journal privado e revisao se inconclusivo. Nao altera fuso nesta build. Proxima: integrar controles administrativos e inventario de reservas opcionais sem alargar acesso.
+
 ## Bases opcionais MariaDB/Redis e ensaios de aplicações - build 000210
 
 209 SHA 88fba48525772695103233acccf2a86b6bcfcf58, quatro PR e quatro push CI success, 29/12 22h59 ativa por login HTTPS, healthz e teste HTTPS 200. A publicacao inline fica condicionada a homologacao de Python e site publico ativo.
