@@ -429,6 +429,31 @@ final class SiteDataJobs
         return ['status'=>$value,'result'=>in_array($value,['done','failed'],true)?$result:null];
     }
 
+    public static function backupProof(string $job,array $session): string
+    {
+        return hash_hmac('sha256','backup-status:'.$job,$session['csrf_token']);
+    }
+
+    public static function validBackupStatus(mixed $value): bool
+    {
+        if(!is_array($value))return false;$keys=array_keys($value);sort($keys);
+        if($keys!==['count','last_service_at','latest_at','latest_bytes','status','timer_ready']
+            ||!in_array($value['status'],['unknown','not-installed','running','review','recent','stale'],true)
+            ||!is_bool($value['timer_ready'])||!is_int($value['count'])||$value['count']<0||$value['count']>7)return false;
+        foreach(['latest_at','latest_bytes','last_service_at'] as $name)if($value[$name]!==null&&(!is_int($value[$name])||$value[$name]<=0))return false;
+        return ($value['latest_at']===null)===($value['latest_bytes']===null)
+            &&($value['count']===0?($value['latest_at']===null):($value['latest_at']!==null));
+    }
+
+    public static function backupStatus(mixed $job,mixed $proof,array $session): array
+    {
+        if(!is_string($job)||!preg_match('/\A[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\z/D',$job)
+            ||!is_string($proof)||!hash_equals(self::backupProof($job,$session),$proof))throw new \DomainException();
+        $reply=self::request('hosting.status',['id'=>$job]);$status=$reply['status']??null;
+        if($status==='done'&&self::validBackupStatus($reply['backup_status']??null))return ['status'=>'done','backup'=>$reply['backup_status']];
+        return ['status'=>in_array($status,['queued','running','review'],true)?$status:'unknown'];
+    }
+
     public static function redisProof(string $job,array $session): string
     {
         return hash_hmac('sha256','redis:'.$job,$session['csrf_token']);

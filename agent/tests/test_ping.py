@@ -197,6 +197,12 @@ class ProtocolTests(unittest.TestCase):
         self.assertEqual(server.parse_request(wire(request|{"params":{"id":"../secret"}})),(REQUEST_ID,"invalid_request"))
 
 
+    def test_backup_status_read_only_contract(self):
+        request=PING|{"operation":"hosting.submit"}
+        self.assertEqual(server.parse_request(wire(request|{"params":{"action":"backup-status"}})),(REQUEST_ID,"hosting_submit"))
+        for bad in ({"action":"backup-status","path":"/etc/shadow"},{"action":"backup-restore"},{"action":"backup-status","key":"unknown"}):
+            self.assertEqual(server.parse_request(wire(request|{"params":bad})),(REQUEST_ID,"invalid_request"))
+
     def test_redis_site_contract(self):
         request=PING|{"operation":"hosting.submit"}
         params={"action":"redis-plan","slug":"sample","fingerprint":"a"*64,"operation":"activate"}

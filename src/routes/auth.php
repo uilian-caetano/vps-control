@@ -676,6 +676,14 @@ function authRequest(string $path, string $method): void
         return;
     }
 
+    if ($path==='/admin' && $method==='GET' && isset($_GET['backup_status'])) {
+        require_once __DIR__.'/../app/SiteDataJobs.php';
+        header('Content-Type: application/json; charset=UTF-8');header('Cache-Control: no-store');
+        try {$value=\VpsControl\SiteDataJobs::backupStatus($_GET['backup_status'],$_GET['proof']??null,$session);echo json_encode(['status'=>$value['status']],JSON_THROW_ON_ERROR);}
+        catch(Throwable){http_response_code(400);echo '{"status":"unknown"}';}
+        return;
+    }
+
     if ($path==='/admin' && $method==='GET' && isset($_GET['redis_status'])) {
         require_once __DIR__.'/../app/SiteDataJobs.php';
         header('Content-Type: application/json; charset=UTF-8');header('Cache-Control: no-store');
@@ -707,6 +715,13 @@ function authRequest(string $path, string $method): void
     if ($path==='/admin' && $method==='POST') {
         require_once __DIR__.'/../app/ComponentJobs.php';
         $operation=$_POST['operation']??null;
+        if($operation==='backup.status'){
+            require_once __DIR__.'/../app/SiteDataJobs.php';
+            try {$job=\VpsControl\SiteDataJobs::hostingSubmit(['action'=>'backup-status']);
+                redirectTo('/admin?backup_job='.$job.'&proof='.\VpsControl\SiteDataJobs::backupProof($job,$session).'#backups');
+            }catch(Throwable){redirectTo('/admin?backup_error=1#backups');}
+            return;
+        }
         if (in_array($operation,['redis.status','redis.smoke'],true)) {
             require_once __DIR__.'/../app/SiteDataJobs.php';
             try {

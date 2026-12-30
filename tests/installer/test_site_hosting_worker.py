@@ -27,6 +27,16 @@ class HostingWorkerTests(unittest.TestCase):
             self.assertEqual(worker.execute_python_deploy(params,job),{"status":"failed","python_result":"window"})
         with self.assertRaises(ValueError):worker.command(params)
 
+    def test_backup_status_safe_projection(self):
+        job="4a1be4bf-8a33-4511-82fa-e9b6ce567193"
+        sys.path.insert(0,str(Path(__file__).resolve().parents[2]/"installer/debian"))
+        value={"status":"recent","timer_ready":True,"count":2,"latest_at":1000,"latest_bytes":100,"last_service_at":1010}
+        with patch("site_panel_backup_status.status",return_value=value):
+            self.assertEqual(worker.execute_backup_status({"action":"backup-status"},job),{"status":"done","backup_status":value})
+        with patch("site_panel_backup_status.status",return_value={**value,"key":"unknown"}):
+            self.assertEqual(worker.execute_backup_status({"action":"backup-status"},job),{"status":"review"})
+        with self.assertRaises(ValueError):worker.execute_backup_status({"action":"backup-status","path":"/tmp"},job)
+
     def test_redis_site_plan_apply_fixed(self):
         job="4a1be4bf-8a33-4511-82fa-e9b6ce567193"
         sys.path.insert(0,str(Path(__file__).resolve().parents[2]/"installer/debian"))

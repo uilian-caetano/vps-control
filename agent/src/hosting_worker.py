@@ -22,7 +22,7 @@ ENV = {"PATH": "/usr/sbin:/usr/bin:/sbin:/bin", "LC_ALL": "C.UTF-8"}
 
 
 def command(params):
-    if not validate_hosting(params) or params["action"] in {"publish","remove","remove-resume","schema-plan","schema-apply","python-deploy","timezone-plan","timezone-apply","redis-status","redis-smoke","redis-plan","redis-apply"}:
+    if not validate_hosting(params) or params["action"] in {"publish","remove","remove-resume","schema-plan","schema-apply","python-deploy","timezone-plan","timezone-apply","redis-status","redis-smoke","redis-plan","redis-apply","backup-status"}:
         raise ValueError("invalid single-stage hosting request")
     base = ROOT / "installer/debian"
     if params["action"] in ("dns-zone-configure","dns-zone-enable"):
@@ -245,6 +245,20 @@ def execute_redis_site(params,job):
     return {"status":"review"}
 
 
+def execute_backup_status(params,job):
+    if params!={"action":"backup-status"} or not JOB_ID.fullmatch(job):raise ValueError("invalid backup status request")
+    sys.path.insert(0,str(ROOT/"installer/debian"))
+    from site_panel_backup_status import status
+    try:value=status()
+    except (OSError,ValueError,RuntimeError,subprocess.SubprocessError):return {"status":"review"}
+    if (not isinstance(value,dict) or set(value)!={"status","timer_ready","count","latest_at","latest_bytes","last_service_at"}
+            or value["status"] not in {"unknown","not-installed","running","review","recent","stale"}
+            or type(value["timer_ready"]) is not bool or type(value["count"]) is not int or not 0<=value["count"]<=7
+            or any(v is not None and (type(v) is not int or v<=0) for v in (value["latest_at"],value["latest_bytes"],value["last_service_at"]))):
+        return {"status":"review"}
+    return {"status":"done","backup_status":value}
+
+
 def continuation_value(params,stage):
     return {"status":"running","stage":stage,"continuation":True,"slug":params["slug"],
             "fingerprint":params["fingerprint"],"retry":params["retry"]}
@@ -327,6 +341,8 @@ def process(path, uid):
         elif params["action"]=="python-deploy":
             # Never persist the source in group-readable results.
             publish(result,{"status":"running","action":"python-deploy"});value=execute_python_deploy(params,job)
+        elif params["action"]=="backup-status":
+            publish(result,{"status":"running"});value=execute_backup_status(params,job)
         elif params["action"] in {"redis-plan","redis-apply"}:
             publish(result,{"status":"running"});value=execute_redis_site(params,job)
         elif params["action"] in {"redis-status","redis-smoke"}:

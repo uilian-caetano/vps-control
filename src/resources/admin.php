@@ -211,6 +211,25 @@ if ($maintenanceJob!==null):
 </form>
 <?php endif ?>
 </details>
+<details id="backups"<?= isset($_GET['backup_job'])||isset($_GET['backup_error'])?' open':'' ?>><summary>Backups do painel</summary>
+<p>O serviço diário cria uma cópia criptografada do banco do painel, restaura uma cópia separada para conferir integridade e conserva até sete arquivos. Este diagnóstico não lê o conteúdo dos backups, nem restaura ou altera dados; backup de sites e destino externo são etapas separadas.</p>
+<?php
+require_once __DIR__.'/../app/SiteDataJobs.php';
+$bkJob=$_GET['backup_job']??null;$bkProof=$_GET['proof']??null;$bkStatus=['status'=>'unknown'];
+if($bkJob!==null){try{$bkStatus=\VpsControl\SiteDataJobs::backupStatus($bkJob,$bkProof,$session);}catch(Throwable){}}
+$bkPending=in_array($bkStatus['status'],['queued','running'],true);$bk=$bkStatus['backup']??null;
+$bkLabels=['recent'=>'Serviço concluiu e a cópia recente correspondente está presente.','stale'=>'A última cópia correspondente tem mais de 30 horas.',
+    'running'=>'Serviço diário em execução.','review'=>'O serviço ou inventário exige revisão.','unknown'=>'Não foi possível correlacionar uma execução bem-sucedida.',
+    'not-installed'=>'Serviço ou timer não instalado.'];
+?>
+<?php if(isset($_GET['backup_error'])): ?><p class="warn" role="alert">Diagnóstico indisponível.</p><?php endif ?>
+<?php if($bkPending): ?><p id="backup-state" role="status" data-job="<?= html($bkJob) ?>" data-proof="<?= html($bkProof) ?>">Consultando...</p>
+<?php elseif(is_array($bk)): ?><p role="status"><?= html($bkLabels[$bk['status']]) ?></p><p>Timer diário: <?= $bk['timer_ready']?'Ativo e habilitado':'Não comprovado' ?> · Cópias: <?= $bk['count'] ?></p>
+<?php if($bk['latest_at']!==null): ?><p>Última cópia: <?= html(\VpsControl\DisplayTime::format('d/m/Y H:i',$bk['latest_at'])) ?> (Brasília) · <?= html(number_format($bk['latest_bytes']/1048576,2,',','.')) ?> MiB</p><?php endif ?>
+<?php if($bk['last_service_at']!==null): ?><p>Última conclusão do serviço: <?= html(\VpsControl\DisplayTime::format('d/m/Y H:i',$bk['last_service_at'])) ?> (Brasília).</p><?php endif ?>
+<?php elseif($bkJob!==null): ?><p role="status">Diagnóstico inconclusivo; nenhuma alteração foi realizada.</p><?php endif ?>
+<?php if(!$bkPending): ?><form method="post" action="/admin"><input type="hidden" name="csrf" value="<?= $token ?>"><input type="hidden" name="operation" value="backup.status"><button>Verificar backups (somente leitura)</button></form><?php endif ?>
+</details>
 <details id="redis-qa"<?= isset($_GET['redis_job'])||isset($_GET['redis_error'])?' open':'' ?>><summary>Redis · Homologação local</summary>
 <p>Cache opcional em memória por site, sem persistência ou porta TCP. SQLite continua sendo a opção padrão. Cada cache reservará 64 MiB; o servidor verifica capacidade e isolamento antes de permitir ativação.</p>
 <?php
@@ -346,6 +365,17 @@ async function redisPoll(){
     setTimeout(redisPoll,3000);
 }
 setTimeout(redisPoll,3000);
+async function backupPoll(){
+    const node=document.getElementById('backup-state');if(!node)return;
+    try {const url='/admin?backup_status='+encodeURIComponent(node.dataset.job)+'&proof='+encodeURIComponent(node.dataset.proof);
+        const response=await fetch(url,{redirect:'manual',cache:'no-store'});
+        if(response.type==='opaqueredirect'){location.replace('/login');return;}
+        if(!response.ok)throw Error();const value=await response.json();
+        if(['done','review','unknown'].includes(value.status)){location.reload();return;}
+    }catch{node.textContent='Diagnóstico temporariamente indisponível.';}
+    setTimeout(backupPoll,3000);
+}
+setTimeout(backupPoll,3000);
 function openSection(){const section=document.getElementById(location.hash.slice(1));if(section instanceof HTMLDetailsElement){section.open=true;section.scrollIntoView();}}
 window.addEventListener('hashchange',openSection);openSection();
 </script></body></html>

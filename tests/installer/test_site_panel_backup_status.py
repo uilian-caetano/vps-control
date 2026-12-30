@@ -1,0 +1,26 @@
+import os,sys,tempfile,unittest
+from pathlib import Path
+from datetime import datetime,timezone
+sys.path.insert(0,str(Path(__file__).resolve().parents[2]/'installer/debian'))
+from site_panel_backup_status import archives,project
+
+class BackupStatusTests(unittest.TestCase):
+    def test_exact_archive_metadata_no_content(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);now=int(datetime(2026,12,30,tzinfo=timezone.utc).timestamp())
+            p=root/'panel-20261230-000000-abcdef123456.enc';p.write_bytes(b'fixture');p.chmod(0o600);os.utime(p,(now,now))
+            self.assertEqual(archives(root,owner=os.geteuid(),now=now),[{'created_at':now,'mtime':now,'bytes':7}])
+            p.chmod(0o644)
+            with self.assertRaises(ValueError):archives(root,owner=os.geteuid(),now=now)
+    def test_service_success_correlated_archive_only(self):
+        timer={'LoadState':'loaded','ActiveState':'active','UnitFileState':'enabled'}
+        service={'LoadState':'loaded','ActiveState':'inactive','Result':'success','ExecMainStatus':'0',
+                 'ExecMainStartTimestampMonotonic':'900000000','ExecMainExitTimestampMonotonic':'950000000'}
+        rows=[{'created_at':9910,'mtime':9940,'bytes':100}]
+        self.assertEqual(project(rows,service,timer,now=10000,mono=1000)['status'],'recent')
+        self.assertEqual(project([{'created_at':8000,'mtime':8000,'bytes':100}],service,timer,now=10000,mono=1000)['status'],'unknown')
+        self.assertEqual(project(rows,{**service,'Result':'exit-code'},timer,now=10000,mono=1000)['status'],'review')
+    def test_missing_and_running_not_verified(self):
+        self.assertEqual(project([],{ 'LoadState':'not-found'},{},now=10000,mono=1000)['status'],'not-installed')
+        self.assertEqual(project([],{ 'LoadState':'loaded','ActiveState':'activating'},{'LoadState':'loaded'},now=10000,mono=1000)['status'],'running')
+if __name__=='__main__':unittest.main()

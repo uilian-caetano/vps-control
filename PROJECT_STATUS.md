@@ -1,5 +1,11 @@
 # Estado do projeto
 
+## Diagnóstico de backup e plano estreito de firewall - build 000218
+
+217 SHA 510875df12f8e7fbdde9c4c901c8a53d2d962be7, quatro PR e tres push CI success, ativa 30/12 01h09, login HTTPS, healthz e teste HTTPS 200. Ensaio push Debian 13 Fase04 run52674915504 job163014789460 provou contrato real MariaDB: skip-networking/socket, plugin unix_socket, baseline exata quatro schemas/tres contas locais, dois tenants com SHOW CREATE/GRANTS, privilegios literais e recusa de privilegio global ampliado, inventario compartilhado. PHP/PDO e isolamento cruzado continuam aprovados. Nenhum MariaDB ativado na VPS Lite.
+
+218 integra diagnostico somente leitura dos backups criptografados do painel: status do servico/timer, contagem e metadata de arquivos privados, correlacao da ultima execucao bem-sucedida com copia correspondente. Nunca le chave, ciphertext ou banco no diagnostico; servico diario existente confere restauracao separada. Nenhuma restauracao ou copia real acionada. Prepara plano puro firewall apenas bloqueio IPv4/IPv6 individual HTTP/HTTPS 80/443, tabela propria policy accept, sem SSH/painel/flush global, origem protegida e digest. Sem executor ou alteracao de regras.
+
 ## Contrato e inventário MariaDB comprováveis - build 000217
 
 216 SHA 5e33c5d41fba838f88af3bd79be3931bbfeef38a, quatro PR e quatro push CI success, ativa 30/12 00h55 login HTTPS, healthz e teste HTTPS 200. Redis segue nao ativado.

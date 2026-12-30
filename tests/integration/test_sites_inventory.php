@@ -94,6 +94,10 @@ try {
     $qa=\VpsControl\SiteDataJobs::qaEnvelope('github_pat_'.str_repeat('A',50),$testPublic);
     ensure($qa['action']==='configure'&&strlen($qa['ciphertext'])===512,'Envelope QA inválido.');
     $sha=str_repeat('a',40);
+    $bk=['status'=>'recent','timer_ready'=>true,'count'=>2,'latest_at'=>1000,'latest_bytes'=>10,'last_service_at'=>1010];
+    ensure(\VpsControl\SiteDataJobs::validBackupStatus($bk),'Backup status inválido.');
+    ensure(!\VpsControl\SiteDataJobs::validBackupStatus(array_replace($bk,['key'=>'unexpected'])),'Status backup expõe chave.');
+    ensure(!\VpsControl\SiteDataJobs::validBackupStatus(array_replace($bk,['count'=>8])),'Retenção fora do limite.');
     $tz=['current'=>'Etc/UTC','desired'=>'America/Sao_Paulo','ready'=>false,'approval'=>str_repeat('a',64)];
     ensure(\VpsControl\SiteDataJobs::validTimezonePlan($tz),'Plano de fuso rejeitado.');
     ensure(\VpsControl\SiteDataJobs::timezoneApplyParams($tz,$tz['approval'],'yes','yes')===['action'=>'timezone-apply','approval'=>$tz['approval'],'snapshot'=>true],'Pedido de fuso incorreto.');
