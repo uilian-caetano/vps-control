@@ -1,5 +1,10 @@
 # Estado do projeto
 
+## Limite MariaDB e proteção de retirada do site - build 000223
+
+222 SHA 7038caf4afe3b6a547efdd7bc7a2ba41e1c8cbc3, quatro PR e quatro push CI aprovados, ativa 30/12 02h41 BRT. Diagnóstico real autenticado da build 222 confirma timer ativo/habilitado e sete cópias diárias reconhecidas, última de 30/12 02h40 (0,10 MiB), mas entrada desconhecida mantém revisão: não comprova integridade do inventário, restauração nesta VPS nem correlação com execução de serviço bem-sucedida. Nenhuma entrada alterada, diagnóstico administrativo de metadados pendente. 223 acrescenta contrato de inventário misto com prova separada das reservas, leitura fixa de identidade systemd e guarda de remoção antes de qualquer mutação de site quando existe limite MariaDB gerenciado (inclusive quando parcial/inconclusivo). Não ativa MariaDB, não executa SQL de escrita, não descarta banco e não muda configuração de serviço. Testes locais 399 de sites (13 skips), 12 componentes, 34 protocolo/conexão e 19 release (1 skip). CI Debian completo pendente.
+
+
 ## Evidência parcial de backup e orçamento opcional separado - build 000222
 
 221 SHA c708a96ec71d5b57d74865f3e31e077a8976e0ed, quatro PR/três push CI success incluindo Fase02, ativa 30/12 02h25 BRT login/healthz e site teste HTTPS 200. Painel autenticado confirmou recomendações Lite (963 MiB, 606 disponíveis; um domínio, SQLite, MariaDB incompatível) e timer ativo/habilitado; leitura 02h26 identificou entrada não reconhecida no inventário de backup. 222 preserva exigência de revisão de todo o inventário mas comprova separadamente apenas metadados de cópias diárias reconhecidas e eventual correlação com serviço bem-sucedido; nunca segue, lê, remove, divulga ou aceita a entrada desconhecida. Acrescenta contrato puro de reservas Redis e MariaDB separadamente verificadas; sem ativação real.

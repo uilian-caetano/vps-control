@@ -211,7 +211,8 @@ def remove_site(slug,fingerprint,job,*,public=True,expected_domain=None,resume=F
             # Optional database records are checked before any HTTP, TLS,
             # DNS, files or account mutation. Never discard a tenant cache implicitly.
             from site_optional_database_inventory import require_unassigned
-            phase("inventory");require_unassigned(slug)
+            from site_optional_database_host_inventory import guard_site_removal
+            phase("inventory");guard_site_removal(slug);require_unassigned(slug)
             phase("sftp")
             if python:
                 from site_sftp_identity import require_revoked
