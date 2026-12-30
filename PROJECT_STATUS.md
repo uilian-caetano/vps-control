@@ -1,5 +1,11 @@
 # Estado do projeto
 
+## Homologação Redis por dois UIDs e fuso verificado - build 000214
+
+213 SHA 24d1e5c59973f40e073574a3c917b7ca48588dc2, quatro PR e tres push CI success, ativa em 29/12 23h56, login HTTPS, healthz e teste HTTPS 200. Na 212, diagnostico real autenticado confirmou fuso America/Sao_Paulo ja correto, nenhuma alteracao necessaria. RAM total 963MiB, componentes PAM/Python/Redis/MariaDB ausentes e revisao de componentes pendente; nenhum runtime opcional ativado.
+
+214 prepara ensaio root Redis com duas contas ficticias sequenciais, sockets Unix de UID, unidade 64MiB exata, comandos de cache permitidos e administrativos negados, recusas cruzadas reais, retirada e prova de painel/orcamento/inventario preservados. Gate root 0600 com relatorio exato, fixtures retiradas, pacotes e stock mascarado. Estado de Redis ainda nao usado muda para subdiretorio ja permitido pelo sandbox do worker. Ativar cache exige gate; desativar preserva prova independente. Nenhuma rota ou execucao real nesta entrega. Proxima: integrar confirmacoes e status sem iniciar servicos; 1GB mantem SQLite, MariaDB exige perfil maior.
+
 ## Ciclo Redis por site e orçamento misto - build 000213
 
 212 SHA 8760d6932b64e0f8b2c20cdf004392df93901ad3, quatro PR e quatro push CI success, ativa confirmada em 29/12 23h40 por login, healthz e teste HTTPS 200. A interface de fuso espera verificacao e confirmacao pessoal; nenhuma mudanca real feita.

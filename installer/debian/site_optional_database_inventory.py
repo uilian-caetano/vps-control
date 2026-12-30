@@ -11,7 +11,7 @@ from site_hosting_tls_transaction import read_record
 from site_publication_inventory import snapshot
 from provision_site_account import manifest_path,read_manifest,verify
 
-STATE=Path('/var/lib/vps-control-optional-databases')
+STATE=Path('/var/lib/vps-control-hosting/optional-databases')
 CONFIG=Path('/etc/vps-control-redis')
 UNITS=Path('/etc/systemd/system')
 RUN=Path('/run')

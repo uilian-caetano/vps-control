@@ -16,7 +16,7 @@ from activate_hosting_site import LOCK,hosting_capacity_budget,read_ips
 from hosting_runtime import mixed_capacity,available_memory,total_memory
 from site_publication_journal import JOB
 
-MINIMUM=213
+MINIMUM=214
 SHA=re.compile(r'[a-f0-9]{64}\Z')
 
 def digest(value):
@@ -47,6 +47,8 @@ def material(slug,fingerprint,action,pair,*,runtime=None):
     plan=RedisPlan(target.site);before=runtime.preflight(target,identity,plan)
     workers,limits,optional=hosting_capacity_budget(read_ips())
     if action=='activate':
+        from site_redis_ready import check
+        require(check(),'Redis ainda nao homologado')
         require_unassigned(slug);capacity(workers,limits,optional)
     else:
         require(optional>=REDIS_MEMORY and runtime.verify(target,identity,record_for(target,identity),CONFIG,UNITS,RUN)==REDIS_MEMORY,'cache Redis nao comprovado')
