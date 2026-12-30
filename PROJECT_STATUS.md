@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Corrige a preparação de código da fixture do pipeline - build 000241
+
+240 SHA 3eab99b393de83abba91d92bdec94ba6194748ec recusada na Fase04 PR/push (push52727509043/job163188396983), pois a prova de proprietário root recusou caminho do checkout GitHub montado no container. Não foi instalada. 241 copia exclusivamente fontes do repositório para árvore descartável root 0755/0644 e executa a mesma prova estrita de instalação no teste, sem afrouxar código produtivo. CI pendente; nenhum site, backup, pacote ou firewall real alterado.
+
 ## Pipeline candidato de backup sob UIDs independentes - build 000240
 
 239 SHA 55d2b46d484fae6edb379d3757f23363b5e5576c, quatro PR/três push aprovados; ativa às 07h07 BRT, login Build 239, healthz e teste HTTPS 200. Fase04 push52725129865/job163180407451 comprovou cancelamento real, ZIP/UID cifrador separado e manifesto selado. 240 integra o pipeline candidato root: lançamento fixo de filhos com limites, dois UIDs independentes monitorados, estágio a partir de fronteira reservada, prova de prontidão, criptografia por descritor, releitura do ciphertext somente leitura, verificação sem plaintext, memfd selado limitado e verificação de manifesto por UID do site. Coordenador root recebe apenas recibos e hash do ciphertext. CI descartável testa o pipeline real de candidato. Integração à transação root com travas, admissão de tmpfs, limpeza de staging e publicação ainda pendentes; não há endpoint nem ação sobre sites/chaves/firewall reais.

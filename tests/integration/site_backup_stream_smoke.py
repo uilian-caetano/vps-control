@@ -116,8 +116,20 @@ def smoke():
             candidate=base/'pipeline.fixture';fd=os.open(candidate,os.O_RDWR|os.O_CREAT|os.O_EXCL|os.O_NOFOLLOW,0o600)
             try:
                 boundary=lambda worker:require_only_uid_process(site.pw_uid,worker)
-                artifact=pipeline_capture(identity,job,65536,site_ids=site_ids,ring=ring,keyid=keyid,
-                                          boundary=boundary,cipher_fd=fd,app=BASE)
+                # Github checkout in the Docker bind mount is not root-owned.
+                # Copy only reviewed repository code to a root-owned fixture
+                # with the same installed modes, never weaken production proof.
+                with tempfile.TemporaryDirectory(prefix='cdns-backup-code-',dir='/run') as path:
+                    app=Path(path);app.chmod(0o755)
+                    for directory in ('installer','installer/debian','src','src/bin','src/app'):
+                        target=app/directory;target.mkdir(mode=0o755);target.chmod(0o755)
+                    files=list((BASE/'installer/debian').glob('*.py'))+[BASE/'src/bin/site-backup-cipher.php',BASE/'src/app/SiteBackupCipher.php']
+                    for source_code in files:
+                        target=app/source_code.relative_to(BASE)
+                        require(source_code.is_file() and not source_code.is_symlink(),'fixture code link')
+                        shutil.copyfile(source_code,target);target.chmod(0o644)
+                    artifact=pipeline_capture(identity,job,65536,site_ids=site_ids,ring=ring,keyid=keyid,
+                                              boundary=boundary,cipher_fd=fd,app=app)
                 require(artifact['site']==identity and artifact['files']==1 and artifact['bytes']==len(payload)
                         and artifact['cipher_sha256']==hashlib.sha256(candidate.read_bytes()).hexdigest(),
                         'actual pipeline artifact mismatch')
