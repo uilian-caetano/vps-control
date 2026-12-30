@@ -120,14 +120,14 @@ def lock(state):
 
 def activate(site, domains, expected_ips, dns_by_domain, occupied_domains, *,
              base, state, preflight, syntax, reload_services, probe,
-             mark_active, restore_reserved, probe_previous, workers=2):
+             mark_active, restore_reserved, probe_previous, workers=2,private_logs=False):
     """Create only new configuration files, then verify and commit inventory.
 
     The journal prevents repeating an interrupted mutation. A failed rollback
     leaves the journal marked review, and never removes altered files. Site
     contents, DNS, certificate material and unrelated configurations are untouched.
     """
-    candidate = plan(site, domains, expected_ips, dns_by_domain, occupied_domains, workers=workers)
+    candidate = plan(site, domains, expected_ips, dns_by_domain, occupied_domains, workers=workers,private_logs=private_logs)
     base, state = Path(base), Path(state)
     directory(state, private=True)
     files = {base / name: content.encode("ascii") for name, content in candidate["files"].items()}

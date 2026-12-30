@@ -32,7 +32,7 @@ def _public_server(site: SiteSpec, addresses: list[str]) -> str:
 
 
 def plan(site: SiteSpec, domains: list[str], expected_ips: set[str],
-         dns_by_domain: dict, occupied_domains: set[str], *, workers=2) -> dict:
+         dns_by_domain: dict, occupied_domains: set[str], *, workers=2, private_logs=False) -> dict:
     """Return inert Nginx/PHP-FPM candidate files for a single public site.
 
     occupied_domains is the set of exact names already assigned elsewhere.
@@ -66,7 +66,7 @@ def plan(site: SiteSpec, domains: list[str], expected_ips: set[str],
         "slug": site.slug, "domains": [site.domain] + sorted(set(names) - {site.domain}),
         "addresses": addresses, "http_only": True, "requires_activation": True,
         "files": {"etc/nginx/sites-available/" + filename: "\n".join(configs),
-                  "etc/php/8.4/fpm/pool.d/" + filename: site.fpm_pool(workers=workers)},
+                  "etc/php/8.4/fpm/pool.d/" + filename: site.fpm_pool(workers=workers,private_logs=private_logs)},
     }
 
 
@@ -78,10 +78,11 @@ def match_http_plan(site,domains,expected_ips,dns_by_domain,occupied_domains,rec
     """
     if status not in {"active","rolled_back"}:raise ValueError("estado HTTP invalido")
     for workers in (2,1):
-        candidate=plan(site,domains,expected_ips,dns_by_domain,occupied_domains,workers=workers)
-        expected={"slug":site.slug,"domains":candidate["domains"],"status":status,
-                  "enabled":"etc/nginx/sites-enabled/vps-site-"+site.slug+".conf",
-                  "files":{name:hashlib.sha256(body.encode("ascii")).hexdigest()
-                           for name,body in candidate["files"].items()}}
-        if record==expected:return candidate,workers
+        for private_logs in (False,True):
+            candidate=plan(site,domains,expected_ips,dns_by_domain,occupied_domains,workers=workers,private_logs=private_logs)
+            expected={"slug":site.slug,"domains":candidate["domains"],"status":status,
+                      "enabled":"etc/nginx/sites-enabled/vps-site-"+site.slug+".conf",
+                      "files":{name:hashlib.sha256(body.encode("ascii")).hexdigest()
+                               for name,body in candidate["files"].items()}}
+            if record==expected:return candidate,workers
     raise RuntimeError("diario HTTP sem variante canonica")

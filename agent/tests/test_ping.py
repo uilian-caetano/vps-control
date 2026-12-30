@@ -172,6 +172,18 @@ class ProtocolTests(unittest.TestCase):
             with self.assertRaises(OSError):server.queue_sftp(REQUEST_ID,params)
             queue.assert_not_called()
 
+    def test_log_enable_contract(self):
+        params={"action":"logs-enable","slug":"sample","fingerprint":"a"*64}
+        self.assertTrue(server.validate_hosting(params))
+        for bad in (params|{"fingerprint":"unknown"},params|{"path":"/etc/php"},params|{"slug":"../bad"},params|{"command":"id"}):
+            self.assertFalse(server.validate_hosting(bad))
+
+    def test_private_log_read_contract(self):
+        params={"kind":"logs","action":"tail","slug":"sample","name":"php-error.log"}
+        self.assertTrue(server.validate_site_data(params))
+        for bad in (params|{"name":"../data"},params|{"name":"secret.txt"},params|{"action":"rotate"},params|{"path":"/etc/passwd"}):
+            self.assertFalse(server.validate_site_data(bad))
+
     def test_sftp_recovery_scope(self):
         from unittest.mock import patch
         params={"action":"recover-first","slug":"sample","fingerprint":"a"*64}

@@ -114,7 +114,7 @@ function sitesPage(PDO $database, array $session, ?string $message = null, int $
     $navigation=panelNavigation('sites');
     header('Cache-Control: no-store');
     $tab=$_GET['tab']??'sites';
-    if (!is_string($tab)||!in_array($tab,['sites','domains','files','sqlite','sftp','python','cloudflare','updates','backups'],true)) $tab='sites';
+    if (!is_string($tab)||!in_array($tab,['sites','domains','files','sqlite','logs','sftp','python','cloudflare','updates','backups'],true)) $tab='sites';
     $operation=$_POST['operation']??null;
     if ($operation==='qa.submit'||isset($_GET['qa_job'])) $tab='updates';
     elseif ($operation==='sftp.submit'||isset($_GET['sftp_job'])) $tab='sftp';
@@ -123,7 +123,8 @@ function sitesPage(PDO $database, array $session, ?string $message = null, int $
     elseif ($operation==='python.schema'||isset($_GET['schema_job'])||$operation==='python.deploy'||isset($_GET['deploy_job'])) $tab='python';
     elseif ($operation==='domain.add') $tab='domains';
     elseif ($operation==='python.activate'||$operation==='python.status') $tab='python';
-    elseif ($operation==='data.submit') $tab=($_POST['kind']??null)==='sqlite'?'sqlite':'files';
+    elseif ($operation==='logs.enable'||isset($_GET['logs_job'])) $tab='logs';
+    elseif ($operation==='data.submit') $tab=in_array($_POST['kind']??null,['files','sqlite','logs'],true)?$_POST['kind']:'files';
     elseif ($operation==='hosting.submit'&&in_array($_POST['action']??null,['dns-configure','dns-zone-configure','dns-zone-enable'],true)) $tab='cloudflare';
     elseif ($operation==='hosting.submit'||$operation==='site.add'||(isset($_GET['hosting_job'])&&$tab!=='cloudflare')) $tab='sites';
     header('X-Sites-Panel: '.$tab);
@@ -627,6 +628,18 @@ function authRequest(string $path, string $method): void
             } catch (Throwable $error) {
                 sitesPage($connection,$session,\VpsControl\SiteDataJobs::userError($error,'Operação de hospedagem indisponível. Tente novamente após a atualização.'),409);
             } finally { unset($_POST['api_token']); }
+            return;
+        }
+        if (($_POST['operation']??null)==='logs.enable') {
+            try {
+                $p=\VpsControl\SiteDataJobs::logEnableParams($connection,$_POST);
+                if (!$mfa->authorizeOperation($session,$now)) { redirectTo('/login'); return; }
+                $job=\VpsControl\SiteDataJobs::hostingSubmit($p);
+                error_log('VPS Control: logs administrator='.(int)$session['administrator_id'].' job='.$job);
+                redirectTo('/sites?tab=logs&logs_job='.$job.'&logs_proof='.\VpsControl\SiteDataJobs::hostingProof($job,$session).'#dados');
+            } catch (Throwable $error) {
+                sitesPage($connection,$session,\VpsControl\SiteDataJobs::userError($error,'Ativação de logs indisponível. Confira o estado do site.'),409);
+            }
             return;
         }
         if (($_POST['operation']??null)==='data.submit') {

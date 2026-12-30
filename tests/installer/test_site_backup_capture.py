@@ -37,6 +37,13 @@ class Tests(unittest.TestCase):
     def test_refuse_small_capacity_and_overlapping_target(self):
         with self.assertRaises(TransactionError):capture(self.source,self.target,self.identity,guard=lambda:True,max_bytes=1)
         with self.assertRaises(TransactionError):capture(self.source,self.source,self.identity,guard=lambda:True,max_bytes=1024)
+    def test_diagnostic_logs_are_private_and_not_archived(self):
+        log=self.source/"log";log.mkdir(mode=0o700);(log/"php-error.log").write_text("private error")
+        proof=self.call();self.assertEqual(proof["files"],2)
+        self.assertFalse((self.target/"log").exists());self.assertEqual((log/"php-error.log").read_text(),"private error")
+    def test_unsafe_diagnostic_scope_refused(self):
+        (self.source/"log").symlink_to(self.source/"data",target_is_directory=True)
+        with self.assertRaises(TransactionError):self.call()
     def test_python_derived_venv_needs_explicit_proof(self):
         self.identity={**self.identity,'runtime':'python-wsgi'}
         (self.source/'app').mkdir(mode=0o700);(self.source/'app/.venv').mkdir(mode=0o700)

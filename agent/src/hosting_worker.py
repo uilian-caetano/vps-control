@@ -403,6 +403,11 @@ def process(path, uid, parsed=None):
             publish(result,{"status":"running",**params})
             publish_site_status(params,job,stage,"running")
             value=execute_removal(params,job)
+        elif params["action"]=="logs-enable":
+            from site_log_migration_runtime import enable
+            publish(result,{"status":"running"})
+            if not enable(params["slug"],params["fingerprint"]):raise RuntimeError("logs not enabled")
+            value={"status":"done"}
         elif params["action"]=="python-deploy":
             # Never persist the source in group-readable results.
             publish(result,{"status":"running","action":"python-deploy"});value=execute_python_deploy(params,job)
@@ -480,7 +485,10 @@ def main():
     if not QUEUE.exists():
         from active_backup_dispatch import recover_pending
         with exclusive() as acquired:
-            if acquired:recover_pending(STATE,QUEUE,agent.pw_uid,read_result)
+            if acquired and not recover_pending(STATE,QUEUE,agent.pw_uid,read_result):
+                from site_log_migration_runtime import recover_all
+                try:recover_all()
+                except (OSError,RuntimeError,ValueError,subprocess.SubprocessError):print("logs recovery review",flush=True)
         return
     info = QUEUE.lstat()
     if (not stat.S_ISDIR(info.st_mode) or info.st_uid != agent.pw_uid or info.st_mode & 0o077):
@@ -489,6 +497,11 @@ def main():
         if not acquired:return
         from active_backup_dispatch import recover_pending,active_prior,process as process_active,ACTIONS
         if recover_pending(STATE,QUEUE,agent.pw_uid,read_result):return
+        from site_log_migration_runtime import recover_all
+        try:
+            if recover_all():return
+        except (OSError,RuntimeError,ValueError,subprocess.SubprocessError):
+            print("logs recovery review",flush=True);return
         # Result expiration shares the same lock as both writers.
         for path in STATE.glob("*.json"):
             info=path.lstat()

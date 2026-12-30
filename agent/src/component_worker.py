@@ -367,7 +367,8 @@ def main():
             except BlockingIOError:
                 return
         from site_backup_active_request import pending
-        if pending():return
+        from site_log_migration import pending as logs_pending
+        if pending() or logs_pending():return
         process(requests[0], uid)
 
 

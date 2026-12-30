@@ -160,6 +160,148 @@ ExecStart=/usr/sbin/sshd -D -e -f /etc/vps-control-sftp/sshd_config
     for path in (conf/"sshd_config",Path(HOSTKEY),Path(HOSTKEY+".pub")):path.unlink()
     conf.rmdir();run("/usr/bin/systemctl","daemon-reload")
 
+def private_site_log():
+    # Actual PHP worker as site UID, with display_errors off and private log.
+    import grp,urllib.request,urllib.error
+    from site_specs import SiteSpec
+    from site_hosting_plan import _public_server
+    site=SiteSpec("logfixture","logfixture.example.net")
+    run("/usr/sbin/useradd","--system","--user-group","--no-create-home","--home-dir","/nonexistent","--shell","/usr/sbin/nologin",site.user)
+    account=pwd.getpwnam(site.user);www=grp.getgrnam("www-data").gr_gid
+    root=Path(site.root).parent
+    # The actual site UID needs traversal before the first log prepare.
+    for parent,mode in ((root.parent.parent,0o755),(root.parent,0o711)):
+        require(parent.stat().st_uid==0 and parent.stat().st_gid==0,"fixture parents not root")
+        parent.chmod(mode)
+    root.mkdir(mode=0o750);os.chown(root,account.pw_uid,www)
+    for path,gid,mode in ((root/"public",www,0o750),(root/"data",account.pw_gid,0o700)):
+        path.mkdir(mode=mode);path.chmod(mode);os.chown(path,account.pw_uid,gid)
+    source=root/"public/index.php"
+    fixed(source,"<?php trigger_error('CDNS private diagnostic fixture',E_USER_WARNING); echo 'public fixture';",0o640)
+    os.chown(source,account.pw_uid,www)
+    prepare=("import sys,os;sys.path.insert(0,'/opt/vps-control-panel/installer/debian');"
+             "from site_log_scope import prepare_file;"
+             "prepare_file('/srv/vps-control/sites/logfixture',os.geteuid(),os.getegid(),'php-error.log')")
+    run("/usr/sbin/runuser","-u",site.user,"--","/usr/bin/python3","-I","-B","-c",prepare)
+    log=root/"log/php-error.log";before=log.stat()
+    require(before.st_uid==account.pw_uid and before.st_gid==account.pw_gid and stat.S_IMODE(before.st_mode)==0o600,"private PHP log mode")
+    # Real timer service operates on one exact synthetic DB+manifest.
+    try:panel=pwd.getpwnam("vps-control-panel")
+    except KeyError:
+        run("/usr/sbin/useradd","--system","--user-group","--no-create-home","--shell","/usr/sbin/nologin","vps-control-panel")
+        panel=pwd.getpwnam("vps-control-panel")
+    from site_sftp_qa_smoke import create_fixture
+    from provision_site_account import manifest_path,write_manifest
+    db=Path("/var/lib/vps-control-panel/panel.sqlite3");require(not db.exists(),"fixture inventory occupied")
+    db.parent.mkdir(mode=0o700,exist_ok=True);create_fixture(db,[site])
+    with sqlite3.connect(db) as con:con.execute("UPDATE sites SET local_only=0,state='active'")
+    write_manifest(manifest_path(site.slug),{"slug":site.slug,"domain":site.domain,"status":"active","uid":account.pw_uid,"gid":account.pw_gid})
+    name="vps-site-logfixture.conf";pool=Path("/etc/php/8.4/fpm/pool.d")/name;nginx=Path("/etc/nginx/sites-available")/name;link=Path("/etc/nginx/sites-enabled")/name
+    fixed(pool,site.fpm_pool(workers=1));fixed(nginx,_public_server(site,["8.8.8.8"]));link.symlink_to(nginx)
+    run("/usr/sbin/nginx","-t");run("/usr/sbin/php-fpm8.4","-t")
+    for svc in ("php8.4-fpm.service","nginx.service"):run("/usr/bin/systemctl","reload",svc)
+    # Actual canonical PHP runtime migration, with synthetic inventory/IPs
+    # and only the two real hosting services instead of a deployed panel.
+    from unittest.mock import patch
+    import activate_hosting_site as hosting
+    from site_publication_inventory import load
+    from site_hosting_plan import plan as hosting_plan
+    from site_removal_public import expected_dns
+    from site_hosting_transaction import journal,digest
+    from site_log_migration_runtime import enable,recover_all
+    from site_log_migration import ROOT,row_for
+    from site_backup_active_maintenance import replace_exact
+    target,_,occupied=load(site.slug);ips={"8.8.8.8"}
+    candidate=hosting_plan(site,list(target.names),ips,expected_dns(target,ips),occupied,workers=1)
+    http={"slug":site.slug,"domains":candidate["domains"],"status":"active","enabled":"etc/nginx/sites-enabled/"+name,
+          "files":{key:digest(body.encode("ascii")) for key,body in candidate["files"].items()}}
+    hosting.STATE.mkdir(mode=0o700,exist_ok=True)
+    journal(hosting.STATE/(site.slug+".json"),http,initial=True)
+    ROOT.mkdir(mode=0o700);folder=ROOT/site.slug;folder.mkdir(mode=0o700)
+    fixed(folder/"old-pool.conf",site.fpm_pool(workers=1),0o600)
+    journal(folder/"transaction.json",row_for(site,target.fingerprint,1,http,"preparing"),initial=True)
+    replace_exact(pool,site.fpm_pool(workers=1).encode("ascii"),site.fpm_pool(workers=1,private_logs=True).encode("ascii"))
+    with patch.object(hosting,"read_ips",lambda:ips),patch.object(hosting,"UNITS",("nginx.service","php8.4-fpm.service")):
+        require(recover_all() and pool.read_bytes()==site.fpm_pool(workers=1).encode("ascii"),"interrupted migration rollback failed")
+        require(enable(site.slug,target.fingerprint),"existing PHP migration failed")
+        require(enable(site.slug,target.fingerprint),"existing PHP migration not idempotent")
+    print("OK real PHP log migration recovered interrupted pool then activated canonical private template.",flush=True)
+    req=urllib.request.Request("http://127.0.0.1/",headers={"Host":site.domain})
+    deadline=time.monotonic()+15
+    while True:
+        try:
+            with urllib.request.urlopen(req,timeout=3) as r:
+                body=r.read(256)
+                if body==b"public fixture":break
+        except urllib.error.HTTPError as e:
+            require(e.code in (404,502,503),"unexpected fixture HTTP error")
+        require(time.monotonic()<deadline,"logged PHP site did not converge");time.sleep(.25)
+    tail=("import sys,os;sys.path.insert(0,'/opt/vps-control-panel/installer/debian');"
+          "from site_log_scope import tail;"
+          "assert b'CDNS private diagnostic fixture' in tail('/srv/vps-control/sites/logfixture',os.geteuid(),os.getegid(),'php-error.log')")
+    deadline=time.monotonic()+15
+    while run("/usr/sbin/runuser","-u",site.user,"--","/usr/bin/python3","-I","-B","-c",tail,success=None).returncode!=0:
+        require(time.monotonic()<deadline,"PHP private error not written")
+        with urllib.request.urlopen(req,timeout=3) as r:require(r.read(256)==b"public fixture","PHP response changed")
+        time.sleep(.25)
+    after=log.stat();require((after.st_uid,after.st_gid,stat.S_IMODE(after.st_mode))==(account.pw_uid,account.pw_gid,0o600),"PHP log owner/mode changed")
+    try:urllib.request.urlopen(urllib.request.Request("http://127.0.0.1/log/php-error.log",headers={"Host":site.domain}),timeout=3)
+    except urllib.error.HTTPError as e:require(e.code==404,"private log HTTP response changed")
+    else:raise RuntimeError("private log publicly exposed")
+    print("OK real PHP private error log as site UID, display_errors off and HTTP access denied.",flush=True)
+    append="with open('/srv/vps-control/sites/logfixture/log/php-error.log','ab') as f:f.write(b'x'*2097152+b'\\nlast fixture error\\n')"
+    run("/usr/sbin/runuser","-u",site.user,"--","/usr/bin/python3","-I","-B","-c",append)
+    for unit in ("vps-control-site-log-worker.service","vps-control-site-log-worker.timer"):
+        fixed(Path("/etc/systemd/system")/unit,(BASE/"installer/templates"/unit).read_text())
+    run("/usr/bin/systemd-analyze","verify","/etc/systemd/system/vps-control-site-log-worker.service","/etc/systemd/system/vps-control-site-log-worker.timer")
+    run("/usr/bin/systemctl","daemon-reload")
+    run("/usr/bin/systemctl","start","vps-control-site-log-worker.service",timeout=130)
+    proof=log.stat();require(proof.st_size<524288 and proof.st_uid==account.pw_uid and stat.S_IMODE(proof.st_mode)==0o600,
+                              "real rotation did not preserve owner or bound")
+    check=("import sys,os;sys.path.insert(0,'/opt/vps-control-panel/installer/debian');"
+           "from site_log_scope import tail;"
+           "assert b'last fixture error' in tail('/srv/vps-control/sites/logfixture',os.geteuid(),os.getegid(),'php-error.log')")
+    run("/usr/sbin/runuser","-u",site.user,"--","/usr/bin/python3","-I","-B","-c",check)
+    print("OK real restricted log retention service, recent PHP diagnostic preserved.",flush=True)
+
+    # Actual systemd-journal identity fields, bounded query and delegated
+    # site-UID writer. This proves the projection boundary independently
+    # from the Python runtime manifest verification exercised by unit tests.
+    from site_python_log_projection import bounded_read,render,MAX_ROWS
+    marker="CDNS python private fixture"
+    unit="vps-python-"+site.slug+".service"
+    foreign="vps-python-foreign-logfixture.service"
+    for name,message in ((unit,marker),(foreign,"foreign diagnostic must not appear")):
+        path=Path("/etc/systemd/system")/name
+        fixed(path,"[Service]\nType=oneshot\nUser="+site.user+"\nGroup="+site.user+
+              "\nStandardOutput=journal\nStandardError=journal\nExecStart=/usr/bin/python3 -I -B -c \"import sys; print('"+message+"', file=sys.stderr)\"\n")
+        run("/usr/bin/systemd-analyze","verify",str(path))
+    run("/usr/bin/systemctl","daemon-reload")
+    for name in (unit,foreign):run("/usr/bin/systemctl","start",name)
+    args=["/usr/bin/journalctl","--no-pager","--quiet","--output=json",
+          "--output-fields=MESSAGE,_SYSTEMD_UNIT,_UID,__REALTIME_TIMESTAMP",
+          "-n",str(MAX_ROWS),"_SYSTEMD_UNIT="+unit,"_UID="+str(account.pw_uid)]
+    deadline=time.monotonic()+15
+    while True:
+        content=render(bounded_read(args),site,account.pw_uid)
+        if marker.encode() in content:break
+        require(time.monotonic()<deadline,"Python journal identity not visible");time.sleep(.25)
+    require(b"foreign diagnostic" not in content,"another site's journal crossed boundary")
+    writer=("import sys,os;sys.path.insert(0,'/opt/vps-control-panel/installer/debian');"
+            "from site_log_scope import replace_projection;"
+            "replace_projection('/srv/vps-control/sites/logfixture',os.geteuid(),os.getegid(),'python-error.log',sys.stdin.buffer.read(524289))")
+    subprocess.run(["/usr/sbin/runuser","-u",site.user,"--","/usr/bin/python3","-I","-B","-c",writer],
+                   input=content,check=True,timeout=5)
+    info=(root/"log/python-error.log").stat()
+    require((info.st_uid,info.st_gid,stat.S_IMODE(info.st_mode))==(account.pw_uid,account.pw_gid,0o600),
+            "Python private log owner/mode invalid")
+    check=("import sys,os;sys.path.insert(0,'/opt/vps-control-panel/installer/debian');"
+           "from site_log_scope import tail;"
+           "assert b'CDNS python private fixture' in tail('/srv/vps-control/sites/logfixture',os.geteuid(),os.getegid(),'python-error.log')")
+    run("/usr/sbin/runuser","-u",site.user,"--","/usr/bin/python3","-I","-B","-c",check)
+    print("OK actual bounded systemd journal query and private Python log projection; foreign unit excluded.",flush=True)
+
+
 def sftp_recovery():
     fixed(APP/"tests/site_sftp_recovery_smoke.py",(BASE/"tests/integration/site_sftp_recovery_smoke.py").read_text())
     run("/usr/bin/env","VPS_CONTROL_CI_DISPOSABLE=1","/usr/bin/python3","-I","-B",
@@ -503,5 +645,5 @@ def backup_queue():
 def main():
     ensure_disposable();copy_code()
     sys.path.insert(0,str(APP/"installer/debian"))
-    release_cross_mount();firewall();sftp_restricted_worker();certbot_renewal_mode();maria();backup_cgroup();backup_transaction();backup_restore_scope();active_backup();backup_queue();sftp_recovery()
+    release_cross_mount();firewall();sftp_restricted_worker();certbot_renewal_mode();maria();backup_cgroup();backup_transaction();backup_restore_scope();active_backup();backup_queue();sftp_recovery();private_site_log()
 if __name__=="__main__":main()

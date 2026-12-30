@@ -59,10 +59,12 @@ def command(p):
     if not validate_site_data(p):
         raise ValueError("contrato inválido")
     kind,action=p["kind"],p["action"]
-    script="site_files.py" if kind=="files" else "site_sqlite.py"
+    script={"files":"site_files.py","sqlite":"site_sqlite.py","logs":"site_log_cli.py"}[kind]
     args=["/usr/bin/python3","-I","-B",str(ROOT/"installer/debian"/script),p["slug"],action]
     data=None
-    if kind=="files":
+    if kind=="logs":
+        args.append(p["name"])
+    elif kind=="files":
         args.append(p["path"])
         for key in ("destination","sha256","mode"):
             if key in p:
@@ -168,7 +170,8 @@ def main():
             return
         sys.path.insert(0,str(ROOT/"installer/debian"))
         from site_backup_active_request import pending
-        if pending():return
+        from site_log_migration import pending as logs_pending
+        if pending() or logs_pending():return
         process(requests[0],agent.pw_uid)
 
 

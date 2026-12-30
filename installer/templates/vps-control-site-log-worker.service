@@ -1,0 +1,17 @@
+[Unit]
+Description=VPS Control bounded per-site PHP log retention
+[Service]
+Type=oneshot
+User=root
+Group=vps-control-agent
+ExecStart=/usr/bin/python3 -I -B /opt/vps-control-panel/installer/debian/site_log_maintenance.py
+TimeoutStartSec=120
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectHome=yes
+ProtectSystem=strict
+ReadWritePaths=-/srv/vps-control/sites -/var/lib/vps-control-sites/.lock /run/lock
+RestrictAddressFamilies=AF_UNIX
+CapabilityBoundingSet=CAP_DAC_READ_SEARCH CAP_DAC_OVERRIDE CAP_SETUID CAP_SETGID

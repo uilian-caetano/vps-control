@@ -11,7 +11,7 @@ $sites=SiteInventory::list($database);
 $pythonReady=in_array($tab,['sites','python'],true)&&\VpsControl\SiteDataJobs::pythonAvailable($database);
 $tlsStatus=in_array($tab,['sites','python'],true)?\VpsControl\SiteDataJobs::tlsStatus($database,$sites):[];
 $publicationStatus=$tab==='sites'?\VpsControl\SiteDataJobs::publicationStatus($database,$sites):[];
-$tabs=['sites'=>'Sites','domains'=>'Domínios','files'=>'Arquivos','sftp'=>'SFTP','sqlite'=>'Bancos de dados','python'=>'Python','cloudflare'=>'Cloudflare','updates'=>'Atualizações','backups'=>'Backups'];
+$tabs=['sites'=>'Sites','domains'=>'Domínios','files'=>'Arquivos','logs'=>'Logs','sftp'=>'SFTP','sqlite'=>'Bancos de dados','python'=>'Python','cloudflare'=>'Cloudflare','updates'=>'Atualizações','backups'=>'Backups'];
 $states=['draft'=>'Rascunho','reserved'=>'Conta criada','active'=>'Publicado'];
 $release=html(panelReleaseLabel());
 $activeBuild=trim((string)@file_get_contents(dirname(__DIR__,2).'/BUILD'));
@@ -222,7 +222,7 @@ if (isset($_GET['qa_job'])) {
 <form method="post" action="/sites?tab=domains"><input type="hidden" name="csrf" value="<?= $token ?>"><input type="hidden" name="operation" value="domain.add">
 <label>Site <select name="site_id" required><?php foreach($drafts as $s): ?><option value="<?= (int)$s['id'] ?>"><?= html($s['primary_domain']) ?></option><?php endforeach ?></select></label>
 <label>Novo endereço <input name="domain" required maxlength="253" placeholder="www.exemplo.com.br"></label><button>Vincular endereço</button></form><?php endif ?></article>
-<?php elseif($tab==='files'||$tab==='sqlite'): ?>
+<?php elseif($tab==='files'||$tab==='sqlite'||$tab==='logs'): ?>
 <article><?= siteDataPanel($database,$session,$tab) ?></article>
 <?php if($tab==='sqlite'): ?>
 <article id="redis-site"<?= isset($_GET['redis_site_job'])?' data-live-panel="sqlite"':'' ?>><h2>Redis · Cache opcional por site</h2>

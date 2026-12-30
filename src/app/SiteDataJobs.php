@@ -10,11 +10,12 @@ final class SiteDataJobs
         'files'=>['list'=>['path','offset'],'download'=>['path'],'mkdir'=>['path'],'upload'=>['path','content'],
             'replace'=>['path','content','sha256'],'move'=>['path','destination'],'remove'=>['path'],'chmod'=>['path','mode']],
         'sqlite'=>['list'=>['offset'],'create'=>['name'],'tables'=>['name','offset'],'rows'=>['name','table','offset'],
-            'backup'=>['name','backup'],'restore'=>['name','backup']]
+            'backup'=>['name','backup'],'restore'=>['name','backup']],
+        'logs'=>['tail'=>['name']]
     ];
     public static function readOnly(array $p): bool
     {
-        return in_array($p['action'],['list','download','tables','rows'],true);
+        return in_array($p['action'],['list','download','tables','rows','tail'],true);
     }
 
     public static function filePath(string $value,string $slug,bool $allowRoot=false): string
@@ -63,6 +64,9 @@ final class SiteDataJobs
                 $p[$key]=(int)$value;
             } elseif ($key==='path'||$key==='destination') {
                 $p[$key]=self::filePath($value,$slug,$action==='list'&&$key==='path');
+            } elseif ($kind==='logs'&&$key==='name') {
+                if (!in_array($value,['php-error.log','python-error.log','application.log'],true)) throw new \DomainException('Log inválido.');
+                $p[$key]=$value;
             } elseif ($key==='content') {
                 if (strlen($value)>2048) throw new \DomainException('Limite web 2 KiB');
                 $p[$key]=base64_encode($value);
@@ -72,6 +76,14 @@ final class SiteDataJobs
             }
         }
         return $p;
+    }
+
+    public static function logEnableParams(\PDO $db,array $post): array
+    {
+        if (($post['confirm']??null)!=='yes'||!is_string($post['slug']??null)) throw new \DomainException('Confirme a ativação.');
+        $site=SiteInventory::publicationTarget($db,$post['slug']);
+        if ($site['state']!=='active'||$site['runtime']!=='php') throw new \DomainException('Selecione um site PHP ativo.');
+        return ['action'=>'logs-enable','slug'=>$site['slug'],'fingerprint'=>$site['fingerprint']];
     }
 
     public static function proof(string $job,array $session): string

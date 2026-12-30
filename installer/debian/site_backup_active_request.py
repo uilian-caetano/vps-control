@@ -67,7 +67,8 @@ def pending(*,root=REQUESTS,owner=0):
     return any(row["phase"] in ("prepared","running","review") for row in receipts(root=root,owner=owner))
 
 def require_clear():
-    require(not pending(),"recuperação de site ativo pendente")
+    from site_log_migration import pending as log_pending
+    require(not pending() and not log_pending(),"recuperação de site ativo ou logs pendente")
 
 def prepare(params,job,queue,native,*,root=REQUESTS,owner=0,now=None,prove=native_proof):
     require(os.geteuid()==owner and type(job) is str and JOB.fullmatch(job) and prove(native) is True,

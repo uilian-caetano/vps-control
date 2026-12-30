@@ -46,7 +46,7 @@ class HostingPlanTests(unittest.TestCase):
         old=plan(*args);light=plan(*args,workers=1)
         pool="etc/php/8.4/fpm/pool.d/vps-site-alpha.conf"
         self.assertEqual(light["files"][pool],old["files"][pool].replace("pm.max_children = 2","pm.max_children = 1"))
-        for candidate,workers in ((old,2),(light,1)):
+        for candidate,workers in ((old,2),(light,1),(plan(*args,private_logs=True),2),(plan(*args,workers=1,private_logs=True),1)):
             record=rollback_record(candidate)
             self.assertEqual(match_http_plan(*args,record,status="rolled_back"),(candidate,workers))
             record["status"]="active"

@@ -350,8 +350,9 @@ DATA_ACTIONS = {
     ("sqlite", "list"): {"offset"}, ("sqlite", "create"): {"name"},
     ("sqlite", "tables"): {"name", "offset"}, ("sqlite", "rows"): {"name", "table", "offset"},
     ("sqlite", "backup"): {"name", "backup"}, ("sqlite", "restore"): {"name", "backup"},
+    ("logs","tail"): {"name"},
 }
-DATA_READS = {"list", "download", "tables", "rows"}
+DATA_READS = {"list", "download", "tables", "rows","tail"}
 DATA_NAME = re.compile(r"[a-zA-Z][a-zA-Z0-9_-]{0,47}")
 DATA_PART = re.compile(r"[a-zA-Z0-9_][-a-zA-Z0-9_. ]{0,126}")
 
@@ -378,6 +379,8 @@ def validate_site_data(p):
             names = value.split("/")
             if len(names)>12 or any(not DATA_PART.fullmatch(x) or x.endswith((".", " ")) for x in names):
                 return False
+        elif p["kind"]=="logs" and key=="name":
+            if value not in {"php-error.log","python-error.log","application.log"}:return False
         elif key in ("name","backup"):
             if not DATA_NAME.fullmatch(value):
                 return False
@@ -493,6 +496,9 @@ def validate_hosting(params):
                 and isinstance(params["fingerprint"],str) and re.fullmatch(r"[a-f0-9]{64}",params["fingerprint"]) is not None
                 and isinstance(params["domain"],str) and 1<=len(params["domain"])<=253
                 and re.fullmatch(r"[a-z0-9.-]+",params["domain"]) is not None)
+    if params["action"]=="logs-enable":
+        return (set(params)=={"slug","action","fingerprint"}
+                and isinstance(params["fingerprint"],str) and re.fullmatch(r"[a-f0-9]{64}",params["fingerprint"]) is not None)
     if params["action"]=="publish":
         return (set(params)=={"slug","action","fingerprint","retry"}
                 and isinstance(params["fingerprint"],str) and re.fullmatch(r"[a-f0-9]{64}",params["fingerprint"]) is not None
@@ -710,7 +716,7 @@ def queue_site_job(request_id, params, results, suffix, limit):
         raise OSError("site data worker unavailable")
     with COMPONENT_LOCK:
         if os.path.lexists(QA_RESULTS/"auto-running"):raise OSError("QA automatic update pending")
-        if suffix in ("qa","sftp") or (suffix=="hosting" and params.get("action") in {"schema-plan","schema-apply","python-deploy","timezone-plan","timezone-apply","redis-status","redis-smoke","redis-plan","redis-apply","backup-status","backup-site-plan","backup-site-apply","backup-site-init-plan","backup-site-init-apply","backup-site-key-plan","backup-site-key-apply","backup-site-list","backup-site-verify-plan","backup-site-verify-apply","backup-site-restore-plan","backup-site-restore-apply","backup-active-plan","backup-active-apply","mariadb-host-status","mariadb-host-plan","mariadb-host-apply","mariadb-tenant-plan","mariadb-tenant-apply"}):
+        if suffix in ("qa","sftp") or (suffix=="hosting" and params.get("action") in {"schema-plan","schema-apply","python-deploy","logs-enable","timezone-plan","timezone-apply","redis-status","redis-smoke","redis-plan","redis-apply","backup-status","backup-site-plan","backup-site-apply","backup-site-init-plan","backup-site-init-apply","backup-site-key-plan","backup-site-key-apply","backup-site-list","backup-site-verify-plan","backup-site-verify-apply","backup-site-restore-plan","backup-site-restore-apply","backup-active-plan","backup-active-apply","mariadb-host-status","mariadb-host-plan","mariadb-host-apply","mariadb-tenant-plan","mariadb-tenant-apply"}):
             if any(any(COMPONENT_QUEUE.glob(pattern)) for pattern in ("*.hosting-request","*.data-request","*.component-request","*.request","*.qa-request","*.sftp-request")):raise OSError("operations pending")
         elif any(COMPONENT_QUEUE.glob("*.qa-request")) or any(COMPONENT_QUEUE.glob("*.sftp-request")):raise OSError("QA/SFTP update pending")
         target=COMPONENT_QUEUE/(request_id+"."+suffix+"-request")

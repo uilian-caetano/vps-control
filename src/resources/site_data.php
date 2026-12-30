@@ -3,14 +3,14 @@ declare(strict_types=1);
 
 function siteDataPanel(PDO $db,array $session,string $kind='files'): string
 {
-    if (!in_array($kind,['files','sqlite'],true)) throw new DomainException('Área inválida.');
+    if (!in_array($kind,['files','sqlite','logs'],true)) throw new DomainException('Área inválida.');
     $token=html($session['csrf_token']);
     $options='';
     foreach (\VpsControl\SiteInventory::list($db) as $site) {
         if (!in_array($site['state'],['reserved','active'],true)) continue;
         $options.='<option value="'.html($site['slug']).'">'.html($site['primary_domain']).'</option>';
     }
-    $heading=$kind==='files'?'Arquivos':'Bancos de dados SQLite';
+    $heading=match($kind){'files'=>'Arquivos','logs'=>'Logs privados do site',default=>'Bancos de dados SQLite'};
     $notice='';$pending=false;
     if (isset($_GET['data_job'])) {
         try {
@@ -51,6 +51,25 @@ function siteDataPanel(PDO $db,array $session,string $kind='files'): string
     $content='<label>Conteúdo <textarea name="content" maxlength="2048" rows="5"></textarea></label>';
     $dbName='<label>Nome do banco (sem extensão) <input name="name" maxlength="48" pattern="[a-zA-Z][a-zA-Z0-9_-]{0,47}" required></label>';
     $backup='<label>Nome da cópia <input name="backup" maxlength="48" pattern="[a-zA-Z][a-zA-Z0-9_-]{0,47}" required></label>';
+    if ($kind==='logs') {
+        $phpSites='';
+        foreach (\VpsControl\SiteInventory::list($db) as $site) {
+            if ($site['state']==='active'&&($site['runtime']??'php')==='php') $phpSites.='<option value="'.html($site['slug']).'">'.html($site['primary_domain']).'</option>';
+        }
+        $activation='';
+        if(isset($_GET['logs_job'])) {
+            try {
+                $status=\VpsControl\SiteDataJobs::hostingStatus($_GET['logs_job'],$_GET['logs_proof']??null,$session);
+                $waiting=in_array($status,['queued','running'],true);
+                $activation='<div data-live-panel="logs-activation" aria-live="polite"><span hidden data-live-pending="'.($waiting?'1':'0').'"></span><p role="status">'.html(['queued'=>'Na fila','running'=>'Ativando logs','done'=>'Logs PHP ativados','failed'=>'Recusado','review'=>'Revisão necessária','unknown'=>'Indisponível'][$status]).'</p></div>';
+            } catch(Throwable) {$activation='<p role="status">Resultado indisponível.</p>';}
+        }
+        $out='<h2 id="dados">Logs privados do site</h2><p class="muted">Últimos registros da pasta log, fora de public. Erros SQL aparecem quando a aplicação os registra. Não são copiados nos backups dos sites.</p>'.$activation.$notice
+            .'<form method="post" action="/sites?tab=logs">'.$common.'<input type="hidden" name="action" value="tail">'
+            .'<label>Arquivo <select name="name"><option value="php-error.log">PHP</option><option value="python-error.log">Python</option><option value="application.log">Aplicação</option></select></label><button>Consultar últimos registros</button></form>';
+        if($phpSites!=='')$out.='<details><summary>Ativar logs em site PHP existente</summary><p>Verifica o pool atual e migra apenas a configuração do PHP, com retorno ao estado anterior em caso de falha. Não altera o site, DNS ou TLS.</p><form method="post" action="/sites?tab=logs"><input type="hidden" name="csrf" value="'.$token.'"><input type="hidden" name="operation" value="logs.enable"><label>Site PHP <select name="slug" required>'.$phpSites.'</select></label>'.$confirm.'<button>Ativar logs</button></form></details>';
+        return $out;
+    }
     $actions=$kind==='files'?[
         ['list','Listar arquivos',$listPath.$offset,false],
         ['download','Ler ou baixar arquivo',$path,false],

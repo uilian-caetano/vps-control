@@ -276,6 +276,13 @@ def enable(slug,*,expected_fingerprint=None):
         ips = read_ips()
         answers = dns_answers(site, names)
         workers=select_workers(ips)
+        # The account-bound CLI drops UID/GID before creating the private
+        # diagnostic path. No privileged writer touches tenant log files.
+        verify_account(site)
+        log_cli=Path(__file__).resolve().parent/"site_log_cli.py"
+        subprocess.run(["/usr/bin/python3","-I","-B",str(log_cli),site.slug,
+                        "prepare","php-error.log","--confirm"],check=True,
+                       stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=15)
 
         def preflight(candidate):
             require(load(slug) == (site, names, occupied, "reserved"), "inventario alterado")
@@ -285,7 +292,7 @@ def enable(slug,*,expected_fingerprint=None):
             runtime_conflicts(site, names)
             current,python_limits,optional=hosting_capacity_budget(ips)
             mixed_capacity(available_memory(),current+workers,python_limits,optional_mib=optional)
-            require(plan(site, names, read_ips(), dns_answers(site, names), occupied,workers=workers) == candidate,
+            require(plan(site, names, read_ips(), dns_answers(site, names), occupied,workers=workers,private_logs=True) == candidate,
                     "DNS ou IP aprovado alterado")
 
         activate(site, names, ips, answers, occupied, base=Path("/"), state=STATE,
@@ -293,7 +300,7 @@ def enable(slug,*,expected_fingerprint=None):
                  probe=lambda candidate: probe(site, candidate),
                  mark_active=lambda _: set_state(site, names, "activate"),
                  restore_reserved=lambda _: set_state(site, names, "restore"),
-                 probe_previous=services,workers=workers)
+                 probe_previous=services,workers=workers,private_logs=True)
     finally:
         os.close(fd)
     print("OK hospedagem HTTP ativa; DNS e certificados preservados.")

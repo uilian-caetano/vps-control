@@ -67,6 +67,10 @@ def capture(source,target,identity,*,guard,max_bytes,derived_venv=None):
                         and stat.S_IMODE(info.st_mode)==0o700 and info.st_dev==top.st_dev,
                         'original retido inseguro')
                 scopes.remove(name)
+        if "log" in scopes:
+            from site_log_scope import omit_ephemeral_log
+            require(omit_ephemeral_log(origin,uid,os.getegid()),"log inseguro")
+            scopes.remove("log")
         allowed={'public','data'}|({'app'} if runtime!='php' else set())
         require(scopes<=allowed and ('public' in scopes) and (runtime=='php' or 'app' in scopes),
                 'escopos de captura divergentes')

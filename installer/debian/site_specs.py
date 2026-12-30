@@ -53,12 +53,18 @@ class SiteSpec:
         return "/srv/vps-control/sites/" + self.slug + "/data"
 
     @property
+    def log_root(self) -> str:
+        return "/srv/vps-control/sites/" + self.slug + "/log"
+
+    @property
     def socket(self) -> str:
         return "/run/php/vps-site-" + self.slug + ".sock"
 
-    def fpm_pool(self, *, workers=2) -> str:
-        if type(workers) is not int or workers not in (1,2):
+    def fpm_pool(self, *, workers=2, private_logs=False) -> str:
+        if type(workers) is not int or workers not in (1,2) or type(private_logs) is not bool:
             raise ValueError("perfil PHP invalido")
+        basedir=f"{self.root}:{self.data_root}" + (f":{self.log_root}" if private_logs else "") + ":/tmp"
+        logging=(f"php_admin_flag[log_errors] = on\nphp_admin_value[error_log] = {self.log_root}/php-error.log\n" if private_logs else "")
         return (f"[{self.user}]\nuser = {self.user}\ngroup = {self.user}\n"
                 f"listen = {self.socket}\nlisten.owner = www-data\nlisten.group = www-data\n"
                 f"listen.mode = 0600\npm = ondemand\npm.max_children = {workers}\n"
@@ -67,7 +73,7 @@ class SiteSpec:
                 "security.limit_extensions = .php\n"
                 "php_admin_flag[display_errors] = off\n"
                 "php_admin_value[memory_limit] = 64M\n"
-                f"php_admin_value[open_basedir] = {self.root}:{self.data_root}:/tmp\n")
+                f"php_admin_value[open_basedir] = {basedir}\n" + logging)
 
     def nginx_http(self) -> str:
         return ("server {\n    listen 127.0.0.1:8080;\n"

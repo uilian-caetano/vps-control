@@ -48,6 +48,10 @@ def material(params,pair):
     root=site_path(slug);fd=os.open(root,DIR)
     try:
         old=retained(root,ident);names=set(os.listdir(fd))-set(old);allowed={"public","data"}|({"app"} if ident["runtime"]!="php" else set())
+        if "log" in names:
+            from site_log_scope import omit_ephemeral_log
+            require(omit_ephemeral_log(fd,ident["uid"],pwd.getpwuid(ident["uid"]).pw_gid),"log inseguro")
+            names.remove("log")
         required={"public"}|({"app"} if ident["runtime"]!="php" else set())
         require(required<=names<=allowed,"escopos atuais ou restauração anterior exigem revisão")
         scopes={name:directory_identity(fd,name) for name in sorted(names)}

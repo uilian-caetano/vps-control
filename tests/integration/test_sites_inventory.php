@@ -194,7 +194,7 @@ try {
     ensure(preg_match('/\A[a-z][a-z0-9-]{1,18}[a-z0-9]\z/D',SiteInventory::suggestSlug($db,'12loja.exemplo.com.br',false))===1,'Nome numérico inválido.');
     ensure(str_contains($page,'Adicionar site')&&str_contains($page,'Domínio')&&str_contains($page,'Subdomínio')
         &&str_contains($page,'Opções avançadas')&&!str_contains($page,'name="code"')&&str_contains($page,'name="confirm"')&&!str_contains($page,'Ativar aplicação Python preparada'),'Tela principal não simplificada.');
-    foreach(['domains'=>'Vincular outro endereço','files'=>'Arquivos','sqlite'=>'Bancos de dados SQLite','sftp'=>'Acesso SFTP aos sites','python'=>'Aplicações Python','cloudflare'=>'Integração Cloudflare','backups'=>'Backup criptografado do site'] as $tab=>$title) {
+    foreach(['domains'=>'Vincular outro endereço','files'=>'Arquivos','logs'=>'Logs privados do site','sqlite'=>'Bancos de dados SQLite','sftp'=>'Acesso SFTP aos sites','python'=>'Aplicações Python','cloudflare'=>'Integração Cloudflare','backups'=>'Backup criptografado do site'] as $tab=>$title) {
         $_GET['tab']=$tab;
         ob_start();
         sitesPage($db,['username'=>'admin-test','csrf_token'=>'synthetic-csrf']);
@@ -211,6 +211,14 @@ try {
     foreach ([$key."\n".$key,'ssh-rsa '.substr($key,12),'command="id" '.$key,'ssh-ed25519 AAAA',$key."\0"] as $invalidKey) {
         try {\VpsControl\SiteDataJobs::sftpKey($invalidKey);throw new RuntimeException('Chave insegura aceita.');}catch(DomainException){}
     }
+    $db->exec("UPDATE sites SET state='active' WHERE slug='fase4a'");
+    $enableLog=\VpsControl\SiteDataJobs::logEnableParams($db,['slug'=>'fase4a','confirm'=>'yes']);
+    ensure($enableLog['action']==='logs-enable'&&$enableLog['slug']==='fase4a','Ativação de log sem inventário.');
+    try {\VpsControl\SiteDataJobs::logEnableParams($db,['slug'=>'fase4a','confirm'=>'no']);throw new RuntimeException('Ativação não confirmada.');}catch(DomainException){}
+    $db->exec("UPDATE sites SET state='reserved' WHERE slug='fase4a'");
+    $log=\VpsControl\SiteDataJobs::fromPost($db,['kind'=>'logs','action'=>'tail','slug'=>'fase4a','name'=>'php-error.log']);
+    ensure($log===['kind'=>'logs','action'=>'tail','slug'=>'fase4a','name'=>'php-error.log']&&\VpsControl\SiteDataJobs::readOnly($log),'Log privado sem leitura restrita.');
+    try {\VpsControl\SiteDataJobs::fromPost($db,['kind'=>'logs','action'=>'tail','slug'=>'fase4a','name'=>'../data']);throw new RuntimeException('Log arbitrario aceito.');}catch(DomainException){}
     $grant=\VpsControl\SiteDataJobs::sftpParams($db,['action'=>'grant','slug'=>'fase4a','confirm'=>'yes','public_key'=>$key.' fixture']);
     ensure($grant===['action'=>'grant','slug'=>'fase4a','fingerprint'=>$pub['fingerprint'],'key'=>$key],'Grant sem fingerprint correto.');
     $revoke=\VpsControl\SiteDataJobs::sftpParams($db,['action'=>'revoke','slug'=>'fase4a','confirm'=>'yes','domain_confirm'=>'fase4a.test']);

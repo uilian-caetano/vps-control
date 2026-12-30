@@ -21,6 +21,18 @@ class SiteSpecTests(unittest.TestCase):
         self.assertIn("server_name demo.test;", site.nginx_http())
         self.assertIn("listen 127.0.0.1:8080;", site.nginx_http())
 
+    def test_private_logging_variant_preserves_legacy(self):
+        site=MODULE.SiteSpec("demo-1","demo.test",local=True)
+        legacy=site.fpm_pool()
+        self.assertNotIn("error_log",legacy)
+        self.assertIn(f"open_basedir] = {site.root}:{site.data_root}:/tmp",legacy)
+        logged=site.fpm_pool(workers=1,private_logs=True)
+        self.assertIn("php_admin_flag[display_errors] = off",logged)
+        self.assertIn("php_admin_flag[log_errors] = on",logged)
+        self.assertIn(f"php_admin_value[error_log] = {site.log_root}/php-error.log",logged)
+        self.assertIn(f"open_basedir] = {site.root}:{site.data_root}:{site.log_root}:/tmp",logged)
+        with self.assertRaises(ValueError):site.fpm_pool(private_logs="yes")
+
     def test_bad_names_are_rejected(self):
         for slug, domain in [
             ("../demo", "demo.test"), ("UPPER", "demo.test"),
