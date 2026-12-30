@@ -10,6 +10,9 @@ from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[2]/'installer/debian'))
 from site_specs import SiteSpec
 from site_optional_database_plan import MariaDBPlan,RedisPlan,MARIADB_SOCKET
+from site_mariadb_contract import host_queries,tenant_queries,verify_host_sql,verify_tenant
+from site_mariadb_inventory import baseline,tenant_record,verify_inventory
+from site_publication_plan import PublicationTarget
 
 ENV={'PATH':'/usr/sbin:/usr/bin:/sbin:/bin','LC_ALL':'C.UTF-8','HOME':'/nonexistent'}
 
@@ -66,8 +69,36 @@ def mariadb(stack,root,a,b):
         return run(*args,success=success)
     start(stack,['/usr/sbin/mariadbd','--defaults-file='+str(conf),'--user=mysql'],lambda:sql(success=None).returncode==0)
     tcp_closed(3306)
-    for plan in (a,b):
+    def rows(query):
+        return [tuple(line.split("\t")) for line in sql(query=query).stdout.splitlines()]
+    host=[rows(query) for query in host_queries()]
+    # Only disposable test socket differs from the production constant.
+    print("MariaDB fixture host proof:",host,flush=True)
+    require(verify_host_sql(host,expected_socket=sock),"host SQL contract mismatch")
+    def full_inventory():
+        return ([v[0] for v in rows("SELECT SCHEMA_NAME FROM information_schema.SCHEMATA ORDER BY SCHEMA_NAME;")],
+                rows("SELECT User,Host FROM mysql.user ORDER BY User,Host;"))
+    schemas,accounts=full_inventory()
+    print("MariaDB fixture baseline:",schemas,accounts,flush=True)
+    base=baseline(schemas,accounts);records=[]
+    for index,plan in enumerate((a,b),1):
         for statement in plan.sql():sql(query=statement)
+        proof=[rows(query) for query in tenant_queries(plan)]
+        print("MariaDB fixture tenant proof:",proof,flush=True)
+        require(verify_tenant(plan,proof),"tenant SQL contract mismatch")
+        # Prove the exact inspection rejects a widened privilege, then
+        # restore only the synthetic tenant permission in this fixture.
+        sql(query=f"GRANT PROCESS ON *.* TO {plan.account};")
+        try:
+            verify_tenant(plan,[rows(query) for query in tenant_queries(plan)])
+        except ValueError:pass
+        else:raise RuntimeError("unexpected global privilege passed proof")
+        sql(query=f"REVOKE PROCESS ON *.* FROM {plan.account};")
+        require(verify_tenant(plan,[rows(query) for query in tenant_queries(plan)]),"restored fixture proof mismatch")
+        identity=uid(plan.site)
+        records.append(tenant_record(PublicationTarget(index,100,plan.site,(plan.site.domain,),'php'),(identity.pw_uid,identity.pw_gid)))
+        schemas,accounts=full_inventory()
+        require(verify_inventory(base,records,schemas,accounts)==350,"shared MariaDB inventory mismatch")
         sql(plan,f'CREATE TABLE `{plan.database}`.items (value INT NOT NULL); INSERT INTO `{plan.database}`.items VALUES (42);')
         require(sql(plan,f'SELECT value FROM `{plan.database}`.items;').stdout.strip()=='42','own DB data mismatch')
         # PHP/PDO proves local socket authentication as the real UID.

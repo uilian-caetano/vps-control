@@ -1,5 +1,11 @@
 # Estado do projeto
 
+## Contrato e inventário MariaDB comprováveis - build 000217
+
+216 SHA 5e33c5d41fba838f88af3bd79be3931bbfeef38a, quatro PR e quatro push CI success, ativa 30/12 00h55 login HTTPS, healthz e teste HTTPS 200. Redis segue nao ativado.
+
+217 une contrato SQL de MariaDB local e inventario puro: configuracao socket/limite 350MiB, plugin unix_socket e contas exclusivamente locais, prova literal de schema/identidade/grants e privilegios, baseline de sistema, ledger por site/UID e reserva compartilhada uma vez. Guarda de exclusao exige retirada explicita com backup de banco persistente. CI descartavel estende ensaio real para SHOW CREATE/GRANTS/privilegios, rejeita GRANT PROCESS sintetico e restaura, compara inventario completo fresco/tenants. Nenhuma rota, servico ou SQL na VPS; host Lite 963MiB nao admite MariaDB. Proxima: revisar prova Debian e adaptadores; backups e firewall em preparacao.
+
 ## Cache Redis opcional por site - build 000216
 
 215 SHA 4ab3cf101ae9044cf46492fbbb02a2a650256f57, quatro PR e quatro push CI success, ativa 30/12 00h38, login HTTPS, healthz e teste HTTPS 200. Nenhum cache executado.
