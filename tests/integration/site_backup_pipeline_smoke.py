@@ -7,7 +7,7 @@ from site_backup_writer import write_snapshot
 from site_backup_restore_stage import stage
 from site_backup_manifest import site_identity
 from site_specs import SiteSpec
-from site_sqlite import copy_database
+from site_backup_capture import capture
 from site_hosting_transaction import require
 
 PHP='/usr/bin/php8.4'
@@ -49,15 +49,19 @@ def smoke():
             and os.geteuid()>0,'isolated nonroot CI fixture required')
     os.umask(0o077)
     with tempfile.TemporaryDirectory() as tmp:
-        base=Path(tmp);source=base/'snapshot';source.mkdir(mode=0o700)
+        base=Path(tmp);source=base/'source';source.mkdir(mode=0o700)
+        snapshot=base/'snapshot';snapshot.mkdir(mode=0o700)
         (source/'public').mkdir(mode=0o700);(source/'data').mkdir(mode=0o700)
         (source/'public/index.php').write_text('synthetic PHP fixture')
-        live=base/'live.sqlite3'
+        (source/'public/empty').mkdir(mode=0o700)
+        live=source/'data/fixture.sqlite3'
         with sqlite3.connect(live) as db:
             db.execute('CREATE TABLE fixture(x INTEGER)');db.execute('INSERT INTO fixture VALUES(42)')
-        live.chmod(0o600);copy_database(live,source/'data/fixture.sqlite3')
+        live.chmod(0o600);original=live.read_bytes()
         identity=site_identity(SiteSpec('demo','demo.test',local=True),1,100,os.geteuid(),runtime='php')
         context=hashlib.sha256(json.dumps(identity,sort_keys=True,separators=(',',':')).encode('ascii')).hexdigest()
+        captured=capture(source,snapshot,identity,guard=lambda:True,max_bytes=1024*1024)
+        require(captured['sqlite_copies']=={'data/fixture.sqlite3'} and live.read_bytes()==original,'source changed')
         # Move key beyond FD3 before spawn, which reserves FD3 transiently.
         raw_key=sealed_key();key=fcntl.fcntl(raw_key,fcntl.F_DUPFD_CLOEXEC,10);os.close(raw_key)
         try:
@@ -65,7 +69,7 @@ def smoke():
             with archive.open('xb') as encrypted:
                 proc=invoke(key,'encrypt',context,stdin=subprocess.PIPE,stdout=encrypted,stderr=subprocess.PIPE)
                 try:
-                    proof=write_snapshot(source,proc.stdin,identity,guard=lambda:True,sqlite_copies={'data/fixture.sqlite3'})
+                    proof=write_snapshot(snapshot,proc.stdin,identity,guard=lambda:True,sqlite_copies=captured['sqlite_copies'])
                     proc.stdin.close();proc.stdin=None
                     unused,err=proc.communicate(timeout=15)
                     require(proc.returncode==0 and not err,'cipher pipeline failed')
@@ -89,6 +93,7 @@ def smoke():
                 target=base/'candidate';target.mkdir(mode=0o700)
                 require(stage(decoded,target,identity,guard=lambda:True)==proof,'candidate mismatches archive')
                 require((target/'public/index.php').read_text()=='synthetic PHP fixture','fixture file mismatch')
+                require((target/'public/empty').is_dir(),'empty directory lost')
                 with sqlite3.connect(target/'data/fixture.sqlite3') as db:
                     require(db.execute('SELECT x FROM fixture').fetchone()==(42,),'SQLite fixture lost')
             tampered=archive.read_bytes()[:-1]
@@ -96,5 +101,5 @@ def smoke():
             out,err=proc.communicate(tampered,timeout=15)
             require(proc.returncode!=0 and out==b'','truncated ciphertext accepted')
         finally:os.close(key)
-    print('OK real disposable UID archive/encryption pipe/verify/sealed staging/SQLite restore candidate; no live paths.',flush=True)
+    print('OK real disposable UID capture/SQLite API/empty directories/archive/encryption pipe/verify/sealed staging; no live paths.',flush=True)
 if __name__=='__main__':smoke()

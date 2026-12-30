@@ -32,6 +32,14 @@ class Tests(unittest.TestCase):
         self.assertFalse(list(self.target.iterdir()))
         with self.assertRaises(TransactionError):stage(stream,self.target,self.identity,guard=lambda:False)
         self.assertFalse(list(self.target.iterdir()))
+    def test_empty_directories_preserved_even_when_no_files(self):
+        (self.source/'public/index.php').unlink()
+        (self.source/'public/empty').mkdir(mode=0o700)
+        (self.source/'public/empty/sub').mkdir(mode=0o700)
+        result=stage(self.archive(),self.target,self.identity,guard=lambda:True)
+        self.assertEqual(result,{'files':0,'total_bytes':0})
+        self.assertTrue((self.target/'public/empty/sub').is_dir())
+        self.assertEqual((self.target/'public/empty/sub').stat().st_mode&0o777,0o700)
     def test_sqlite_quick_check(self):
         (self.source/'data').mkdir(mode=0o700)
         live=self.base/'live.sqlite3'

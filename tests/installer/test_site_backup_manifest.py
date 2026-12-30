@@ -10,8 +10,8 @@ class Tests(unittest.TestCase):
     body=b'fixture'
     def record(self,path='public/index.php',kind='file'):
         return {'path':path,'size':len(self.body),'sha256':hashlib.sha256(self.body).hexdigest(),'kind':kind}
-    def archive(self,rows,*,alter=None,extra=None):
-        value=manifest(self.identity,rows)
+    def archive(self,rows,*,alter=None,extra=None,directories=None):
+        value=manifest(self.identity,rows,directories=directories)
         dest=io.BytesIO()
         with zipfile.ZipFile(dest,'w',compression=zipfile.ZIP_DEFLATED) as z:
             def write(name,data,mode=stat.S_IFREG|0o600):
@@ -34,6 +34,14 @@ class Tests(unittest.TestCase):
         with self.assertRaises(TransactionError):verify_archive(io.BytesIO(original+b'x'),self.identity)
         broken=bytearray(original);broken[-18]=1
         with self.assertRaises(TransactionError):verify_archive(io.BytesIO(broken),self.identity)
+    def test_v2_empty_dirs_and_explicit_parent_proof(self):
+        dirs=['public','public/empty','public/empty/nested']
+        self.assertEqual(verify_archive(self.archive([],directories=dirs),self.identity),{'files':0,'total_bytes':0})
+        for invalid in (['public/empty'],['public','public/empty/nested'],['public','public'],
+                        ['public','public/../outside'],['app','public'],['public','public/index.php']):
+            with self.assertRaises(TransactionError):manifest(self.identity,[self.record()],directories=invalid)
+        self.assertEqual(manifest(self.identity,[self.record()],directories=['public'])['version'],2)
+        self.assertEqual(manifest(self.identity,[self.record()])['version'],1)
     def test_archive_must_match_hash_and_exact_entries(self):
         rows=[self.record()]
         with self.assertRaises(TransactionError):verify_archive(self.archive(rows,alter=b'changed'),self.identity)

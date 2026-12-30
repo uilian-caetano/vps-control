@@ -41,12 +41,13 @@ def site_identity(site,site_id,created_at,uid,*,runtime):
 def unique(pairs):
     value=dict(pairs);require(len(value)==len(pairs),'manifesto duplicado');return value
 
-def manifest(identity,files):
+def manifest(identity,files,*,directories=None):
     require(type(identity) is dict and set(identity)=={'slug','domain','site_id','created_at','uid','runtime'},'identidade de backup inválida')
     target=SiteSpec(identity['slug'],identity['domain'],local=identity['domain'].endswith('.test'))
     require(site_identity(target,identity['site_id'],identity['created_at'],identity['uid'],runtime=identity['runtime'])==identity,
             'identidade de backup divergente')
-    require(type(files) is list and 0<len(files)<=MAX_FILES,'quantidade de arquivos de backup inválida')
+    version=1 if directories is None else 2
+    require(type(files) is list and (0 if version==2 else 1)<=len(files)<=MAX_FILES,'quantidade de arquivos de backup inválida')
     names=set();total=0
     for row in files:
         require(type(row) is dict and set(row)=={'path','size','sha256','kind'},'registro do backup inválido')
@@ -62,7 +63,22 @@ def manifest(identity,files):
     for name in names:
         require(not any(str(parent) in names for parent in PurePosixPath(name).parents),'arquivo conflita com diretório')
     require([r['path'] for r in files]==sorted(names),'manifesto fora de ordem canônica')
-    return {'version':1,'site':identity,'files':files,'total_bytes':total}
+    result={'version':version,'site':identity,'files':files,'total_bytes':total}
+    if version==2:
+        require(type(directories) is list and 1<=len(directories)<=MAX_FILES,'diretórios do backup inválidos')
+        paths=set()
+        for path in directories:
+            require(type(path) is str and (path in SCOPES or safe_path(path)==path)
+                    and path not in paths and path not in names,'diretório duplicado ou conflitante')
+            if identity['runtime']=='php':require(path!='app' and not path.startswith('app/'),'app Python fora do perfil')
+            paths.add(path)
+        require(directories==sorted(paths) and 'public' in paths
+                and (identity['runtime']=='php' or 'app' in paths),'escopos ou ordem de diretórios divergentes')
+        for name in paths|names:
+            require(all(str(parent) in paths for parent in PurePosixPath(name).parents if str(parent)!='.'),
+                    'diretório pai ausente no manifesto')
+        result['directories']=directories
+    return result
 
 def bounded_zip(source):
     # Validate the fixed, comment-free end record before ZipFile allocates
@@ -72,7 +88,7 @@ def bounded_zip(source):
     source.seek(-22,2);end=source.read(22)
     require(len(end)==22,'fim do backup ausente')
     magic,disk,central_disk,local_count,count,central_size,central_offset,comment=struct.unpack('<4s4H2IH',end)
-    require(magic==b'PK\x05\x06' and disk==central_disk==comment==0 and local_count==count and 2<=count<=MAX_FILES+1
+    require(magic==b'PK\x05\x06' and disk==central_disk==comment==0 and local_count==count and 1<=count<=MAX_FILES+1
             and 1<=central_size<=MAX_CENTRAL and central_offset+central_size==size-22,
             'diretório central do backup inválido')
     source.seek(0)
@@ -99,10 +115,10 @@ def verify_archive(source,expected_identity):
         with z.open(entries[NAME]) as f:raw=f.read(MAX_MANIFEST+1)
         require(len(raw)<=MAX_MANIFEST,'manifesto de backup extenso')
         value=json.loads(raw,object_pairs_hook=unique)
-        require(type(value) is dict and set(value)=={'version','site','files','total_bytes'} and
-                type(value['version']) is int and value['version']==1 and value['site']==expected_identity
-                and type(value['total_bytes']) is int,'backup pertence a outro site')
-        verified=manifest(value['site'],value['files']);require(verified==value,'manifesto divergente')
+        require(type(value) is dict and type(value.get('version')) is int and value['version'] in (1,2)
+                and set(value)==({'version','site','files','total_bytes'}|({'directories'} if value['version']==2 else set()))
+                and value['site']==expected_identity and type(value['total_bytes']) is int,'backup pertence a outro site')
+        verified=manifest(value['site'],value['files'],directories=value.get('directories'));require(verified==value,'manifesto divergente')
         require(set(entries)=={NAME}|{r['path'] for r in value['files']},'entradas de backup não correspondem ao manifesto')
         for row in value['files']:
             item=entries[row['path']];require(item.file_size==row['size'],'tamanho de backup divergente')

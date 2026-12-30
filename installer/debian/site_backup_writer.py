@@ -35,7 +35,7 @@ def write_snapshot(source,output,identity,*,guard,sqlite_copies):
         require(stat.S_ISDIR(top.st_mode) and top.st_uid==uid and stat.S_IMODE(top.st_mode)==0o700,'snapshot privado inseguro')
         scopes=set(os.listdir(root));allowed={'public','data'}|({'app'} if identity.get('runtime')!='php' else set())
         require(scopes<=allowed and 'public' in scopes,'snapshot fora do escopo')
-        rows=[];dirs=0;total=0
+        rows=[];dirs=[];total=0
         with zipfile.ZipFile(output,'w',compression=zipfile.ZIP_DEFLATED,compresslevel=3,allowZip64=False) as z:
             def walk(parent,name,parts):
                 nonlocal total,dirs
@@ -46,7 +46,8 @@ def write_snapshot(source,output,identity,*,guard,sqlite_copies):
                 require(node.st_dev==top.st_dev and node.st_uid==uid and not mode&0o022 and not mode&0o7000,
                         'entrada insegura no snapshot')
                 if stat.S_ISDIR(node.st_mode):
-                    dirs+=1;require(dirs<=MAX_FILES,'diretórios demais no snapshot')
+                    if len(parts)>1:safe_path(path)
+                    dirs.append(path);require(len(dirs)<=MAX_FILES,'diretórios demais no snapshot')
                     fd=os.open(name,os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW,dir_fd=parent)
                     try:
                         require(same(node,os.fstat(fd)),'snapshot mudou')
@@ -82,7 +83,7 @@ def write_snapshot(source,output,identity,*,guard,sqlite_copies):
             require({r['path'] for r in rows if r['kind']=='sqlite-copy'}==sqlite_copies,'cópias SQLite não correspondem')
             require(same(top,os.fstat(root)) and guard() is True,'snapshot deixou de ser comprovado')
             rows.sort(key=lambda row:row['path'])
-            value=manifest(identity,rows);raw=json.dumps(value,ensure_ascii=True,sort_keys=True,separators=(',',':')).encode('ascii')
+            value=manifest(identity,rows,directories=sorted(dirs));raw=json.dumps(value,ensure_ascii=True,sort_keys=True,separators=(',',':')).encode('ascii')
             require(len(raw)<=MAX_MANIFEST,'manifesto muito grande')
             z.writestr(info_for(NAME),raw)
         return {'files':len(rows),'total_bytes':total}

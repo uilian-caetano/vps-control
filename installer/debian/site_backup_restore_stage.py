@@ -3,8 +3,7 @@
 No live path is changed. Caller must authenticate ciphertext completely before
 calling, hold the site boundary, and supply a private immutable seekable
 stream plus an already empty, independently identified staging directory.
-This is not restoration: no activation, no mode/owner promotion, no empty
-directory reconstruction, and no MariaDB or service changes.
+This is not restoration: no activation or mode/owner promotion, and no MariaDB or service changes.
 """
 import hashlib,json,os,stat,zipfile
 from pathlib import Path
@@ -20,7 +19,9 @@ def owned_dir(fd,uid):
     return s
 
 def descend(parent,name,uid):
-    try:os.mkdir(name,0o700,dir_fd=parent)
+    try:
+        os.mkdir(name,0o700,dir_fd=parent)
+        os.fsync(parent)
     except FileExistsError:pass
     child=os.open(name,DIR,dir_fd=parent)
     try:owned_dir(child,uid)
@@ -45,7 +46,15 @@ def stage(source,target,identity,*,guard):
             with archive.open(NAME,'r') as inp:raw=inp.read(MAX_MANIFEST+1)
             require(len(raw)<=MAX_MANIFEST,'manifesto extenso')
             record=json.loads(raw,object_pairs_hook=unique)
-            require(record==manifest(identity,record['files']),'manifesto divergente')
+            require(record==manifest(identity,record['files'],directories=record.get('directories')),'manifesto divergente')
+            for path in record.get('directories',[]):
+                parent=root;fds=[]
+                try:
+                    for part in path.split('/'):
+                        parent=descend(parent,part,uid);fds.append(parent)
+                    os.fsync(parent)
+                finally:
+                    for child in reversed(fds):os.close(child)
             for row in record['files']:
                 parts=row['path'].split('/')
                 parent=root;fds=[]

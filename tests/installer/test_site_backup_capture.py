@@ -1,0 +1,50 @@
+import io,os,sqlite3,sys,tempfile,unittest
+from pathlib import Path
+sys.path.insert(0,str(Path(__file__).resolve().parents[2]/'installer/debian'))
+from site_backup_capture import capture
+from site_backup_manifest import site_identity,verify_archive
+from site_backup_writer import write_snapshot
+from site_specs import SiteSpec
+from site_hosting_transaction import TransactionError
+class Tests(unittest.TestCase):
+    def setUp(self):
+        if os.geteuid()==0:self.skipTest('nonroot fixture required')
+        tmp=tempfile.TemporaryDirectory();self.addCleanup(tmp.cleanup)
+        self.base=Path(tmp.name);self.source=self.base/'source';self.source.mkdir(mode=0o700)
+        self.target=self.base/'target';self.target.mkdir(mode=0o700)
+        (self.source/'public').mkdir(mode=0o700);(self.source/'data').mkdir(mode=0o700)
+        (self.source/'public/index.php').write_bytes(b'fixture')
+        self.db=self.source/'data/demo.sqlite3'
+        with sqlite3.connect(self.db) as db:
+            db.execute('CREATE TABLE demo(x INTEGER)');db.execute('INSERT INTO demo VALUES(42)')
+        self.db.chmod(0o600)
+        self.identity=site_identity(SiteSpec('demo','demo.test',local=True),1,100,os.geteuid(),runtime='php')
+    def call(self,**kw):return capture(self.source,self.target,self.identity,guard=lambda:True,max_bytes=1024*1024,**kw)
+    def test_source_unchanged_and_snapshot_archives(self):
+        before=self.db.read_bytes();proof=self.call()
+        self.assertEqual(self.db.read_bytes(),before)
+        self.assertEqual(proof['files'],2);self.assertEqual(proof['sqlite_copies'],{'data/demo.sqlite3'})
+        out=io.BytesIO();result=write_snapshot(self.target,out,self.identity,guard=lambda:True,sqlite_copies=proof['sqlite_copies'])
+        out.seek(0);self.assertEqual(verify_archive(out,self.identity),result)
+        self.assertEqual(result['files'],2)
+    def test_refuse_live_sidecar_and_unknown_scopes(self):
+        (self.source/'data/demo.sqlite3-wal').write_bytes(b'fixture')
+        with self.assertRaises(TransactionError):self.call()
+        self.assertFalse((self.target/'data/demo.sqlite3').exists())
+    def test_refuse_symlink_and_hardlink(self):
+        (self.source/'data/escape').symlink_to('/etc/passwd')
+        with self.assertRaises(TransactionError):self.call()
+    def test_refuse_small_capacity_and_overlapping_target(self):
+        with self.assertRaises(TransactionError):capture(self.source,self.target,self.identity,guard=lambda:True,max_bytes=1)
+        with self.assertRaises(TransactionError):capture(self.source,self.source,self.identity,guard=lambda:True,max_bytes=1024)
+    def test_python_derived_venv_needs_explicit_proof(self):
+        self.identity={**self.identity,'runtime':'python-wsgi'}
+        (self.source/'app').mkdir(mode=0o700);(self.source/'app/.venv').mkdir(mode=0o700)
+        (self.source/'app/main.py').write_bytes(b'app')
+        with self.assertRaises(TransactionError):self.call()
+        other=self.base/'other';other.mkdir(mode=0o700)
+        proof=capture(self.source,other,self.identity,guard=lambda:True,max_bytes=1024*1024,
+                      derived_venv=lambda fd,name,info: name=='.venv')
+        self.assertEqual(proof['files'],3)
+        self.assertFalse((other/'app/.venv').exists())
+if __name__=='__main__':unittest.main()
