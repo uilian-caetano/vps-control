@@ -4,6 +4,7 @@ from pathlib import Path
 BASE=Path(__file__).resolve().parents[2]
 sys.path.insert(0,str(BASE/'installer/debian'))
 from site_backup_keyring import CIPHER,Keyring,cipher_account
+from site_backup_pipeline import capture as pipeline_capture
 from site_backup_quiescence import process_start,require_only_uid_process
 from site_backup_stream_worker import ROOT
 from site_hosting_transaction import require
@@ -108,6 +109,21 @@ def smoke():
                     require(proc.returncode==0 and len(receipt)<=128 and json.loads(receipt)==proof,'manifest proof differs')
                 finally:stop(proc)
             finally:os.close(fd)
+            # Exercise actual production candidate pipeline (not just a
+            # hand-built fixture). No live systemd/backup publication.
+            job=uuid.uuid4().hex;parent=ROOT/job;parent.mkdir(mode=0o711);parent.chmod(0o711)
+            stage=parent/'snapshot';stage.mkdir(mode=0o700);os.chown(stage,*site_ids)
+            candidate=base/'pipeline.fixture';fd=os.open(candidate,os.O_RDWR|os.O_CREAT|os.O_EXCL|os.O_NOFOLLOW,0o600)
+            try:
+                boundary=lambda worker:require_only_uid_process(site.pw_uid,worker)
+                artifact=pipeline_capture(identity,job,65536,site_ids=site_ids,ring=ring,keyid=keyid,
+                                          boundary=boundary,cipher_fd=fd,app=BASE)
+                require(artifact['site']==identity and artifact['files']==1 and artifact['bytes']==len(payload)
+                        and artifact['cipher_sha256']==hashlib.sha256(candidate.read_bytes()).hexdigest(),
+                        'actual pipeline artifact mismatch')
+            finally:
+                os.close(fd);require_only_uid_process(site.pw_uid);shutil.rmtree(parent)
+            print('OK root candidate pipeline: two UID gate, readonly ciphertext descriptor, sealed nonroot manifest receipt and ciphertext digest.',flush=True)
             require_only_uid_process(site.pw_uid)
     finally:
         source.unlink(missing_ok=True)
