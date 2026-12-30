@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Permissões explícitas do MariaDB dedicado - build 000248
+
+247 SHA 26942c90b10b3190962fb139be8257e144135783 recusada na Fase04 real (push52762521817/job163306618327): superou prova D-Bus, PID recusado por metadados inseguros (modo exato não registrado). Documentação oficial MariaDB confirma modo padrão de arquivos 0660 e variável UMASK para modo explícito (https://mariadb.com/docs/server/server-management/starting-and-stopping-mariadb/specifying-permissions-for-schema-data-directories-and-tables). 248 fixa somente UMASK=0640 no serviço, prova ambiente exato e mantém recusa de PID gravável por grupo/outros; diagnóstico de metadados sintéticos se necessário. Não altera permissões de arquivos existentes nem flexibiliza sandbox. CI pendente, 247 não instalada.
+
 ## Prova tipada de ambiente systemd MariaDB - build 000247
 
 246 SHA d68f19056297650fddc17e86995364101f31cf5a recusada na Fase04 systemd real (push52762177262/job163305444022): todas as propriedades solicitadas presentes exceto EnvironmentFiles, mesmo com --all. Serviço ativo, socket privado, limite 350 MiB, AF_UNIX e caminho de unidade exatos; não afirmar prova de ambiente ausente. 247 exige D-Bus tipado a(sb) 0 em consulta fixa do objeto Service, recusa arquivo de ambiente, tipo/array divergentes e ausência de qualquer outra propriedade; não aceita ausência como prova. Testes locais incluem propriedade omitida e array vazio/errado, CI integral pendente. 246 não instalada.

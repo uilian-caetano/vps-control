@@ -99,6 +99,12 @@ def maria():
             props=dict(line.split("=",1) for line in probe.stdout.splitlines() if "=" in line)
             print("Fixture systemd property presence:",json.dumps({k:("empty" if not props[k] else "present") if k in props else "missing" for k in UNIT_PROPERTIES}),flush=True)
             print("Fixture unit fields:",json.dumps({k:props.get(k) for k in ("LoadState","ActiveState","UnitFileState","FragmentPath","MemoryMax","TasksMax","RestrictAddressFamilies","Names","User","Group","MainPID","ExecStart")}),flush=True)
+            for name in ("mariadb.pid","mariadb.sock"):
+                path=Path("/run/vps-control-mariadb")/name
+                try:
+                    info=path.lstat()
+                    print("Fixture runtime metadata:",name,oct(stat.S_IMODE(info.st_mode)),info.st_uid,info.st_gid,info.st_nlink,info.st_size,flush=True)
+                except FileNotFoundError:print("Fixture runtime metadata:",name,"missing",flush=True)
             raise RuntimeError("dedicated MariaDB systemd proof failed: "+last_reason)
         for plan in (a,b):
             for step in range(3):require(ddl(plan,step),"fixture DDL unproved")

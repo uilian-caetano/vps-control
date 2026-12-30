@@ -23,7 +23,7 @@ class Tests(unittest.TestCase):
         self.assertTrue(DROP_IN.endswith('/'+SERVICE))
         self.assertEqual(MARIADB_SOCKET,'/run/vps-control-mariadb/mariadb.sock')
         for line in ('User=mysql','Group=mysql','MemoryMax=350M','RestrictAddressFamilies=AF_UNIX',
-                     'RuntimeDirectory=vps-control-mariadb','NoNewPrivileges=yes',
+                     'RuntimeDirectory=vps-control-mariadb','NoNewPrivileges=yes','Environment=UMASK=0640',
                      'ExecStart=/usr/sbin/mariadbd --defaults-file=/etc/mysql/mariadb.cnf'):
             self.assertIn(line+'\n',body)
         self.assertNotIn('$MYSQLD_OPTS',body)

@@ -70,7 +70,7 @@ def verify_unit(values,*,active=True):
             and values['Names'].split()==[SERVICE] and values['User']=='mysql' and values['Group']=='mysql'
             and values['MemoryMax']==str(MARIADB_MEMORY*1024*1024)
             and values['TasksMax']=='64' and values['RestrictAddressFamilies'].split()==['AF_UNIX']
-            and not values['Environment'] and not values['EnvironmentFiles']
+            and values['Environment']=='UMASK=0640' and not values['EnvironmentFiles']
             and values['MainPID'].isdigit() and (int(values['MainPID'])>0 if active else values['MainPID']=='0')
             and values['ExecStart'].count('path=')==1 and values['ExecStart'].count('argv[]=')==1
             and re.search(r'(?<!\S)path=/usr/sbin/mariadbd\s*;',values['ExecStart'])

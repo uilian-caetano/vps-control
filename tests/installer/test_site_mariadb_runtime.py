@@ -9,10 +9,10 @@ class MariaDBRuntimeTests(unittest.TestCase):
         return {'LoadState':'loaded','ActiveState':'active','UnitFileState':'enabled','FragmentPath':DROP_IN,'DropInPaths':'',
                 'MemoryMax':str(350*1024*1024),'TasksMax':'64','RestrictAddressFamilies':'AF_UNIX','Names':SERVICE,
                 'User':'mysql','Group':'mysql','ExecStart':'{ path=/usr/sbin/mariadbd ; argv[]=/usr/sbin/mariadbd --defaults-file=/etc/mysql/mariadb.cnf ; }',
-                'Environment':'','EnvironmentFiles':'','MainPID':'123'}
+                'Environment':'UMASK=0640','EnvironmentFiles':'','MainPID':'123'}
     def test_exact_managed_unit(self):
         self.assertTrue(verify_unit(self.state()))
-        for field,value in [('MemoryMax','infinity'),('RestrictAddressFamilies','AF_UNIX AF_INET'),('DropInPaths',DROP_IN+' /tmp/unsafe.conf'),('FragmentPath','/tmp/other.service')]:
+        for field,value in [('MemoryMax','infinity'),('RestrictAddressFamilies','AF_UNIX AF_INET'),('DropInPaths',DROP_IN+' /tmp/unsafe.conf'),('FragmentPath','/tmp/other.service'),('Environment','UMASK=0660'),('Environment','UMASK=0640 LD_PRELOAD=/tmp/x')]:
             with self.assertRaises(RuntimeError):verify_unit({**self.state(),field:value})
     def test_complete_show_includes_proven_empty_properties(self):
         state=self.state()
