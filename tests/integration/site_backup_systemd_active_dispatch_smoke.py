@@ -100,5 +100,31 @@ def main():
     require(set((STORE/"archives").iterdir())==archive_before,"unexpected archive published")
     resumed()
     print("OK real forced active child exit, protected receipt recovery after queue inode replacement, original PHP restored, no replay or archive publication.",flush=True)
+    # This fixture deliberately leaves a quiescing journal for administrative
+    # review. Prove the real inventory refuses it. To exercise the independent
+    # successful active-restore fixture afterwards, quarantine only this exact
+    # synthetic journal OUTSIDE its disposable history, preserving its bytes.
+    from site_backup_inventory import inspected
+    from site_backup_maintenance import exact_folder
+    from site_backup_transaction import digest
+    from site_hosting_transaction import TransactionError
+    compact=job.replace("-","");history=STORE/"jobs";folder=history/compact
+    identity=fixture_source(slug)[2]
+    record=read_record(folder/"transaction.json")
+    require(record["job"]==compact and record["phase"]=="quiescing" and digest(record["plan"])==params["approval"]
+            and record["plan"]["site"]==identity and "artifact" not in record and not os.path.lexists(folder/"candidate.enc"),
+            "review fixture journal differs")
+    try:inspected(identity,history,STORE/"archives")
+    except TransactionError as exc:require(str(exc)=="backup anterior exige revisão","unexpected inventory refusal")
+    else:raise RuntimeError("review journal did not block restore inventory")
+    before=exact_folder(folder,0o700);isolated=BASE/("reviewed-fixture-"+compact)
+    require(not os.path.lexists(isolated),"isolated fixture journal already exists")
+    folder.rename(isolated)
+    require(exact_folder(isolated,0o700)==before and read_record(isolated/"transaction.json")==record,
+            "synthetic evidence not preserved")
+    inventory,selected=inspected(identity,history,STORE/"archives")
+    require(len(selected)==1 and set((STORE/"archives").iterdir())==archive_before,
+            "independent restore fixture archive changed")
+    print("OK real inventory refused interrupted journal; exact synthetic evidence retained outside disposable history.",flush=True)
 
 if __name__=="__main__":main()

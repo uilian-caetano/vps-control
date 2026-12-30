@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Isolamento dos cenários de homologação — build 000289
+
+288 recusada no CI real Fase04 jobs 163631575097 e 163631601473 antes da restauração, pois o teste anterior deixou propositalmente um journal de backup interrompido na fase quiescing. O inventário real aplicou a fronteira correta, recusando a ação. 289 comprova explicitamente essa recusa e separa, exclusivamente na fixture descartável sem rede, o journal sintético exato, com inode/recibo preservados fora do histórico descartável; a fixture subsequente usa a cópia criptografada anterior sem alteração. Nenhuma regra de produção relaxada e nenhuma operação real executada. CI pendente; VPS 287 preservada.
+
 ## Restauração ativa autenticada integrada — build 000288
 
 287 SHA 9c34d83bcae6ead1783ad7b2990c5e44390311e2 aprovada nos sete fluxos CI. Jobs Fase04 163624332736 e 163624364411 comprovaram troca e inversa de escopos PHP ativo, manutenção 503, retomada com inodes originais, e ciclo real SFTP com nome curto. VPS 287 instalada 19h52 BRT; healthz, login e site HTTPS 200 às 19h57; painel autenticado confirmou instalação e próxima busca 20h07. Releases 285 e 287 permitem homologação do nome curto SFTP, sem alteração de acesso real e sem exposição externa. 288 liga o contrato, plano, fila e runtime de restauração ativa PHP com arquivo autenticado, retenção dos originais e proteção de candidato, recuperação parental sem replay e confirmações específicas. Fixture real descartável comprova pipeline com PHP/SQLite, criança e pai, resposta HTTP e recuperação da interrupção após pausa; CI pendente. Gate exige duas releases compatíveis a partir de 288 antes de exibir ação na interface. Nenhum site real restaurado.
