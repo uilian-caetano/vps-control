@@ -48,10 +48,18 @@ def _unit():
     lines=result.stdout.splitlines()
     require(all('=' in line for line in lines),'unidade MariaDB inconclusiva')
     pairs=[line.split('=',1) for line in lines];values=dict(pairs)
-    # --all is mandatory: systemctl otherwise suppresses empty values,
-    # including the absence of external drop-ins and environment files.
-    # Missing properties are still refused, never filled with defaults.
-    require(len(pairs)==len(values) and set(values)==set(UNIT_PROPERTIES),'unidade MariaDB inconclusiva')
+    # systemctl 257 on Debian 13 omits EnvironmentFiles even with --all
+    # when the typed D-Bus array is empty. Prove that property independently
+    # using the exact service object, never infer it from omitted output.
+    require(len(pairs)==len(values) and set(values) in (set(UNIT_PROPERTIES),set(UNIT_PROPERTIES)-{'EnvironmentFiles'}),
+            'unidade MariaDB inconclusiva')
+    require(not values.get('EnvironmentFiles'),'arquivo de ambiente MariaDB divergente')
+    bus=subprocess.run(['/usr/bin/busctl','--system','get-property','org.freedesktop.systemd1',
+                        '/org/freedesktop/systemd1/unit/vps_2dcontrol_2dmariadb_2eservice',
+                        'org.freedesktop.systemd1.Service','EnvironmentFiles'],
+                       check=True,capture_output=True,text=True,timeout=bounded_timeout(10),env=ENV)
+    require(bus.stdout=='a(sb) 0\n','arquivo de ambiente MariaDB não comprovado')
+    values['EnvironmentFiles']=''
     return values
 
 def verify_unit(values,*,active=True):

@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Prova tipada de ambiente systemd MariaDB - build 000247
+
+246 SHA d68f19056297650fddc17e86995364101f31cf5a recusada na Fase04 systemd real (push52762177262/job163305444022): todas as propriedades solicitadas presentes exceto EnvironmentFiles, mesmo com --all. Serviço ativo, socket privado, limite 350 MiB, AF_UNIX e caminho de unidade exatos; não afirmar prova de ambiente ausente. 247 exige D-Bus tipado a(sb) 0 em consulta fixa do objeto Service, recusa arquivo de ambiente, tipo/array divergentes e ausência de qualquer outra propriedade; não aceita ausência como prova. Testes locais incluem propriedade omitida e array vazio/errado, CI integral pendente. 246 não instalada.
+
 ## Prova exata das propriedades systemd MariaDB - build 000246
 
 245 SHA 76f67416ba680699c37583d30d261e28cc77db82 aprovou Fase02, Fase01, Fase03 e jobs Debian, bancos e firewall da Fase04. Fase04 systemd real (push52760577610/job163299994113) confirmou firewall, MariaDB iniciou e respondeu pelo socket privado, porta 0, desligamento limpo e pico 233,9 MiB; prova de propriedades incompleta recusou homologação. 246 inclui --all para exigir inclusive propriedades vazias (sem presumir ausência de drop-in ou ambiente), teste recusa omissões/duplicados e diagnóstico limitado em fixture; sem relaxar isolamento. SSH leitura 10h40:52 confirmou 243 ativa, quatro serviços ativos, zero falhas, atualização automática permanece habilitada e reagendada 10h53:32, check_failed antes de tentativa. 245 não instalada. CI integral pendente.

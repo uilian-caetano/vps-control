@@ -16,14 +16,21 @@ class MariaDBRuntimeTests(unittest.TestCase):
             with self.assertRaises(RuntimeError):verify_unit({**self.state(),field:value})
     def test_complete_show_includes_proven_empty_properties(self):
         state=self.state()
-        with patch('site_mariadb_runtime.subprocess.run',return_value=Mock(stdout=''.join(f'{k}={v}\n' for k,v in state.items()))) as call:
-            self.assertEqual(_unit(),state)
-            self.assertIn('--all',call.call_args.args[0])
-        for absent in ('DropInPaths','Environment','EnvironmentFiles'):
+        for omit in (set(),{'EnvironmentFiles'}):
+            show=''.join(f'{k}={v}\n' for k,v in state.items() if k not in omit)
+            with patch('site_mariadb_runtime.subprocess.run',side_effect=[Mock(stdout=show),Mock(stdout='a(sb) 0\n')]) as call:
+                self.assertEqual(_unit(),state)
+                self.assertIn('--all',call.call_args_list[0].args[0])
+                self.assertEqual(call.call_args_list[1].args[0][-1],'EnvironmentFiles')
+        for absent in ('DropInPaths','Environment'):
             with patch('site_mariadb_runtime.subprocess.run',return_value=Mock(stdout=''.join(f'{k}={v}\n' for k,v in state.items() if k!=absent))):
                 with self.assertRaises(RuntimeError):_unit()
-        with patch('site_mariadb_runtime.subprocess.run',return_value=Mock(stdout=''.join(f'{k}={v}\n' for k,v in state.items())+'Environment=\n')):
+        show=''.join(f'{k}={v}\n' for k,v in state.items())
+        with patch('site_mariadb_runtime.subprocess.run',return_value=Mock(stdout=show+'Environment=\n')):
             with self.assertRaises(RuntimeError):_unit()
+        for result in ('a(sb) 1 "/etc/other.env" false\n','a(sb) 0','as 0\n',''):
+            with patch('site_mariadb_runtime.subprocess.run',side_effect=[Mock(stdout=show),Mock(stdout=result)]):
+                with self.assertRaises(RuntimeError):_unit()
     def test_readonly_object_projection(self):
         def query(sql):
             if 'SCHEMA_NAME' in sql:return [('mysql',),('sys',)]
