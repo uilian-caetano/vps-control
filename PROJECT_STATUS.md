@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Projeção mínima de identidade do SFTP — build 000281
+
+280 SHA d962f4400dc346cc2ce3dcf5ad16d999e43cea41 aprovada nos seis fluxos disparados. Jobs systemd 163572899076 e 163572938791 comprovaram /tmp noexec, NSS/UID/GID, senha e chave reais, upload/download, chroot, revogação e retorno ao nome canônico; SSH administrativo preservado. Instalação automática 18h20 BRT confirmada em painel autenticado e healthz/login280/teste HTTPS 200. 281 restringe a projeção de identidade ao root, sshd e sites selecionados, sem dados de outras contas/grupos; shadow/gshadow sintéticos bloqueados sem leitura de hash Unix, prova de conta bloqueada e não expirada via consultas de status. Fixture descartável prova ausência do nome canônico/usuário externo, identidade, política e autenticação; sem alteração do serviço real. Cinco testes puros novos; CI pendente.
+
 ## Corrige caminho de askpass no laboratório — build 000280
 
 279 recusada pelo job systemd 163571806663: UID/GID, grupos, sshd -T, identidade host e negociação SSH comprovados; cliente falhou antes de entregar a senha, erro literal ssh_askpass exec(/tmp/.../askpass): Permission denied. A recusa é consistente com noexec em /tmp; 280 registra a flag real do mount na fixture. 280 mantém /tmp protegido e usa apenas helper descartável fixo 0700 no diretório privado da fixture /opt, removido na limpeza. Não altera PAM, credenciais reais, regras de autenticação ou isolamento; CI pendente e build277 segue ativa.

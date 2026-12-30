@@ -1,7 +1,7 @@
 """Real OpenSSH alias proof; only inside disposable Debian systemd CI.
 No real site, host account, external listener or production entry point.
 """
-import os,pwd,re,secrets,shutil,socket,subprocess,sys,tempfile,time
+import grp,os,pwd,re,secrets,shutil,socket,subprocess,sys,tempfile,time
 from pathlib import Path
 BASE=Path(__file__).resolve().parents[2]
 sys.path.insert(0,str(BASE/"installer/debian"))
@@ -10,6 +10,7 @@ from site_sftp_plan import ROOT,KEYS,HOSTKEY,public_key
 from site_sftp_auth_policy import pam_config,PAM_SERVICE
 from site_sftp_login_names import allocate,candidate_config
 from site_sftp_password_pam import admin_snapshot,package_proof
+from site_sftp_identity_projection import project,account_current
 from site_hosting_transaction import require
 
 PORT=2227
@@ -72,21 +73,16 @@ def effective(pid,name,site,mode):
     require(expected<=lines,"política do alias não comprovada: "+str(sorted(expected-lines)))
 
 def configure(sites,entries,names,hashed):
-    # All data is generated from scratch in this network-none test container.
-    # Never read /etc/shadow. Its independent private replacement uses locked
-    # records, no password hash: only the separate PAM pwdfile has a test hash.
-    by_user={site.user:names[site.slug][3] for site,_,_ in sites if site.slug in names}
-    host=pwd.getpwall()
-    projected=[]
-    for row in host:
-        tokens=list(row);tokens[0]=by_user.get(row.pw_name,row.pw_name)
-        require(tokens[1] in ("x","*","!","!!") and not any(":" in str(x) or "\n" in str(x) for x in tokens),"passwd sintético inválido")
-        projected.append(":".join(map(str,tokens)))
-    require(len({x.split(":")[0] for x in projected})==len(projected),"alias NSS duplicado")
-    outputs={PROJECTION/"passwd":("\n".join(projected)+"\n",0o644),
-             PROJECTION/"shadow":("".join(x.split(":")[0]+":!:20000:0:99999:7:::\n" for x in projected),0o600),
-             CONFIG/"sshd_config":(candidate_config(entries,names,port=PORT),0o600),
-             CONFIG/"passwords":("".join(name+":"+value+"\n" for name,value in sorted(hashed.items())),0o600)}
+    # Minimal synthetic projection: no other host accounts or groups, no
+    # read of /etc/shadow or /etc/gshadow. Account state is checked separately.
+    selected=[(site,uid,gid) for site,uid,gid in sites if site.slug in names]
+    locked={site.user for site,_,_ in selected if account_current(site.user,run("/usr/bin/passwd","-S",site.user),run("/usr/bin/chage","-l",site.user))}
+    passwd=[tuple(row) for row in pwd.getpwall()]
+    groups=[(row.gr_name,row.gr_passwd,row.gr_gid,tuple(row.gr_mem)) for row in grp.getgrall()]
+    projected=project(selected,names,passwd,groups,locked,day=int(time.time())//86400)
+    outputs={PROJECTION/name:(body,0o600 if name in ("shadow","gshadow") else 0o644) for name,body in projected.items()}
+    outputs.update({CONFIG/"sshd_config":(candidate_config(entries,names,port=PORT),0o600),
+                    CONFIG/"passwords":("".join(name+":"+value+"\n" for name,value in sorted(hashed.items())),0o600)})
     for file,(body,mode) in outputs.items():
         file.unlink(missing_ok=True);fixed(file,body,mode)
 
@@ -132,7 +128,7 @@ def smoke():
         nss=[line.split(":")[0]+": files" if line.split(":")[0] in ("passwd","group","shadow","gshadow") else line for line in nss]
         fixed(PROJECTION/"nsswitch.conf","\n".join(nss)+"\n",0o644)
         fixed(UNIT_PATH,"[Unit]\nDescription=Disposable SFTP friendly names\n[Service]\nType=simple\nUMask=0077\nRuntimeDirectory=vps-control-sftp\nRuntimeDirectoryMode=0755\n"
-              "BindReadOnlyPaths="+str(PROJECTION/"passwd")+":/etc/passwd "+str(PROJECTION/"shadow")+":/etc/shadow "+str(PROJECTION/"nsswitch.conf")+":/etc/nsswitch.conf\n"
+              "BindReadOnlyPaths="+str(PROJECTION/"passwd")+":/etc/passwd "+str(PROJECTION/"shadow")+":/etc/shadow "+str(PROJECTION/"group")+":/etc/group "+str(PROJECTION/"gshadow")+":/etc/gshadow "+str(PROJECTION/"nsswitch.conf")+":/etc/nsswitch.conf\n"
               "ExecStartPre=/usr/sbin/sshd -t -f "+str(CONFIG/"sshd_config")+"\n"
               "ExecStart=/usr/sbin/sshd -D -e -f "+str(CONFIG/"sshd_config")+"\n",0o644)
         run("/usr/bin/systemctl","daemon-reload")
@@ -163,6 +159,7 @@ def smoke():
                 groups=run("/usr/bin/nsenter","--mount=/proc/"+str(pid)+"/ns/mnt","/usr/bin/id","-G",name).split()
                 require(groups==[str(gid)],"grupos suplementares inesperados")
                 effective(pid,name,site,"password" if site==a else "key")
+            require(not getent(pid,"passwd","nobody",success=False),"identidade externa projetada")
             require(Path("/etc/passwd").read_bytes()==host_passwd and admin_snapshot([a.user,b.user])==before,"NSS administrativo mudou")
             print("OK synthetic short-name NSS, UID/GID/initgroups, per-user effective SSH policy and host identity unchanged.",flush=True)
             af=tmp/"a";bf=tmp/"b";af.write_bytes(b"fixture A");bf.write_bytes(b"fixture B")
