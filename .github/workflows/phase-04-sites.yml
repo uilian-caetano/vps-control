@@ -12,6 +12,7 @@ on:
       - "tests/integration/site_dependency_smoke.py"
       - "tests/integration/site_optional_database_smoke.py"
       - "tests/integration/site_firewall_inventory_smoke.py"
+      - "tests/integration/site_backup_process_smoke.py"
       - "installer/debian/qa_base_packages.py"
       - "installer/debian/qa_acme_http.py"
       - "installer/debian/provision_site_account.py"
@@ -48,6 +49,7 @@ on:
       - "tests/integration/site_dependency_smoke.py"
       - "tests/integration/site_optional_database_smoke.py"
       - "tests/integration/site_firewall_inventory_smoke.py"
+      - "tests/integration/site_backup_process_smoke.py"
       - "installer/debian/qa_base_packages.py"
       - "installer/debian/qa_acme_http.py"
       - "installer/debian/provision_site_account.py"
@@ -115,6 +117,7 @@ jobs:
           VPS_CONTROL_CI_DISPOSABLE: "1"
         run: |
           python3 -I -B installer/debian/provision_site_account.py install fase4a fase4a.test
+          python3 -I -B tests/integration/site_backup_process_smoke.py
           public=/srv/vps-control/sites/fase4a/public
           printf 'site fixture' > "$public/demo.txt"
           chown vps-site-fase4a:www-data "$public/demo.txt"
