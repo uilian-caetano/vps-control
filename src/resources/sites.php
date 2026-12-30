@@ -335,7 +335,7 @@ $sftpInfo=\VpsControl\SiteDataJobs::sftpInfo($sftpSites);
 <p class="muted">Use 16 a 64 bytes. A senha não será exibida nem recuperada. Este modo substitui a chave anterior; não altera a senha do Linux ou do painel.</p>
 <label><input type="checkbox" name="confirm" value="yes" required> Confirmo o acesso SFTP por senha a <?= html($s['primary_domain']) ?>.</label>
 <button>Salvar senha SFTP</button></form></details>
-<?php else: ?><small>Senha disponível após homologação. <a href="/admin#componentes">Preparar e homologar no painel</a>.</small><?php endif ?>
+<?php else: ?><small>Senha disponível após homologação. <a href="/admin?componentes=1#componentes">Configurar SFTP por senha</a>.</small><?php endif ?>
 <?php if($registered): ?><details><summary>Revogar acesso</summary>
 <form method="post" action="/sites?tab=sftp"><input type="hidden" name="csrf" value="<?= $token ?>"><input type="hidden" name="operation" value="sftp.submit"><input type="hidden" name="action" value="revoke"><input type="hidden" name="slug" value="<?= html($s['slug']) ?>">
 <p>Remove apenas o acesso SFTP. Os arquivos do site são preservados.</p>
@@ -394,7 +394,7 @@ if (isset($_GET['deploy_job'])) {
 <label><input type="checkbox" name="confirm" value="yes" required> Confirmo publicar este código no site selecionado.</label>
 <button>Publicar código Python</button></form>
 <?php elseif(!$eligible): ?><p>Publique primeiro um site Python com certificado HTTPS válido.</p><?php endif ?>
-<?php else: ?><p>Prepare os pacotes e finalize o ensaio local em <a href="/admin#componentes">Componentes</a> para liberar o cadastro Python.</p><?php endif ?>
+<?php else: ?><p>Prepare os pacotes e finalize o ensaio local em <a href="/admin?componentes=1#componentes">Componentes</a> para liberar o cadastro Python.</p><?php endif ?>
 <?php else: ?><p>Inventário exige revisão.</p><?php endif ?>
 </article>
 <?php endif ?>

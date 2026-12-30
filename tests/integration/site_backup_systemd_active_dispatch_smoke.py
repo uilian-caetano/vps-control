@@ -1,7 +1,7 @@
 """Actual native Certbot lock parent in disposable hosting-worker unit.
 Only fixture queue/store and child entrypoint substituted. No public network.
 """
-import json,os,pwd,sys,uuid,urllib.request,urllib.error,subprocess
+import json,os,pwd,sys,uuid,urllib.request,urllib.error,subprocess,time
 from pathlib import Path
 from unittest.mock import patch
 APP=Path("/opt/vps-control-panel");sys.path.insert(0,str(APP/"installer/debian"));sys.path.insert(0,str(APP/"agent/src"))
@@ -48,7 +48,22 @@ def main():
     plan=dispatch(params);outcome=dispatch({**params,"action":"backup-active-apply","approval":plan["approval"],"snapshot":True,"downtime":True})
     require(outcome["files"]==2,"active archive not proved")
     req=urllib.request.Request("http://127.0.0.1/",headers={"Host":"activefixture.example.net"})
-    with urllib.request.urlopen(req,timeout=8) as r:require(r.read(128)==b"active fixture","PHP was not resumed")
+    def resumed():
+        # Reload returns before the graceful Nginx worker handoff finishes.
+        # Only the exact managed maintenance response may be retried; any
+        # unexpected HTTP error or content continues to fail the fixture.
+        deadline=time.monotonic()+15
+        while True:
+            try:
+                with urllib.request.urlopen(req,timeout=3) as r:
+                    require(r.status==200 and r.read(128)==b"active fixture","PHP response differs")
+                return
+            except urllib.error.HTTPError as e:
+                require(e.code==503 and e.headers.get("X-CDNS-Maintenance")==slug
+                        and e.headers.get("Retry-After")=="60" and time.monotonic()<deadline,
+                        "PHP did not resume after maintenance")
+                time.sleep(.25)
+    resumed()
     print("OK active fixture resumed PHP request through actual parent/native lock handoff.",flush=True)
     # The exact child is forced to exit AFTER maintenance is served, before
     # capture. Simulate the parent interruption by releasing its native locks
@@ -83,7 +98,7 @@ def main():
     require(read_result(result_path)["status"]=="review" and not pending(root=REQUESTS),"recovered status differs")
     require(read_exact(path,agent.pw_uid,lambda p:bool(contract(p)))[1]==replacement,"replacement queue altered")
     require(set((STORE/"archives").iterdir())==archive_before,"unexpected archive published")
-    with urllib.request.urlopen(req,timeout=8) as r:require(r.read(128)==b"active fixture","PHP did not resume after interruption")
+    resumed()
     print("OK real forced active child exit, protected receipt recovery after queue inode replacement, original PHP restored, no replay or archive publication.",flush=True)
 
 if __name__=="__main__":main()

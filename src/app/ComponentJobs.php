@@ -169,6 +169,22 @@ final class ComponentJobs
             'python_smoke'=>$enabled&&($states['python']??null)==='Pacote instalado'];
     }
 
+    /** Display-only next step. Every POST is independently authorized by the agent. */
+    public static function nextPreparationStep(string $component,array $overview,array $states): string
+    {
+        if (!self::maintenanceAllowed($component)||($overview['available']??false)!==true)
+            return 'unavailable';
+        if (($overview['blocked']??true)!==false) return 'review';
+        if (!array_key_exists('pending_age',$overview)||$overview['pending_age']!==null) return 'busy';
+        $ready=$component==='python'?'python_ready':'sftp_ready';
+        if (($overview[$ready]??false)===true) return 'ready';
+        $state=$states[$component]??'Indeterminado';
+        if ($state==='Pacote instalado') return 'verify';
+        if ($state!=='Pacote ausente') return 'unavailable';
+        if (($overview['last'][$component]['status']??null)==='plan') return 'resume-plan';
+        return 'install';
+    }
+
     public static function validReviewFailure(mixed $reason): bool
     {
         return in_array($reason,['stale-plan','queue','window','qa-state','unknown'],true);

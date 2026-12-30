@@ -32,9 +32,9 @@ main a:not([aria-current]){color:#174a78}main a:visited:not([aria-current]){colo
 <a href="/admin?range=<?= $key ?>"<?= $range === $key ? ' aria-current="page"' : '' ?>><?= $label ?></a>
 <?php endforeach ?>
 </nav></div>
-<section aria-label="Ferramentas de hospedagem"><h2>Gerenciar hospedagem</h2><div class="tools"><a href="/sites?tab=domains">Domínios e subdomínios</a><a href="/sites?tab=files">Arquivos e SQLite</a><a href="/sites">PHP, HTML e aplicações</a><a href="#componentes">Componentes</a><a href="#firewall">Firewall</a><a href="#seguranca">Segurança</a><a href="/sites?tab=updates">Atualizações</a></div></section><div id="error" role="status"></div>
+<section aria-label="Ferramentas de hospedagem"><h2>Gerenciar hospedagem</h2><div class="tools"><a href="/sites?tab=domains">Domínios e subdomínios</a><a href="/sites?tab=files">Arquivos e SQLite</a><a href="/sites">PHP, HTML e aplicações</a><a href="/admin?componentes=1#componentes">Componentes</a><a href="#firewall">Firewall</a><a href="#seguranca">Segurança</a><a href="/sites?tab=updates">Atualizações</a></div></section><div id="error" role="status"></div>
 <div id="metrics"><?php dashboardContent($range); ?></div>
-<details id="componentes"<?= (isset($_GET['simular']) || isset($_GET['component_job']) || isset($_GET['maintenance_job']) || isset($_GET['maintenance_error'])) ? ' open' : '' ?>><summary>Servidor · Recomendações</summary>
+<details id="componentes"<?= (isset($_GET['componentes']) || isset($_GET['simular']) || isset($_GET['component_job']) || isset($_GET['maintenance_job']) || isset($_GET['maintenance_error'])) ? ' open' : '' ?>><summary>Componentes · Instalar recursos</summary>
 <?php
 require_once __DIR__.'/../app/Capacity.php';
 $choices = $_GET['modulos'] ?? [];
@@ -52,7 +52,7 @@ try {
 <p>Estimativas para novas instalações. A análise considera memória disponível, carga e pressão de memória. Reabra a página após alterar recursos.</p>
 <?php foreach ($capacity['bloqueios'] as $reason): ?><p class="warn"><?= htmlspecialchars($reason) ?></p><?php endforeach ?>
 <?php foreach ($capacity['recomendacoes'] as $tip): ?><p><?= htmlspecialchars($tip) ?></p><?php endforeach ?>
-<h2>Central de Componentes</h2>
+<details<?= isset($_GET['simular'])?' open':'' ?>><summary>Simulação de capacidade (avançado)</summary>
 <form method="get" action="/admin#componentes">
 <input type="hidden" name="range" value="<?= htmlspecialchars($range) ?>">
 <input type="hidden" name="simular" value="1">
@@ -70,7 +70,7 @@ try {
 <?php if (!$invalid && isset($_GET['simular'])): ?>
 <p role="status">RAM adicional <?= $capacity['ramEstimada'] ?> MiB · Disco adicional <?= $capacity['discoEstimado'] ?> MiB · Margem de RAM <?= $capacity['margemRam'] ?> MiB</p>
 <?php endif ?>
-</form>
+</form></details>
 <?php
 require_once __DIR__.'/../app/ComponentJobs.php';
 $job=$_GET['component_job']??null;
@@ -83,9 +83,8 @@ if ($job!==null):
 <p role="status">Preparação de componente: <?= html($label) ?></p>
 <?php if (is_string($job)): ?><p>Protocolo: <?= html($job) ?></p><?php endif ?>
 <?php endif ?>
-<h3>Preparar componente opcional</h3>
-<p>Instala somente os pacotes autorizados. Não ativa aplicações ou serviços; novas unidades permanecem mascaradas. Configuração existente ou parcial requer revisão manual. Exige capacidade livre, confirmação e snapshot.</p>
-<h3>Manutenção revisada: Python ou SFTP por senha</h3>
+<h2>Instalar recursos</h2>
+<p>Escolha o recurso. O painel verifica os requisitos e mostra somente a próxima etapa. Nenhuma porta externa é aberta automaticamente.</p>
 <?php
 require_once __DIR__.'/../app/DisplayTime.php';
 $overview=\VpsControl\ComponentJobs::overview();
@@ -124,20 +123,37 @@ $summaryReasons=['request'=>'Pedido inválido','queue'=>'Outra operação está 
 <?php endforeach ?>
 <?php else: ?><p class="muted">Consulta de histórico indisponível nesta versão. Confira o resultado da operação atual abaixo.</p><?php endif ?>
 </section>
+<?php if (isset($_GET['maintenance_error'])): ?><p id="maintenance-error" class="warn" role="alert">Não foi possível iniciar. Confira a fila e o resultado abaixo antes de tentar novamente.</p><?php endif ?>
+<?php if(($overview['blocked']??false)===true): ?>
 <h4>Revisão administrativa</h4>
-<p>Se uma manutenção anterior estiver bloqueada, verifique o histórico sem instalar, remover ou reiniciar serviços. A fila só pode ser liberada quando for possível provar que a falha ocorreu antes de alterações.</p>
-<p><b>1.</b> Verifique a revisão administrativa. <b>2.</b> Se o diagnóstico comprovar segurança, confirme a liberação da fila com snapshot no resultado logo abaixo.</p>
+<p>Verifique a causa da falha anterior. O painel só libera a fila quando comprovar que nenhuma alteração ocorreu.</p>
 <form method="post" action="/admin"><input type="hidden" name="csrf" value="<?= $token ?>"><input type="hidden" name="operation" value="components.review-plan"><button>Verificar revisão administrativa</button></form>
-<p>Primeiro simule o plano de pacotes e versões. A instalação só começa após confirmar o plano exato, o snapshot de recuperação. Não inicia aplicações nem abre portas. Uso exclusivo no ambiente de homologação.</p>
-<?php if (isset($_GET['maintenance_error'])): ?><p id="maintenance-error" class="warn" role="alert"><?= 'Não foi possível iniciar a manutenção. Verifique a fila, o snapshot e simule novamente.' ?></p><?php endif ?>
-<?php if($canPrepare): ?>
-<form method="post" action="/admin">
-<input type="hidden" name="csrf" value="<?= $token ?>">
-<input type="hidden" name="operation" value="components.maintenance-plan">
-<label>Componente <select name="component"><option value="python">Python (venv, Gunicorn, Uvicorn)</option><option value="sftp-password">SFTP por senha (PAM dedicado)</option></select></label>
-<button>Verificar plano de pacotes</button>
-</form>
+<?php else: ?>
+<details><summary>Diagnóstico administrativo (avançado)</summary>
+<p>Verificação somente leitura do histórico, sem instalar ou reiniciar serviços.</p>
+<form method="post" action="/admin"><input type="hidden" name="csrf" value="<?= $token ?>"><input type="hidden" name="operation" value="components.review-plan"><button>Verificar revisão administrativa</button></form>
+</details>
 <?php endif ?>
+<div class="grid">
+<?php foreach(['sftp-password'=>['SFTP por senha','Envio de arquivos com usuário e senha, isolados por site.','components.sftp-smoke','Homologar SFTP (local)','/sites?tab=sftp'],
+               'python'=>['Python','Publicação de aplicações WSGI e ASGI.','components.python-smoke','Homologar Python (local)','/sites?tab=python']] as $resource=>$card):
+    $next=\VpsControl\ComponentJobs::nextPreparationStep($resource,$overview,$states); ?>
+<article><h3><?= html($card[0]) ?></h3><p><?= html($card[1]) ?></p>
+<?php if($next==='ready'): ?><p class="live">Disponível</p><a href="<?= html($card[4]) ?>">Gerenciar</a>
+<?php elseif($next==='review'): ?><p class="warn">Aguardando liberação da fila acima.</p>
+<?php elseif($next==='busy'): ?><p role="status">Aguarde a operação em andamento.</p>
+<?php elseif($next==='install'||$next==='resume-plan'): ?>
+<?php if($next==='resume-plan'): $resumeJob=$overview['last'][$resource]['job']; ?><p>Plano disponível. Confira as versões antes de instalar.</p><a href="/admin?maintenance_job=<?= html($resumeJob) ?>&amp;proof=<?= html(\VpsControl\ComponentJobs::proof($resumeJob,$session)) ?>#maintenance-result">Revisar plano</a><?php endif ?>
+<form method="post" action="/admin"><input type="hidden" name="csrf" value="<?= $token ?>"><input type="hidden" name="operation" value="components.maintenance-plan"><input type="hidden" name="component" value="<?= html($resource) ?>"><button><?= $next==='install'?'Preparar instalação':'Atualizar plano' ?></button></form>
+<?php elseif($next==='verify'): ?>
+<p>Pacotes instalados. Falta testar o funcionamento e o isolamento com contas fictícias. O teste não abre portas externas.</p>
+<form method="post" action="/admin"><input type="hidden" name="csrf" value="<?= $token ?>"><input type="hidden" name="operation" value="<?= html($card[2]) ?>">
+<p><label><input type="checkbox" name="snapshot" value="yes" required> Possuo snapshot de recuperação.</label></p>
+<p><label><input type="checkbox" name="confirm" value="yes" required> Autorizo o teste local e a liberação se aprovado.</label></p>
+<button><?= html($card[3]) ?></button></form>
+<?php else: ?><p>Estado indisponível. Consulte o diagnóstico.</p><?php endif ?>
+</article><?php endforeach ?>
+</div>
 <?php
 $maintenanceJob=$_GET['maintenance_job']??null;$maintenanceProof=$_GET['proof']??null;
 if ($maintenanceJob!==null):
@@ -184,23 +200,7 @@ if ($maintenanceJob!==null):
 <button>Confirmar liberação da fila</button></form>
 <?php endif; endif; ?></section><?php endif ?>
 <?php if($canPrepare): ?>
-<h4>Homologar SFTP por senha na VPS de teste</h4>
-<p>Depois de preparar o pacote PAM, confirme este ensaio. Ele usa duas contas fictícias, testa chave e senha, isolamento, transferência e revogação. Exige nenhuma conta SFTP ativa; se tudo passar, libera o método por senha no painel, somente em loopback. Não abre acesso externo nem modifica SSH administrativo.</p>
-<?php if($controls['sftp_smoke']): ?><form method="post" action="/admin">
-<input type="hidden" name="csrf" value="<?= $token ?>"><input type="hidden" name="operation" value="components.sftp-smoke">
-<p><label><input type="checkbox" name="snapshot" value="yes" required> Possuo snapshot de recuperação.</label></p>
-<p><label><input type="checkbox" name="confirm" value="yes" required> Autorizo o ensaio isolado e a liberação por senha apenas se todos os testes passarem.</label></p>
-<button>Homologar SFTP (local)</button>
-</form><?php else: ?><p>Prepare primeiro o pacote PAM pelo plano de pacotes.</p><?php endif ?>
-<h4>Homologar hospedagem Python na VPS</h4>
-<p>Depois de preparar o inventário e os pacotes Python, o ensaio usa duas contas fictícias para testar WSGI e ASGI com systemd, UID, socket e dados privados. O cadastro Python só será liberado se o ensaio passar. Não publica endereços na internet.</p>
-<?php if($controls['python_smoke']): ?><form method="post" action="/admin">
-<input type="hidden" name="csrf" value="<?= $token ?>"><input type="hidden" name="operation" value="components.python-smoke">
-<p><label><input type="checkbox" name="snapshot" value="yes" required> Possuo snapshot de recuperação.</label></p>
-<p><label><input type="checkbox" name="confirm" value="yes" required> Autorizo o ensaio e a liberação do cadastro Python somente se todos os testes passarem.</label></p>
-<button>Homologar Python (local)</button>
-</form><?php else: ?><p>Prepare primeiro os pacotes Python pelo plano de pacotes.</p><?php endif ?>
-
+<details><summary>Outros componentes · preparação avançada</summary>
 <form method="post" action="/admin">
 <input type="hidden" name="csrf" value="<?= $token ?>">
 <input type="hidden" name="operation" value="components.prepare">
@@ -208,7 +208,7 @@ if ($maintenanceJob!==null):
 <p><label><input type="checkbox" name="confirm" value="yes" required> Confirmo a preparação e possuo snapshot de recuperação.</label></p>
 
 <button>Preparar componente</button>
-</form>
+</form></details>
 <?php endif ?>
 </details>
 <details id="mariadb"<?= isset($_GET['maria_job'])||isset($_GET['maria_error'])?' open':'' ?>><summary>MariaDB · Banco SQL opcional</summary>

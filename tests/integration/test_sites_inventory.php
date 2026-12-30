@@ -348,6 +348,17 @@ try {
     ensure(\VpsControl\ComponentJobs::preparationControls(array_replace($available,['pending_age'=>0]),$installed)===$none,'Fila nao bloqueou.');
     ensure(\VpsControl\ComponentJobs::preparationControls($available,['sftp-password'=>'Pacote ausente','python'=>'Pacote ausente'])===['prepare'=>true,'sftp_smoke'=>false,'python_smoke'=>false],'Pacote ausente nao bloqueou ensaio.');
     ensure(\VpsControl\ComponentJobs::preparationControls($available,$installed)===['prepare'=>true,'sftp_smoke'=>true,'python_smoke'=>true],'Componentes preparados nao liberaram os controles.');
+    $next=static fn($c,$o,$s)=>\VpsControl\ComponentJobs::nextPreparationStep($c,$o,$s);
+    $absent=['sftp-password'=>'Pacote ausente','python'=>'Pacote ausente'];
+    ensure($next('sftp-password',$available,$absent)==='install','Instalacao SFTP indisponivel.');
+    ensure($next('python',$available,$installed)==='verify','Teste Python indisponivel.');
+    ensure($next('python',array_replace($available,['python_ready'=>true]),$installed)==='ready','Componente pronto pede nova instalacao.');
+    ensure($next('sftp-password',array_replace($available,['blocked'=>true,'sftp_ready'=>true]),$installed)==='review','Pronto ignora revisao.');
+    ensure($next('python',array_replace($available,['pending_age'=>2]),$installed)==='busy','Fila nao impede novo pedido.');
+    ensure($next('python',['available'=>false],$absent)==='unavailable','Agente ausente libera instalacao.');
+    ensure($next('sftp-password',$available,[])==='unavailable','Estado desconhecido libera instalacao.');
+    ensure($next('python',array_replace($available,['last'=>['python'=>['status'=>'plan']]]),$absent)==='resume-plan','Plano anterior nao reutilizado.');
+    ensure(str_contains($dashboard,'Componentes · Instalar recursos')&&str_contains($dashboard,'Simulação de capacidade (avançado)'),'Fluxo simplificado ausente.');
     ensure(str_contains($dashboard,'Estado dos componentes de hospedagem')&&str_contains($dashboard,'SFTP por senha:'), 'Estado persistente de dependencias ausente.');
     ensure(str_contains($dashboard,'Verificar revisão administrativa'),'Diagnóstico de revisão ausente.');
     echo "OK inventário, unicidade, transação, migração e autenticação preservados.\n";
