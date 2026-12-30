@@ -42,12 +42,17 @@ class Tests(unittest.TestCase):
                 st=original_fstat(fd)
                 return SimpleNamespace(st_uid=0,st_gid=os.getegid(),st_mode=st.st_mode,st_nlink=st.st_nlink,st_size=st.st_size)
             with patch.object(s,"HOSTING_RESULTS",root),patch.object(Path,"lstat",lstat),patch.object(os,"fstat",fstat):
-                for val,mode,expected in [
-                    ({"build":build,"status":"prepared","checked_at":100},0o640,"prepared"),
-                    ({"build":build,"status":"prepared","checked_at":54},0o640,"unavailable"),
-                    ({"build":"000001","status":"prepared","checked_at":100},0o640,"unavailable"),
-                    ({"build":build,"status":"prepared","checked_at":100},0o644,"unavailable"),
+                self.assertEqual(s.site_backup_readiness(now=100),{"status":"unavailable","reason":"projection-missing"})
+                for val,mode,expected,why in [
+                    ({"build":build,"status":"prepared","checked_at":100},0o640,"prepared","ready"),
+                    ({"build":build,"status":"prepared","checked_at":54},0o640,"unavailable","projection-stale"),
+                    ({"build":"000001","status":"prepared","checked_at":100},0o640,"unavailable","projection-version"),
+                    ({"build":build,"status":"prepared","checked_at":100},0o644,"unavailable","projection-invalid"),
+                    ({"build":build,"status":"review","reason":"log-recovery","checked_at":100},0o640,"review","log-recovery"),
+                    ({"build":build,"status":"prepared","reason":"log-recovery","checked_at":100},0o640,"unavailable","projection-invalid"),
+                    ({"build":build,"status":"review","reason":"/private/secret.key","checked_at":100},0o640,"unavailable","projection-invalid"),
+                    ({"build":build,"status":"review","reason":["bad"],"checked_at":100},0o640,"unavailable","projection-invalid"),
                 ]:
                     path.write_text(json.dumps(val));path.chmod(mode)
-                    self.assertEqual(s.site_backup_readiness(now=100)["status"],expected)
+                    self.assertEqual(s.site_backup_readiness(now=100),{"status":expected,"reason":why})
 if __name__=="__main__":unittest.main()

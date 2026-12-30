@@ -127,7 +127,7 @@ if ($job!==null||$proof!==null) {
 <?php
 $bkJob=$_GET['site_backup_job']??null;$bkProof=$_GET['site_backup_proof']??null;$bkStatus=['status'=>'unknown'];
 if($bkJob!==null){try{$bkStatus=\VpsControl\SiteDataJobs::siteBackupStatus($bkJob,$bkProof,$session);}catch(Throwable){}}
-$bkReady=\VpsControl\SiteDataJobs::siteBackupReadiness();
+$bkInfo=\VpsControl\SiteDataJobs::siteBackupInfo();$bkReady=$bkInfo['status'];
 $bkBusy=in_array($bkStatus['status'],['queued','running'],true);$bkPlan=$bkStatus['plan']??null;$bkResult=$bkStatus['result']??null;$bkInventory=$bkStatus['inventory']??null;
 $bkEligible=array_filter($sites,static fn($s)=>in_array($s['state'],['reserved','active'],true));
 $bkLabels=['swap'=>'O worker não comprovou o isolamento de dados temporários da swap.','capacity'=>'Memória ou espaço insuficiente para o limite escolhido.',
@@ -176,7 +176,22 @@ $bkActiveRestore=(int)trim((string)@file_get_contents(dirname(__DIR__,2).'/BUILD
 <label>Site <select name="slug" required><?php foreach($bkEligible as $s): ?><option value="<?= html($s['slug']) ?>"><?= html($s['primary_domain']) ?></option><?php endforeach ?></select></label>
 <label>Operação <select name="backup_operation"><?php if($bkReady==='not-prepared'): ?><option value="initialize">Preparar armazenamento (uma vez)</option><?php else: ?><option value="key">Criar chave do site (uma vez)</option><option value="backup">Criar backup de site reservado</option><option value="active-backup">Criar backup PHP ativo (manutenção)</option><?php endif ?></select></label>
 <label>Limite de dados <select name="mib"><?php foreach([1,4,8,16,32] as $limit): ?><option value="<?= $limit ?>"<?= $limit===8?' selected':'' ?>><?= $limit ?> MiB</option><?php endforeach ?></select></label><button>Verificar plano (somente leitura)</button></form>
-<?php elseif(!in_array($bkReady,['not-prepared','prepared'],true)): ?><p>Worker de backup indisponível ou em revisão. Nenhuma operação foi iniciada.</p><?php elseif(!$bkEligible): ?><p>Nenhuma conta de site disponível.</p><?php endif ?></article>
+<?php elseif(!in_array($bkReady,['not-prepared','prepared'],true)): ?>
+<?php $bkReasons=['storage-base'=>'Diretório administrativo de armazenamento não comprovado.',
+'active-recovery'=>'Há uma operação de site ativo que exige recuperação administrativa.',
+'log-recovery'=>'Há uma migração de logs que exige revisão.',
+'legacy-layout'=>'Foi encontrado armazenamento de uma versão anterior; precisa de revisão.',
+'partial-setup'=>'O preparo do armazenamento está incompleto ou diverge do esperado.',
+'cipher-account'=>'A identidade exclusiva de criptografia não foi comprovada.',
+'setup-journal'=>'O histórico de preparo exige revisão administrativa.',
+'review-unknown'=>'O histórico do worker exige revisão.',
+'projection-missing'=>'O worker ainda não publicou seu estado.',
+'projection-invalid'=>'O estado publicado pelo worker não pôde ser validado.',
+'projection-version'=>'O worker ainda não registrou a versão atual.',
+'projection-stale'=>'O worker não atualizou seu estado recentemente.',
+'agent-unavailable'=>'O agente não respondeu com um estado válido.']; ?>
+<p role="status"><?= html($bkReady==='review'?'Revisão necessária.':'Serviço de backup indisponível.') ?> <?= html($bkReasons[$bkInfo['reason']]) ?> Nenhuma operação foi iniciada.</p>
+<p><a href="/sites?tab=backups">Atualizar diagnóstico</a> · <a href="/admin?section=components">Componentes</a></p><?php elseif(!$bkEligible): ?><p>Nenhuma conta de site disponível.</p><?php endif ?></article>
 
 <?php elseif($tab==='updates'): ?>
 <article data-live-panel="updates"><h2>Atualizações de código (QA)</h2><p><strong>Versão instalada: <?= $release ?></strong></p><p class="muted">Canal de homologação GitHub. O servidor baixa apenas a revisão exata com testes aprovados, verifica o pacote, preserva dados e permite restauração do código se houver falha. Não atualiza produção.</p>

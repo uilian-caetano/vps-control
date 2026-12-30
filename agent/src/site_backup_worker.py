@@ -166,22 +166,29 @@ def refresh_ready(group):
     from site_backup_maintenance import exact_folder
     build=(ROOT/"BUILD").read_text().strip()
     if not re.fullmatch(r"[0-9]{6}",build):raise ValueError("invalid backup release")
-    status="review"
+    status="review";reason="storage-base"
     try:
         exact_folder(BASE,0o700)
         from site_backup_active_request import pending
         from site_log_migration import pending as logs_pending
-        if pending() or logs_pending():raise ValueError("active site recovery pending")
+        reason="active-recovery"
+        if pending():raise ValueError("active site recovery pending")
+        reason="log-recovery"
+        if logs_pending():raise ValueError("log migration recovery pending")
+        reason="legacy-layout"
         if any(os.path.lexists(path) for path in LEGACY):raise ValueError("legacy backup state")
         folders=(STORE,HISTORY,ARCHIVES,KEYS,SETUP,RETIRED)
+        reason="partial-setup"
         if all(not os.path.lexists(path) for path in folders) and account_absent():
-            status="not-prepared"
+            status="not-prepared";reason="not-prepared"
         else:
             for path in folders:exact_folder(path,0o700)
-            uid,_=cipher_account({"uid":0});require_only_uid_process(uid);check_history()
-            status="prepared"
+            reason="cipher-account"
+            uid,_=cipher_account({"uid":0});require_only_uid_process(uid)
+            reason="setup-journal";check_history()
+            status="prepared";reason="ready"
     except (OSError,ValueError,RuntimeError,KeyError):pass
-    publish(STATE/"site-backup-ready.json",{"build":build,"status":status,"checked_at":int(time.time())},group)
+    publish(STATE/"site-backup-ready.json",{"build":build,"status":status,"reason":reason,"checked_at":int(time.time())},group)
     return status
 
 def main():

@@ -122,6 +122,10 @@ try {
     ensure(adminSection(['section'=>'../../etc'])==='admin','Seção arbitrária aceita.');
     ensure(adminSection(['maria_job'=>'x'])==='components'&&adminSection(['componentes'=>'1'])==='components'&&adminSection(['firewall'=>'1'])==='security','Rota legada perdida.');
     ensure(str_contains(panelBrand(),'data:image/webp;base64,')&&str_contains(panelBrand(),'alt="CDNS"'),'Logo CDNS ausente.');
+    ensure(\VpsControl\SiteDataJobs::validSiteBackupReadiness(['status'=>'review','reason'=>'partial-setup']),'Diagnóstico backup válido recusado.');
+    ensure(!\VpsControl\SiteDataJobs::validSiteBackupReadiness(['status'=>'prepared','reason'=>'partial-setup']),'Estado impossível liberado.');
+    ensure(!\VpsControl\SiteDataJobs::validSiteBackupReadiness(['status'=>'review','reason'=>'/secret']),'Diagnóstico backup expõe caminho.');
+    ensure(!\VpsControl\SiteDataJobs::validSiteBackupReadiness(['status'=>'prepared','reason'=>'ready','key'=>'segredo']),'Diagnóstico backup expõe chave.');
     $bk=['status'=>'recent','timer_ready'=>true,'count'=>2,'latest_at'=>1000,'latest_bytes'=>10,'last_service_at'=>1010];
     ensure(\VpsControl\SiteDataJobs::validBackupStatus($bk),'Backup status inválido.');
     ensure(!\VpsControl\SiteDataJobs::validBackupStatus(array_replace($bk,['key'=>'unexpected'])),'Status backup expõe chave.');

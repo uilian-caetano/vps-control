@@ -690,25 +690,36 @@ def queue_site_data(request_id, params):
 
 
 BACKUP_ACTIONS=frozenset({"backup-site-plan","backup-site-apply","backup-site-init-plan","backup-site-init-apply","backup-site-key-plan","backup-site-key-apply","backup-site-list","backup-site-verify-plan","backup-site-verify-apply","backup-site-restore-plan","backup-site-restore-apply","backup-active-plan","backup-active-apply","backup-active-restore-plan","backup-active-restore-apply"})
+BACKUP_READY_REASONS={
+    "not-prepared":{"not-prepared"},"prepared":{"ready"},
+    "review":{"storage-base","active-recovery","log-recovery","legacy-layout","partial-setup","cipher-account","setup-journal","review-unknown"}}
 def site_backup_readiness(now=None):
-    """Read fixed root-owned agent projection. No access to private archives."""
+    """Read fixed root-owned metadata; never archive contents or error details."""
+    reason="projection-missing"
     try:
         now=int(time.time()) if now is None else now
         root=HOSTING_RESULTS.lstat()
         if not (stat.S_ISDIR(root.st_mode) and root.st_uid==0 and root.st_gid==os.getegid() and stat.S_IMODE(root.st_mode)==0o750):
-            return {"status":"unavailable"}
+            return {"status":"unavailable","reason":"projection-invalid"}
         fd=os.open(HOSTING_RESULTS/"site-backup-ready.json",os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK|os.O_CLOEXEC)
+        reason="projection-invalid"
         with os.fdopen(fd,"rb") as source:
             info=os.fstat(source.fileno())
             if not (stat.S_ISREG(info.st_mode) and info.st_uid==0 and info.st_gid==os.getegid() and info.st_nlink==1
-                    and stat.S_IMODE(info.st_mode)==0o640 and 0<info.st_size<=256):return {"status":"unavailable"}
+                    and stat.S_IMODE(info.st_mode)==0o640 and 0<info.st_size<=256):return {"status":"unavailable","reason":reason}
             data=json.loads(source.read(257))
         build=(Path(__file__).resolve().parents[2]/"BUILD").read_text().strip()
-        if (type(data) is not dict or set(data)!={"build","status","checked_at"} or data["build"]!=build
-            or data["status"] not in ("not-prepared","prepared","review") or type(data["checked_at"]) is not int
-            or not 0<=now-data["checked_at"]<=45):return {"status":"unavailable"}
-        return {"status":data["status"]}
-    except (OSError,ValueError,TypeError):return {"status":"unavailable"}
+        if type(data) is not dict or set(data) not in ({"build","status","checked_at"},{"build","status","reason","checked_at"}):
+            return {"status":"unavailable","reason":reason}
+        if type(data["status"]) is not str or data["status"] not in BACKUP_READY_REASONS or type(data["checked_at"]) is not int:
+            return {"status":"unavailable","reason":reason}
+        if data["build"]!=build:return {"status":"unavailable","reason":"projection-version"}
+        if not 0<=now-data["checked_at"]<=45:return {"status":"unavailable","reason":"projection-stale"}
+        status=data["status"]
+        detail=data.get("reason",{"not-prepared":"not-prepared","prepared":"ready","review":"review-unknown"}[status])
+        if type(detail) is not str or detail not in BACKUP_READY_REASONS[status]:return {"status":"unavailable","reason":reason}
+        return {"status":status,"reason":detail}
+    except (OSError,ValueError,TypeError):return {"status":"unavailable","reason":reason}
 
 def queue_hosting(request_id, params):
     if not validate_hosting(params):

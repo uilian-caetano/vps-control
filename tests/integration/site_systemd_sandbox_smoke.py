@@ -646,7 +646,7 @@ def backup_queue():
     # classified review, never silently adopted.
     invoke() # idle, no mutation
     readiness=state/"site-backup-ready.json";r=json.loads(readiness.read_text());info=readiness.lstat()
-    require(r["status"]=="review" and r["build"]==(APP/"BUILD").read_text().strip()
+    require(r["status"]=="review" and r["reason"]=="partial-setup" and r["build"]==(APP/"BUILD").read_text().strip()
             and info.st_uid==0 and info.st_gid==agent.pw_gid and stat.S_IMODE(info.st_mode)==0o640,
             "backup readiness projection divergent")
     probe="import sys;sys.path.insert(0,'/opt/vps-control-panel/agent/src');from server import site_backup_readiness;print(site_backup_readiness()['status'])"
@@ -665,7 +665,7 @@ def backup_queue():
     try:grp.getgrnam(CIPHER)
     except KeyError:pass
     else:run("/usr/sbin/groupdel",CIPHER)
-    invoke();require(json.loads(readiness.read_text())["status"]=="not-prepared","clean setup not recognized")
+    invoke();r=json.loads(readiness.read_text());require(r["status"]=="not-prepared" and r["reason"]=="not-prepared","clean setup not recognized")
     # Real sysusers and root-private storage creation in this disposable host.
     # The production plan/approval and host inventory are not simulated here.
     SETUP.mkdir(mode=0o700)
@@ -675,7 +675,7 @@ def backup_queue():
     journal(record,{"phase":"preparing","plan":fixture_plan},initial=True)
     initialize(site);require(existing(site),"real setup account and private dirs not proved")
     journal(record,{"phase":"done","plan":fixture_plan})
-    invoke();require(json.loads(readiness.read_text())["status"]=="prepared","prepared backup not recognized")
+    invoke();r=json.loads(readiness.read_text());require(r["status"]=="prepared" and r["reason"]=="ready","prepared backup not recognized")
     print("OK real disposable sysusers dedicated cipher identity and exact root-private storage; readiness review/initialize/prepared.",flush=True)
     normal=request("a4a39913-5ffa-47e7-936e-dc1577b9b14f",{"slug":"backupfixture","action":"reserve"})
     invoke();require(normal.exists(),"dedicated worker consumed ordinary operation")

@@ -464,11 +464,26 @@ final class SiteDataJobs
         }catch(\Throwable){return $unknown;}
     }
 
+    public static function validSiteBackupReadiness(mixed $value): bool
+    {
+        if(!is_array($value))return false;
+        $keys=array_keys($value);sort($keys);
+        $reasons=['not-prepared'=>['not-prepared'],'prepared'=>['ready'],
+            'review'=>['storage-base','active-recovery','log-recovery','legacy-layout','partial-setup','cipher-account','setup-journal','review-unknown'],
+            'unavailable'=>['projection-missing','projection-invalid','projection-version','projection-stale','agent-unavailable']];
+        return $keys===['reason','status']&&is_string($value['status'])&&is_string($value['reason'])
+            &&isset($reasons[$value['status']])&&in_array($value['reason'],$reasons[$value['status']],true);
+    }
+    public static function siteBackupInfo(): array
+    {
+        $unknown=['status'=>'unavailable','reason'=>'agent-unavailable'];
+        try {$value=self::request('hosting.backup-info',[]);
+            return self::validSiteBackupReadiness($value)?$value:$unknown;
+        }catch(\Throwable){return $unknown;}
+    }
     public static function siteBackupReadiness(): string
     {
-        try {$value=self::request('hosting.backup-info',[])['status']??null;
-            return in_array($value,['not-prepared','prepared','review'],true)?$value:'unavailable';
-        }catch(\Throwable){return 'unavailable';}
+        return self::siteBackupInfo()['status'];
     }
     public static function siteBackupProof(string $job,array $session): string
     {

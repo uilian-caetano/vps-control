@@ -1,5 +1,10 @@
 # Estado do projeto
 
+## Diagnóstico seguro de disponibilidade dos backups — build 000292
+
+291 SHA ab68a153ec702ed29b957e80fb8060d78343ab9a aprovada nos cinco fluxos CI; instalada automaticamente 20h37 BRT. Navegador autenticado confirmou logo CDNS, visão geral com gráficos, Componentes, Backups, Segurança, Configurações e navegação separada. Healthz/login291 com logo e teste HTTPS200. RAM 376/963 MiB, swap 1/954 MiB. Observado na VPS: SFTP por senha pacote instalado mas gate indisponível/revisão; Python inventário preparado, pacote ausente (plano APT recusado); painel backup de site não distingue worker indisponível de revisão. 292 projeta e apresenta apenas razões fechadas e validadas do worker e agente, incluindo estado ausente, desatualizado, versão, preparo parcial e históricos inconclusivos. Sem leitura de chaves, caminhos privados ou exceções no painel. Nenhum gate de mutação relaxado, nenhuma operação real iniciada. CI pendente.
+
+
 ## Homologação HTTPS das páginas separadas — build 000291
 
 290 passou Fase04 e Fases01/03, mas Fase02 real jobs 163645052455 e 163645082624 recusaram assert legado que exigia id=backups na página Visão geral após autenticação. Login HTTPS com logo/CSP, QR, TOTP e cadastro já passaram. 291 atualiza o teste para preservar a verificação de integridade da Visão geral e exige as quatro páginas separadas por HTTPS autenticado, menu ativo, CSP/logo e fechamento completo. Nenhuma regra de autenticação ou aplicação mudou. CI pendente; VPS 289 preservada.
