@@ -186,7 +186,7 @@ try {
     ensure(strlen(SiteInventory::suggestSlug($db,'uma-loja-com-nome-muito-longo.example.com',false))<=20,'Nome longo não limitado.');
     ensure(preg_match('/\A[a-z][a-z0-9-]{1,18}[a-z0-9]\z/D',SiteInventory::suggestSlug($db,'12loja.exemplo.com.br',false))===1,'Nome numérico inválido.');
     ensure(str_contains($page,'Adicionar site')&&str_contains($page,'Domínio')&&str_contains($page,'Subdomínio')
-        &&str_contains($page,'Opções avançadas')&&str_contains($page,'name="code"')&&str_contains($page,'name="confirm"')&&!str_contains($page,'Ativar aplicação Python preparada'),'Tela principal não simplificada.');
+        &&str_contains($page,'Opções avançadas')&&!str_contains($page,'name="code"')&&str_contains($page,'name="confirm"')&&!str_contains($page,'Ativar aplicação Python preparada'),'Tela principal não simplificada.');
     foreach(['domains'=>'Vincular outro endereço','files'=>'Arquivos','sqlite'=>'Bancos de dados SQLite','sftp'=>'Acesso SFTP aos sites','python'=>'Aplicações Python','cloudflare'=>'Integração Cloudflare','backups'=>'Backup criptografado do site'] as $tab=>$title) {
         $_GET['tab']=$tab;
         ob_start();
@@ -290,7 +290,7 @@ try {
         ob_start();
         sitesPage($db,['username'=>'admin-test','csrf_token'=>'synthetic-csrf']);
         $view=ob_get_clean();
-        ensure(str_contains($view,$read)&&str_contains($view,$write)&&str_contains($view,'name="code"'),'Formulários por operação ausentes.');
+        ensure(str_contains($view,$read)&&str_contains($view,$write)&&!str_contains($view,'name="code"')&&str_contains($view,'name="confirm"'),'Formulários por operação ausentes ou código operacional indevido.');
         $forms=explode('<form',$view);
         foreach ($forms as $form) {
             if (str_contains($form,'name="action" value="list"')) {

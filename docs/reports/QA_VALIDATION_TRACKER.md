@@ -26,3 +26,5 @@ Build 257 recusada no CI Fase 04 (systemd): arquivo candidato pertencente ao UID
 262 recusada Fase04 real job163408647594: resposta 503 ainda não comprovada logo após reload assíncrono, runtime anterior comprovadamente retomado e nenhuma captura. 263 adiciona janela limitada de convergência e cabeçalho exato por site, sem aceitar resposta genérica ou ampliar privilégios.
 
 263 Fase04 real job163410182318 aprovou backup PHP ativo com locks nativos, manutenção 503, captura isolada e retomada. 264 TOTP apenas login; operação exige sessão válida/CSRF, exclusão domínio exato, sem checkbox adicional. CI pendente.
+
+264 Fase04 real Debian job163412814112 recusou assert legado que exigia campo TOTP no formulário. Comportamento novo é o solicitado; 265 atualiza apenas duas expectativas de formulário, mantendo confirmação de alteração e verificando ausência do código operacional.
