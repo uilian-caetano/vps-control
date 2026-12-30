@@ -13,6 +13,7 @@ from site_optional_database_plan import MariaDBPlan,RedisPlan,MARIADB_SOCKET
 from site_mariadb_contract import host_queries,tenant_queries,verify_host_sql,verify_tenant
 from site_mariadb_inventory import baseline,tenant_record,verify_inventory
 from site_mariadb_runtime import verify_socket
+from site_mariadb_vendor import prove_vendor
 from site_mariadb_prepared import metadata_tree,package_versions,issue,verify,prove_private_group
 from site_publication_plan import PublicationTarget
 
@@ -164,6 +165,20 @@ def smoke():
             and os.geteuid()==0 and Path('/.dockerenv').exists()
             and Path('/proc/1/comm').read_text().strip()!='systemd','disposable CI container required')
     tcp_closed(3306);tcp_closed(6379)
+    # No service activation or authentic receipt in this disposable fixture.
+    # Actual package filesystem proof, excluding any user data.
+    try:
+        proof=prove_vendor()
+    except Exception:
+        # Synthetic package names/modes only, never configuration contents.
+        import stat
+        for p in sorted(Path('/etc/mysql').rglob('*')):
+            i=p.lstat()
+            print('Fixture config metadata:',str(p),oct(stat.S_IMODE(i.st_mode)),i.st_uid,
+                  'link' if p.is_symlink() else 'dir' if p.is_dir() else 'file',flush=True)
+        raise
+    require(proof['entries']>0 and len(proof['sha256'])==64,'vendor package identity missing')
+    print('OK packaged MariaDB configuration proof (read-only).',flush=True)
     a=SiteSpec('dbproofa','dbproofa.test',local=True);b=SiteSpec('dbproofb','dbproofb.test',local=True)
     with ExitStack() as stack:
         directory=Path(stack.enter_context(tempfile.TemporaryDirectory(prefix='cdns-db-proof-',dir='/run')))
