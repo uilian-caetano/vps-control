@@ -13,6 +13,7 @@ from site_optional_database_plan import MariaDBPlan,RedisPlan,MARIADB_SOCKET
 from site_mariadb_contract import host_queries,tenant_queries,verify_host_sql,verify_tenant
 from site_mariadb_inventory import baseline,tenant_record,verify_inventory
 from site_mariadb_runtime import verify_socket
+from site_mariadb_prepared import metadata_tree,package_versions,issue,verify
 from site_publication_plan import PublicationTarget
 
 ENV={'PATH':'/usr/sbin:/usr/bin:/sbin:/bin','LC_ALL':'C.UTF-8','HOME':'/nonexistent'}
@@ -63,6 +64,15 @@ def mariadb(stack,root,a,b):
     conf.chmod(0o644)
     run('/usr/bin/mariadb-install-db','--no-defaults','--user=mysql','--datadir='+str(data),
         '--auth-root-authentication-method=socket','--skip-test-db',timeout=75)
+    # Prove the actual freshly initialized Debian datadir metadata; the
+    # fixture is not systemd, so mask values here are explicitly synthetic.
+    meta=metadata_tree(data,uid=mysql.pw_uid,gid=mysql.pw_gid)
+    receipt=root/'prepared.json'
+    fields={'packages':package_versions(),'masks':{'mariadb.service':'masked-inactive','mariadb.socket':'masked-inactive'},'tree':meta}
+    issue(receipt,fresh_before=True,**fields)
+    require(verify(receipt,**{**fields,'tree':metadata_tree(data,uid=mysql.pw_uid,gid=mysql.pw_gid)}),'fresh MariaDB receipt mismatch')
+    print('OK fresh MariaDB metadata receipt (synthetic masks; disposable data only).',flush=True)
+
     def sql(plan=None,query='SELECT 1;',success=True,login=None):
         name='root' if plan is None else plan.user
         args=['/usr/bin/mariadb','--no-defaults','--protocol=socket','--socket='+sock,'--user='+ (login or name),'--batch','--skip-column-names','--execute',query]

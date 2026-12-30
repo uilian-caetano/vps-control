@@ -1,5 +1,10 @@
 # Estado do projeto
 
+## Comprovante privado de preparo MariaDB novo - build 000225
+
+224 SHA 4122909c27539e1031047ca291fc817de18ed14e, quatro PR/três push CI aprovados, atualização real autenticada concluída em 30/12 03h11 BRT; intervalo automático ativo, próxima busca 03h26. 225 prepara prova de instalação comprovadamente nova: recibo exclusivo ligado a pacote/versão, máscara inativa e metadados privados de árvore inicializada, sem ler dados; caminhada limitada por descritores de diretório sem seguir links, recusando arquivos inseguros, mudanças simultâneas e divergências. Consultas fixas dpkg/systemctl, recibo ausente nunca é criado pelo verifier. Ensaio Debian descartável confere versão real dos pacotes e árvore recém-inicializada de fixture, usa máscaras sintéticas explícitas (não há systemd no container). Nenhuma emissão de recibo da VPS, instalação de pacote, ativação ou adoção de banco existente. 405 testes sites (13 skips), 12 componentes, 34 protocolo/conexão, 19 release (1 skip); CI pendente.
+
+
 ## Reservas de bancos opcionais independentes no preflight - build 000224
 
 223 SHA 63c80ac1455bdc0de9e5a7223c61595f4a659cd2, quatro PR/três push CI aprovados, atualização real concluída às 02h56 de 30/12 BRT, painel autenticado confirma build 223 e instalação verificada, timer ativo (próxima busca 03h10), login, healthz e site de teste HTTPS 200. 224 separa prova de ledger Redis do estoque de serviços, exige prova completa de MariaDB quando limite gerenciado existir e mantém prova Redis-only/Lite quando ausente; alteração concorrente do limite recusa. PHP/Python recebem soma comprovada; Redis usa parcelas independentes e confirma transição exata sem deduzir MariaDB por módulo. A homologação de fixture Redis ainda exige inventário sem opcionais ativos. Nenhuma ativação MariaDB, Redis, alteração SQL ou de serviço real. 401 testes de sites (13 skips), 12 componentes, 34 protocolo/conexão e 19 release (1 skip), CI pendente.
