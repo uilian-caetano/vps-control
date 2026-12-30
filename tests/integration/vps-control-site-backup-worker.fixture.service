@@ -1,0 +1,25 @@
+[Unit]
+Description=CDNS disposable no-swap confinement proof
+[Service]
+Type=oneshot
+User=root
+Group=vps-control-agent
+ExecStart=/usr/bin/python3 -I -B /opt/vps-control-panel/tests/site_backup_cgroup_smoke.py
+Environment=VPS_CONTROL_CI_DISPOSABLE=1
+TimeoutStartSec=45
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectHome=yes
+ProtectSystem=strict
+ProtectControlGroups=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+RestrictNamespaces=yes
+TemporaryFileSystem=/run/vps-control-site-backup:rw,nosuid,nodev,noexec,noswap,mode=0711,size=64M
+MemoryMax=256M
+MemorySwapMax=0
+MemoryZSwapMax=0
+TasksMax=8
+CapabilityBoundingSet=CAP_CHOWN CAP_SETUID CAP_SETGID CAP_DAC_OVERRIDE

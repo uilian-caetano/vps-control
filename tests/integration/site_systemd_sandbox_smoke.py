@@ -119,8 +119,28 @@ def maria():
         # Disposable container only. Preserve fixture data until container exits.
         run("/usr/bin/systemctl","stop",SERVICE,timeout=70)
 
+def backup_cgroup():
+    unit="vps-control-site-backup-worker.service"
+    stage=Path("/run/vps-control-site-backup")
+    require(not os.path.lexists(stage),"fixture staging path already exists")
+    fixed(APP/"tests/site_backup_cgroup_smoke.py",(BASE/"tests/integration/site_backup_cgroup_smoke.py").read_text())
+    fixed(Path("/etc/systemd/system")/unit,(BASE/"tests/integration/vps-control-site-backup-worker.fixture.service").read_text())
+    run("/usr/bin/systemd-analyze","verify","/etc/systemd/system/"+unit)
+    run("/usr/bin/systemctl","daemon-reload")
+    try:run("/usr/bin/systemctl","start",unit,timeout=60)
+    finally:
+        # The unit only handles synthetic fixtures; journal contains fixed proofs.
+        print(run("/usr/bin/journalctl","--no-pager","-n","30","-u",unit,timeout=10,success=None).stdout,flush=True)
+    require(not any(line.split()[4]==str(stage) or line.split()[4].startswith(str(stage)+"/")
+                    for line in Path("/proc/self/mountinfo").read_text().splitlines()),"private stage mount leaked into parent namespace")
+    if os.path.lexists(stage):
+        info=stage.lstat()
+        require(stat.S_ISDIR(info.st_mode) and info.st_uid==0 and not info.st_mode&0o022
+                and not any(stage.iterdir()),"unexpected parent staging contents")
+    print("OK backup fixture namespace removed after service exits; no actual site backup or change to host swap.",flush=True)
+
 def main():
     ensure_disposable();copy_code()
     sys.path.insert(0,str(APP/"installer/debian"))
-    firewall();maria()
+    firewall();maria();backup_cgroup()
 if __name__=="__main__":main()
