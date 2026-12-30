@@ -126,22 +126,22 @@ if ($job!==null||$proof!==null) {
 $bkJob=$_GET['site_backup_job']??null;$bkProof=$_GET['site_backup_proof']??null;$bkStatus=['status'=>'unknown'];
 if($bkJob!==null){try{$bkStatus=\VpsControl\SiteDataJobs::siteBackupStatus($bkJob,$bkProof,$session);}catch(Throwable){}}
 $bkReady=\VpsControl\SiteDataJobs::siteBackupReadiness();
-$bkBusy=in_array($bkStatus['status'],['queued','running'],true);$bkPlan=$bkStatus['plan']??null;$bkResult=$bkStatus['result']??null;
+$bkBusy=in_array($bkStatus['status'],['queued','running'],true);$bkPlan=$bkStatus['plan']??null;$bkResult=$bkStatus['result']??null;$bkInventory=$bkStatus['inventory']??null;
 $bkEligible=array_filter($sites,static fn($s)=>$s['state']==='reserved');
 $bkLabels=['swap'=>'Swap ativo: backup não admitido para proteger dados temporários.','capacity'=>'Memória ou espaço insuficiente para o limite escolhido.',
 'key-exists'=>'O site já possui chave; não será substituída.','busy'=>'Outra operação em andamento.','blocked'=>'Conclua a revisão administrativa.',
 'stale'=>'Plano mudou; verifique novamente.','unavailable'=>'Preparo ou orçamento indisponível.','initialized'=>'Armazenamento seguro preparado. Agora crie a chave deste site.','key-created'=>'Chave privada criada. Agora o site pode receber backups.',
-'created'=>'Backup criptografado e verificado, sem sobrescrever arquivo anterior.'];
+'created'=>'Backup criptografado e verificado, sem sobrescrever arquivo anterior.','verified'=>'Restauração de teste validada em área isolada. O site original não foi alterado.'];
 ?>
 <span hidden data-live-pending="<?= $bkBusy?'1':'0' ?>"></span>
 <?php if($bkBusy): ?><p role="status" data-live-notice><?= $bkStatus['status']==='queued'?'Na fila':'Em execução' ?>. O resultado será atualizado automaticamente.</p>
 <?php elseif(isset($bkLabels[$bkResult??''])): ?><p role="status"><?= html($bkLabels[$bkResult]) ?></p>
 <?php if($bkResult==='created'): ?><p>Arquivos: <?= (int)$bkStatus['files'] ?> · Bytes: <?= (int)$bkStatus['bytes'] ?><br>Identificador: <code><?= html($bkStatus['archive']) ?></code></p><?php endif ?>
 <?php elseif($bkStatus['status']==='review'): ?><p role="status">Revisão necessária. Não repita; o histórico e os dados foram preservados.</p>
-<?php elseif($bkJob!==null&&$bkPlan===null): ?><p role="status">Resultado indisponível.</p><?php endif ?>
+<?php elseif($bkJob!==null&&$bkPlan===null&&$bkInventory===null): ?><p role="status">Resultado indisponível.</p><?php endif ?>
 <?php if(is_array($bkPlan)): ?>
 <?php require_once __DIR__.'/../app/ComponentJobs.php';$bkOverview=\VpsControl\ComponentJobs::overview();$bkCanApply=($bkOverview['available']??false)===true&&!$bkOverview['blocked']&&$bkOverview['pending_age']===null; ?>
-<p>Plano: <b><?= match($bkPlan['operation']){'initialize'=>'Preparar armazenamento','key'=>'Criar chave do site',default=>'Criar backup'} ?></b> · Site <b><?= html($bkPlan['site']) ?></b><?php if($bkPlan['operation']==='backup'): ?> · Até <?= (int)intdiv($bkPlan['admitted_bytes'],1048576) ?> MiB<?php endif ?>.</p>
+<p>Plano: <b><?= match($bkPlan['operation']){'initialize'=>'Preparar armazenamento','key'=>'Criar chave do site','verify'=>'Verificar restauração (não altera o site)',default=>'Criar backup'} ?></b> · Site <b><?= html($bkPlan['site']) ?></b><?php if($bkPlan['operation']==='backup'): ?> · Até <?= (int)intdiv($bkPlan['admitted_bytes'],1048576) ?> MiB<?php endif ?>.</p>
 <?php if($bkCanApply&&$bkReady===($bkPlan['operation']==='initialize'?'not-prepared':'prepared')): ?><form method="post" action="/sites?tab=backups">
 <input type="hidden" name="csrf" value="<?= $token ?>"><input type="hidden" name="operation" value="backup.site"><input type="hidden" name="action" value="backup-site-apply">
 <input type="hidden" name="plan_job" value="<?= html($bkJob) ?>"><input type="hidden" name="plan_proof" value="<?= html($bkProof) ?>"><input type="hidden" name="approval" value="<?= html($bkPlan['approval']) ?>">
@@ -150,6 +150,15 @@ $bkLabels=['swap'=>'Swap ativo: backup não admitido para proteger dados tempor�
 <label>Código TOTP <input name="code" inputmode="numeric" required maxlength="6" pattern="[0-9]{6}" autocomplete="one-time-code"></label><button>Confirmar plano</button></form>
 <?php else: ?><p>Resolva a revisão administrativa ou aguarde a fila antes de confirmar.</p><?php endif ?>
 <?php endif ?>
+<?php if(is_array($bkInventory)): ?>
+<h3>Cópias registradas · <?= html($bkInventory['site']) ?></h3><p class="muted">Metadados da cópia. Use Verificar restauração para conferir o conteúdo criptografado sem alterar o site.</p>
+<?php if(!$bkInventory['archives']): ?><p>Nenhuma cópia registrada nesta página.</p><?php else: ?><div class="table-wrap"><table><thead><tr><th>Data</th><th>Arquivos</th><th>Tamanho cifrado</th><th>Ação</th></tr></thead><tbody>
+<?php foreach($bkInventory['archives'] as $bkArchive): ?><tr><td><?= html(\VpsControl\DisplayTime::format('d/m/Y H:i',$bkArchive['recorded_at'])) ?></td><td><?= (int)$bkArchive['files'] ?></td><td><?= number_format($bkArchive['encrypted_bytes']/1048576,2,',','.') ?> MiB</td><td>
+<?php if($bkReady==='prepared'): ?><form method="post" action="/sites?tab=backups"><input type="hidden" name="csrf" value="<?= $token ?>"><input type="hidden" name="operation" value="backup.site"><input type="hidden" name="action" value="backup-site-plan"><input type="hidden" name="backup_operation" value="verify"><input type="hidden" name="slug" value="<?= html($bkInventory['site']) ?>"><input type="hidden" name="archive_id" value="<?= html($bkArchive['archive_id']) ?>"><button>Verificar restauração</button></form><?php endif ?>
+</td></tr><?php endforeach ?></tbody></table></div><?php endif ?>
+<?php if($bkInventory['next']!==null): ?><form method="post" action="/sites?tab=backups"><input type="hidden" name="csrf" value="<?= $token ?>"><input type="hidden" name="operation" value="backup.site"><input type="hidden" name="action" value="backup-site-list"><input type="hidden" name="slug" value="<?= html($bkInventory['site']) ?>"><input type="hidden" name="offset" value="<?= (int)$bkInventory['next'] ?>"><button>Próxima página</button></form><?php endif ?>
+<?php endif ?>
+<?php if(!$bkBusy&&$bkEligible&&$bkReady==='prepared'): ?><form method="post" action="/sites?tab=backups"><input type="hidden" name="csrf" value="<?= $token ?>"><input type="hidden" name="operation" value="backup.site"><input type="hidden" name="action" value="backup-site-list"><input type="hidden" name="offset" value="0"><label>Ver cópias de <select name="slug" required><?php foreach($bkEligible as $s): ?><option value="<?= html($s['slug']) ?>"><?= html($s['primary_domain']) ?></option><?php endforeach ?></select></label><button>Listar backups</button></form><?php endif ?>
 <?php if(!$bkBusy&&$bkEligible&&in_array($bkReady,['not-prepared','prepared'],true)): ?>
 <form method="post" action="/sites?tab=backups"><input type="hidden" name="csrf" value="<?= $token ?>"><input type="hidden" name="operation" value="backup.site"><input type="hidden" name="action" value="backup-site-plan">
 <label>Site <select name="slug" required><?php foreach($bkEligible as $s): ?><option value="<?= html($s['slug']) ?>"><?= html($s['primary_domain']) ?></option><?php endforeach ?></select></label>

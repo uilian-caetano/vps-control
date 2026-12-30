@@ -526,7 +526,8 @@ function authRequest(string $path, string $method): void
             try {
                 require_once __DIR__.'/../app/ComponentJobs.php';
                 $action=$_POST['action']??null;
-                if($action==='backup-site-plan')$params=\VpsControl\SiteDataJobs::siteBackupPlanParams($connection,$_POST['slug']??null,$_POST['backup_operation']??null,$_POST['mib']??null);
+                if($action==='backup-site-plan')$params=\VpsControl\SiteDataJobs::siteBackupPlanParams($connection,$_POST['slug']??null,$_POST['backup_operation']??null,$_POST['mib']??null,$_POST['archive_id']??null);
+                elseif($action==='backup-site-list')$params=\VpsControl\SiteDataJobs::siteBackupListParams($connection,$_POST['slug']??null,$_POST['offset']??null);
                 elseif($action==='backup-site-apply'){
                     $overview=\VpsControl\ComponentJobs::overview();
                     if(($overview['available']??false)!==true||$overview['blocked']||$overview['pending_age']!==null)throw new DomainException('Conclua a revisão administrativa.');

@@ -73,6 +73,34 @@ def execute(params,job):
         raise ValueError("invalid backup action")
     sys.path.insert(0,str(ROOT/"installer/debian"))
     if params["action"] in {"backup-site-key-plan","backup-site-key-apply"}:return execute_setup(params,job,"key")
+    if params["action"] in {"backup-site-list","backup-site-verify-plan","backup-site-verify-apply"}:
+        from site_backup_verify_archive import list_archives,verify_plan,verify_apply
+        if params["action"]=="backup-site-list":
+            value=list_archives(params["slug"],params["fingerprint"],job)
+            if (type(value) is not dict or set(value)!={"status","archives","verified_content"} or value["status"]!="recorded"
+                or value["verified_content"] is not False or type(value["archives"]) is not list or len(value["archives"])>=64):
+                raise ValueError("invalid archive inventory")
+            for row in value["archives"]:
+                if (type(row) is not dict or set(row)!={"archive_id","files","bytes","encrypted_bytes","recorded_at"}
+                    or not isinstance(row["archive_id"],str) or not SHA.fullmatch(row["archive_id"])
+                    or any(type(row[k]) is not int or row[k]<0 for k in ("files","bytes","encrypted_bytes","recorded_at"))
+                    or row["files"]>4096 or row["bytes"]>33554432 or row["encrypted_bytes"]>276824064 or row["recorded_at"]<=0):
+                    raise ValueError("invalid archive metadata")
+            offset=params["offset"];page=value["archives"][offset:offset+10]
+            return {"status":"done","site_backup_inventory":{"site":params["slug"],"archives":page,
+                "offset":offset,"next":offset+10 if offset+10<len(value["archives"]) else None,"verified_content":False}}
+        args=(params["slug"],params["fingerprint"],params["archive_id"],job)
+        if params["action"]=="backup-site-verify-plan":
+            value=verify_plan(*args)
+            if (type(value) is not dict or set(value)!={"site","archive_id","approval"} or value["site"]!=params["slug"]
+                or value["archive_id"]!=params["archive_id"] or not isinstance(value["approval"],str) or not SHA.fullmatch(value["approval"])):
+                raise ValueError("invalid verification plan")
+            return {"status":"done","site_backup_verify_plan":{**value,"fingerprint":params["fingerprint"]}}
+        value=verify_apply(*args,params["approval"],confirmed=True,snapshot=params["snapshot"])
+        if value!={"status":"verified","site":params["slug"],"archive_id":params["archive_id"],"live_unchanged":True}:
+            raise ValueError("invalid rehearsal receipt")
+        return {"status":"done","site_backup_result":"verified","site_backup_site":params["slug"],
+                "archive_id":params["archive_id"],"live_unchanged":True}
     from site_backup_maintenance import backup_plan,backup_apply
     args=(params["slug"],params["fingerprint"],params["admitted_bytes"],job)
     if params["action"]=="backup-site-plan":
@@ -104,7 +132,7 @@ def process(path,params,receipt,group,*,runner=execute):
         publish(result,{"status":"running","action":params["action"]},group)
         try:v=runner(params,job)
         except (OSError,ValueError,RuntimeError):
-            v={"status":"failed" if params["action"].endswith("-plan") else "review"}
+            v={"status":"failed" if (params["action"].endswith("-plan") or params["action"]=="backup-site-list") else "review"}
         publish(result,v,group)
     try:retire(path,receipt,RETIRED)
     except (OSError,ValueError):

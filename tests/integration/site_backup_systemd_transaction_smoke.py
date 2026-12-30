@@ -84,5 +84,23 @@ with sqlite3.connect('file:'+str(p/'data/fixture.sqlite3')+'?mode=ro',uri=True) 
         runtime.parent_id=maintenance.exact_folder(parent,0o711)
         require(runtime.retire_plaintext(runtime.expected,restore) and stage_identity()==mount,"restore staging cleanup failed")
         require(runtime.published(runtime.expected,result),"prior encrypted archive changed")
+        # Actual archive list and dedicated verification rehearsal path.
+        # Only the reserved service/lock/release boundary is synthetic.
+        import site_backup_verify_archive as verify_archive
+        def fixture_lock(job,action,*,mutating=False):
+            return action(pair)
+        with patch.multiple(verify_archive,STORE=store,HISTORY=history,ARCHIVES=archives,VERIFY=store/"verification",
+                            reserved_boundary=reserved,service_proof=lambda:services,system_keyring=lambda site:ring,
+                            compatible_pair=lambda minimum:pair,locked=fixture_lock):
+            list_job=str(uuid.uuid4());listing=verify_archive.list_archives(spec.slug,"b"*64,list_job)
+            require(listing["verified_content"] is False and len(listing["archives"])==1
+                    and listing["archives"][0]["archive_id"]==result["archive_id"],"recorded archive list differs")
+            plan_job=str(uuid.uuid4());verification=verify_archive.verify_plan(spec.slug,"b"*64,result["archive_id"],plan_job)
+            apply_job=str(uuid.uuid4())
+            outcome=verify_archive.verify_apply(spec.slug,"b"*64,result["archive_id"],apply_job,verification["approval"],
+                                               confirmed=True,snapshot=True)
+            require(outcome=={"status":"verified","site":spec.slug,"archive_id":result["archive_id"],"live_unchanged":True}
+                    and stage_identity()==mount and runtime.published(runtime.expected,result),"rehearsal proof differs")
+            print("OK dedicated archive inventory and authenticated restoration rehearsal, journaled cleanup and unchanged original.",flush=True)
     print("OK real dedicated no-swap backup/restore candidate, PHP/SQLite contents verified by site UID, no plaintext left, protected journal.",flush=True)
 if __name__=="__main__":main()

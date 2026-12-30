@@ -457,23 +457,29 @@ final class SiteDataJobs
     {
         if(!is_array($plan))return false;
         $keys=array_keys($plan);sort($keys);
-        return $keys===['admitted_bytes','approval','fingerprint','operation','site']
+        $verify=($plan['operation']??null)==='verify';
+        return $keys===($verify?['admitted_bytes','approval','archive_id','fingerprint','operation','site']:['admitted_bytes','approval','fingerprint','operation','site'])
+            &&(!$verify||(is_string($plan['archive_id'])&&preg_match('/\A[a-f0-9]{64}\z/D',$plan['archive_id'])===1))
             &&is_string($plan['site'])&&preg_match('/\A[a-z][a-z0-9-]{1,18}[a-z0-9]\z/D',$plan['site'])===1
             &&is_string($plan['fingerprint'])&&preg_match('/\A[a-f0-9]{64}\z/D',$plan['fingerprint'])===1
             &&is_string($plan['approval'])&&preg_match('/\A[a-f0-9]{64}\z/D',$plan['approval'])===1
             &&is_int($plan['admitted_bytes'])
-            &&((in_array($plan['operation'],['initialize','key'],true)&&$plan['admitted_bytes']===0)
+            &&((in_array($plan['operation'],['initialize','key','verify'],true)&&$plan['admitted_bytes']===0)
                 ||($plan['operation']==='backup'&&in_array($plan['admitted_bytes'],[1048576,4194304,8388608,16777216,33554432],true)));
     }
-    public static function siteBackupPlanParams(\PDO $db,mixed $slug,mixed $operation,mixed $mib): array
+    public static function siteBackupPlanParams(\PDO $db,mixed $slug,mixed $operation,mixed $mib,mixed $archive=null): array
     {
-        if(!is_string($slug)||!in_array($operation,['initialize','key','backup'],true))throw new \DomainException();
+        if(!is_string($slug)||!in_array($operation,['initialize','key','backup','verify'],true))throw new \DomainException();
         $expected=$operation==='initialize'?'not-prepared':'prepared';
         if(self::siteBackupReadiness()!==$expected)throw new \DomainException('Serviço de backup ainda não disponível para esta operação.');
         $site=SiteInventory::publicationTarget($db,$slug);
         if($site['state']!=='reserved')throw new \DomainException('Somente site reservado e inativo nesta etapa.');
-        $action=match($operation){'initialize'=>'backup-site-init-plan','key'=>'backup-site-key-plan',default=>'backup-site-plan'};
+        $action=match($operation){'initialize'=>'backup-site-init-plan','key'=>'backup-site-key-plan','verify'=>'backup-site-verify-plan',default=>'backup-site-plan'};
         $params=['action'=>$action,'slug'=>$slug,'fingerprint'=>$site['fingerprint']];
+        if($operation==='verify'){
+            if(!is_string($archive)||preg_match('/\A[a-f0-9]{64}\z/D',$archive)!==1)throw new \DomainException('Arquivo inválido.');
+            $params['archive_id']=$archive;
+        }
         if($operation==='backup'){
             if(!is_string($mib)||!in_array($mib,['1','4','8','16','32'],true))throw new \DomainException('Limite inválido.');
             $params['admitted_bytes']=(int)$mib*1048576;
@@ -484,11 +490,37 @@ final class SiteDataJobs
     {
         if(!self::validSiteBackupPlan($plan)||!is_string($approval)||!hash_equals($plan['approval'],$approval)
             ||$snapshot!=='yes'||$confirm!=='yes')throw new \DomainException();
-        $params=self::siteBackupPlanParams($db,$plan['site'],$plan['operation'],(string)intdiv($plan['admitted_bytes'],1048576));
+        $params=self::siteBackupPlanParams($db,$plan['site'],$plan['operation'],(string)intdiv($plan['admitted_bytes'],1048576),$plan['archive_id']??null);
         if(!hash_equals($params['fingerprint'],$plan['fingerprint'])||($params['admitted_bytes']??0)!==$plan['admitted_bytes'])
             throw new \DomainException('Site ou limite alterado; revise o plano.');
         $params['action']=str_replace('-plan','-apply',$params['action']);
         return $params+['approval'=>$approval,'snapshot'=>true];
+    }
+    public static function siteBackupListParams(\PDO $db,mixed $slug,mixed $offset): array
+    {
+        if(!is_string($slug)||!is_string($offset)||preg_match('/\A(?:0|[1-6][0-9])\z/D',$offset)!==1||(int)$offset>60
+            ||self::siteBackupReadiness()!=='prepared')throw new \DomainException('Inventário indisponível.');
+        $site=SiteInventory::publicationTarget($db,$slug);
+        if($site['state']!=='reserved')throw new \DomainException('Somente site reservado e inativo nesta etapa.');
+        return ['action'=>'backup-site-list','slug'=>$slug,'fingerprint'=>$site['fingerprint'],'offset'=>(int)$offset];
+    }
+    private static function validSiteBackupInventory(mixed $value): bool
+    {
+        if(!is_array($value))return false;$keys=array_keys($value);sort($keys);
+        if($keys!==['archives','next','offset','site','verified_content']||$value['verified_content']!==false
+            ||!is_string($value['site'])||preg_match('/\A[a-z][a-z0-9-]{1,18}[a-z0-9]\z/D',$value['site'])!==1
+            ||!is_int($value['offset'])||$value['offset']<0||$value['offset']>60
+            ||($value['next']!==null&&(!is_int($value['next'])||$value['next']!==$value['offset']+10||$value['next']>60))
+            ||!is_array($value['archives'])||count($value['archives'])>10)return false;
+        foreach($value['archives'] as $row){
+            if(!is_array($row))return false;$keys=array_keys($row);sort($keys);
+            if($keys!==['archive_id','bytes','encrypted_bytes','files','recorded_at']||!is_string($row['archive_id'])
+                ||preg_match('/\A[a-f0-9]{64}\z/D',$row['archive_id'])!==1
+                ||!is_int($row['bytes'])||$row['bytes']<0||$row['bytes']>33554432
+                ||!is_int($row['encrypted_bytes'])||$row['encrypted_bytes']<=0||$row['encrypted_bytes']>276824064
+                ||!is_int($row['files'])||$row['files']<0||$row['files']>4096||!is_int($row['recorded_at'])||$row['recorded_at']<=0)return false;
+        }
+        return true;
     }
     public static function siteBackupStatus(mixed $job,mixed $proof,array $session): array
     {
@@ -496,13 +528,23 @@ final class SiteDataJobs
             ||!is_string($proof)||!hash_equals(self::siteBackupProof($job,$session),$proof))throw new \DomainException();
         $reply=self::request('hosting.status',['id'=>$job]);$status=$reply['status']??null;$result=$reply['site_backup_result']??null;
         if($status==='done'){
+            $list=$reply['site_backup_inventory']??null;
+            if(self::validSiteBackupInventory($list))return ['status'=>'done','inventory'=>$list];
+            $verification=$reply['site_backup_verify_plan']??null;
+            if(is_array($verification)){
+                $verification+=['admitted_bytes'=>0,'operation'=>'verify'];
+                if(self::validSiteBackupPlan($verification))return ['status'=>'done','plan'=>$verification];
+            }
             $plan=$reply['site_backup_setup_plan']??null;
             if(is_array($plan))$plan+=['admitted_bytes'=>0];
             else {$plan=$reply['site_backup_plan']??null;if(is_array($plan))$plan+=['operation'=>'backup'];}
             if(self::validSiteBackupPlan($plan))return ['status'=>'done','plan'=>$plan];
-            if(in_array($result,['initialized','key-created','created'],true)&&is_string($reply['site_backup_site']??null)
+            if(in_array($result,['initialized','key-created','created','verified'],true)&&is_string($reply['site_backup_site']??null)
                 &&preg_match('/\A[a-z][a-z0-9-]{1,18}[a-z0-9]\z/D',$reply['site_backup_site'])===1){
-                if($result!=='created')return ['status'=>'done','result'=>$result,'site'=>$reply['site_backup_site']];
+                if($result==='verified'&&($reply['live_unchanged']??null)===true&&is_string($reply['archive_id']??null)
+                    &&preg_match('/\A[a-f0-9]{64}\z/D',$reply['archive_id'])===1)
+                    return ['status'=>'done','result'=>$result,'site'=>$reply['site_backup_site'],'archive'=>$reply['archive_id']];
+                if(in_array($result,['initialized','key-created'],true))return ['status'=>'done','result'=>$result,'site'=>$reply['site_backup_site']];
                 if(is_string($reply['archive_id']??null)&&preg_match('/\A[a-f0-9]{64}\z/D',$reply['archive_id'])===1
                     &&is_int($reply['files']??null)&&$reply['files']>=0&&$reply['files']<=4096
                     &&is_int($reply['bytes']??null)&&$reply['bytes']>=0&&$reply['bytes']<=33554432)

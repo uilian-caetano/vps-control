@@ -9,7 +9,7 @@ import contextlib,fcntl,os,stat
 from pathlib import Path
 
 LOCK=Path("/run/lock/vps-control-hosting-dispatch.lock")
-BACKUP_ACTIONS=frozenset(("backup-site-plan","backup-site-apply","backup-site-key-plan","backup-site-key-apply"))
+BACKUP_ACTIONS=frozenset(("backup-site-plan","backup-site-apply","backup-site-key-plan","backup-site-key-apply","backup-site-list","backup-site-verify-plan","backup-site-verify-apply"))
 
 def destination(params):
     if not isinstance(params,dict) or not isinstance(params.get("action"),str):
