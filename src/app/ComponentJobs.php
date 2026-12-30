@@ -160,6 +160,15 @@ final class ComponentJobs
             'sftp_ready'=>$value['sftp_ready'],'python_ready'=>$value['python_ready']];
     }
 
+    public static function preparationControls(array $overview,array $states): array
+    {
+        $enabled=($overview['available']??false)===true&&($overview['blocked']??true)===false
+            &&array_key_exists('pending_age',$overview)&&$overview['pending_age']===null;
+        return ['prepare'=>$enabled,
+            'sftp_smoke'=>$enabled&&($states['sftp-password']??null)==='Pacote instalado',
+            'python_smoke'=>$enabled&&($states['python']??null)==='Pacote instalado'];
+    }
+
     public static function validReviewFailure(mixed $reason): bool
     {
         return in_array($reason,['stale-plan','queue','window','qa-state','unknown'],true);

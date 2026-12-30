@@ -272,10 +272,20 @@ try {
     $dashboard = ob_get_clean();
     ensure(str_contains($dashboard, 'href="/admin" aria-current="page"') &&
         str_contains($dashboard, 'href="/sites"'), 'Menu da visão geral não renderizou.');
-    ensure(str_contains($dashboard,'components.maintenance-plan')&&str_contains($dashboard,'Verificar plano de pacotes')
-        &&str_contains($dashboard,'maintenancePoll'), 'Manutencao revisada ou polling ausente.');
-    ensure(str_contains($dashboard,'components.sftp-smoke')&&str_contains($dashboard,'Homologar SFTP (local)'), 'Ensaio SFTP separado ausente.');
-    ensure(str_contains($dashboard,'components.python-smoke')&&str_contains($dashboard,'Homologar Python (local)'), 'Ensaio Python separado ausente.');
+    // This fixture has no privileged agent. The dashboard must never expose
+    // mutation forms when maintenance state cannot be determined. Exercise
+    // each real render decision independently with synthetic snapshots.
+    ensure(str_contains($dashboard,'maintenancePoll')&&!str_contains($dashboard,'value="components.maintenance-plan"')
+        &&!str_contains($dashboard,'value="components.sftp-smoke"')&&!str_contains($dashboard,'value="components.python-smoke"'),
+        'Formularios de manutencao expostos sem estado confirmado.');
+    $installed=['sftp-password'=>'Pacote instalado','python'=>'Pacote instalado'];
+    $available=['available'=>true,'blocked'=>false,'pending_age'=>null];
+    $none=['prepare'=>false,'sftp_smoke'=>false,'python_smoke'=>false];
+    ensure(\VpsControl\ComponentJobs::preparationControls(['available'=>false],$installed)===$none,'Agente ausente nao bloqueou.');
+    ensure(\VpsControl\ComponentJobs::preparationControls(array_replace($available,['blocked'=>true]),$installed)===$none,'Revisao nao bloqueou.');
+    ensure(\VpsControl\ComponentJobs::preparationControls(array_replace($available,['pending_age'=>0]),$installed)===$none,'Fila nao bloqueou.');
+    ensure(\VpsControl\ComponentJobs::preparationControls($available,['sftp-password'=>'Pacote ausente','python'=>'Pacote ausente'])===['prepare'=>true,'sftp_smoke'=>false,'python_smoke'=>false],'Pacote ausente nao bloqueou ensaio.');
+    ensure(\VpsControl\ComponentJobs::preparationControls($available,$installed)===['prepare'=>true,'sftp_smoke'=>true,'python_smoke'=>true],'Componentes preparados nao liberaram os controles.');
     ensure(str_contains($dashboard,'Estado dos componentes de hospedagem')&&str_contains($dashboard,'SFTP por senha:'), 'Estado persistente de dependencias ausente.');
     ensure(str_contains($dashboard,'Verificar revisão administrativa'),'Diagnóstico de revisão ausente.');
     echo "OK inventário, unicidade, transação, migração e autenticação preservados.\n";

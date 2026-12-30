@@ -89,7 +89,7 @@ if ($job!==null):
 <?php
 require_once __DIR__.'/../app/DisplayTime.php';
 $overview=\VpsControl\ComponentJobs::overview();
-$canPrepare=($overview['available']??false)===true&&!$overview['blocked']&&$overview['pending_age']===null;
+$controls=\VpsControl\ComponentJobs::preparationControls($overview,$states);$canPrepare=$controls['prepare'];
 $reviewFailures=['stale-plan'=>'O diagnóstico mudou (por exemplo, após atualizar o painel). Verifique novamente antes de confirmar.',
     'queue'=>'Outra operação está na fila. Aguarde antes de confirmar.','window'=>'A atualização QA está próxima. Aguarde a conclusão.',
     'qa-state'=>'A atualização QA está em curso, desativada ou seu estado não foi comprovado.',
@@ -186,7 +186,7 @@ if ($maintenanceJob!==null):
 <?php if($canPrepare): ?>
 <h4>Homologar SFTP por senha na VPS de teste</h4>
 <p>Depois de preparar o pacote PAM, confirme este ensaio. Ele usa duas contas fictícias, testa chave e senha, isolamento, transferência e revogação. Exige nenhuma conta SFTP ativa; se tudo passar, libera o método por senha no painel, somente em loopback. Não abre acesso externo nem modifica SSH administrativo.</p>
-<?php if(($states['sftp-password']??null)==='Pacote instalado'): ?><form method="post" action="/admin">
+<?php if($controls['sftp_smoke']): ?><form method="post" action="/admin">
 <input type="hidden" name="csrf" value="<?= $token ?>"><input type="hidden" name="operation" value="components.sftp-smoke">
 <p><label><input type="checkbox" name="snapshot" value="yes" required> Possuo snapshot de recuperação.</label></p>
 <p><label><input type="checkbox" name="confirm" value="yes" required> Autorizo o ensaio isolado e a liberação por senha apenas se todos os testes passarem.</label></p>
@@ -194,7 +194,7 @@ if ($maintenanceJob!==null):
 </form><?php else: ?><p>Prepare primeiro o pacote PAM pelo plano de pacotes.</p><?php endif ?>
 <h4>Homologar hospedagem Python na VPS</h4>
 <p>Depois de preparar o inventário e os pacotes Python, o ensaio usa duas contas fictícias para testar WSGI e ASGI com systemd, UID, socket e dados privados. O cadastro Python só será liberado se o ensaio passar. Não publica endereços na internet.</p>
-<?php if(($states['python']??null)==='Pacote instalado'): ?><form method="post" action="/admin">
+<?php if($controls['python_smoke']): ?><form method="post" action="/admin">
 <input type="hidden" name="csrf" value="<?= $token ?>"><input type="hidden" name="operation" value="components.python-smoke">
 <p><label><input type="checkbox" name="snapshot" value="yes" required> Possuo snapshot de recuperação.</label></p>
 <p><label><input type="checkbox" name="confirm" value="yes" required> Autorizo o ensaio e a liberação do cadastro Python somente se todos os testes passarem.</label></p>
