@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Design CDNS e navegação por páginas — build 000290
+
+289 SHA ca0b2a4a65f2eddf3bbf584a9ae2f452702249ca aprovada nos seis fluxos CI. Jobs 163638587386 e 163638612878 comprovaram restauração autenticada real de PHP/SQLite, retenção de originais, retomada e recuperação parental após interrupção, preservando recusa de histórico inconclusivo, além da regressão SFTP. VPS 289 instalada automaticamente 20h22 BRT; painel autenticado e healthz/login289/teste HTTPS200 às 20h24. 290 aplica logo original CDNS em rendição otimizada, paleta observada, menu responsivo e páginas separadas para Componentes, Backups, Segurança e Configurações, preservando rotas e operações, CSP restrita e TOTP no login. Candidato CI; se instalado com rollback 289 a restauração PHP ativa passa a ter par compatível. Nenhuma operação real de restauração ou credencial executada. Prova visual real pendente.
+
 ## Isolamento dos cenários de homologação — build 000289
 
 288 recusada no CI real Fase04 jobs 163631575097 e 163631601473 antes da restauração, pois o teste anterior deixou propositalmente um journal de backup interrompido na fase quiescing. O inventário real aplicou a fronteira correta, recusando a ação. 289 comprova explicitamente essa recusa e separa, exclusivamente na fixture descartável sem rede, o journal sintético exato, com inode/recibo preservados fora do histórico descartável; a fixture subsequente usa a cópia criptografada anterior sem alteração. Nenhuma regra de produção relaxada e nenhuma operação real executada. CI pendente; VPS 287 preservada.

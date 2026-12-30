@@ -45,14 +45,25 @@ function html(string $text): string
 
 function panelNavigation(string $active): string
 {
-    $admin = $active === 'admin' ? ' aria-current="page"' : '';
-    $sites = $active === 'sites' ? ' aria-current="page"' : '';
-    return '<nav class="section-nav" aria-label="Menu principal">'
-        . '<a href="/admin"' . $admin . '>Visão geral</a>'
-         . '<a href="/sites"' . $sites . '>Sites</a>'
-        . '<a href="/sites?tab=domains">Domínios</a><a href="/sites?tab=files">Arquivos e bancos</a>'
-        . '<a href="/admin#componentes">Componentes</a><a href="/admin#seguranca">Segurança</a>'
-        . '<a href="/sites?tab=updates">Atualizações</a></nav>';
+    $items=['admin'=>['/admin','Visão geral'],'sites'=>['/sites','Sites'],
+        'domains'=>['/sites?tab=domains','Domínios e DNS'],'files'=>['/sites?tab=files','Arquivos e SFTP'],
+        'sqlite'=>['/sites?tab=sqlite','Bancos de dados'],'logs'=>['/sites?tab=logs','Logs'],
+        'components'=>['/admin?section=components','Componentes'],'backups'=>['/admin?section=backups','Backups'],
+        'security'=>['/admin?section=security','Segurança'],'settings'=>['/admin?section=settings','Configurações'],
+        'updates'=>['/sites?tab=updates','Atualizações']];
+    $nav='<nav class="section-nav" aria-label="Menu principal">';
+    foreach($items as $key=>$item)$nav.='<a href="'.$item[0].'"'.($active===$key?' aria-current="page"':'').'>'.$item[1].'</a>';
+    return $nav.'</nav>';
+}
+
+function adminSection(array $query): string
+{
+    foreach(['componentes','component_job','maintenance_job','maintenance_error','simular','redis_job','redis_error','maria_job','maria_error'] as $key)if(isset($query[$key]))return 'components';
+    if(isset($query['backup_job'])||isset($query['backup_error']))return 'backups';
+    if(isset($query['timezone_job'])||isset($query['timezone_error']))return 'settings';
+    if(isset($query['firewall']))return 'security';
+    $value=$query['section']??'admin';
+    return is_string($value)&&in_array($value,['admin','components','backups','security','settings'],true)?$value:'admin';
 }
 
 function loginForm(string $csrf, bool $failed = false): void
@@ -62,8 +73,9 @@ function loginForm(string $csrf, bool $failed = false): void
         http_response_code(401);
     }
     $nonce = base64_encode(random_bytes(18));
-    header("Content-Security-Policy: default-src 'none'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'; style-src 'nonce-$nonce'");
+    header("Content-Security-Policy: default-src 'none'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'; img-src data:; style-src 'nonce-$nonce'");
     $style = authAppearance($nonce);
+    $brand = panelBrand();
     $release = html(panelReleaseLabel());
     $token = html($csrf);
     $message = $failed ? '<p role="alert">Usuário ou senha incorretos.</p>' : '';
@@ -71,7 +83,7 @@ function loginForm(string $csrf, bool $failed = false): void
 <!doctype html>
 <html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Entrar no VPS Control</title>$style
-<main><div class="brand"><span>▰</span> VPS Control</div><h1>Entrar no VPS Control</h1>
+<main><div class="brand">$brand</div><h1>Entrar no VPS Control</h1>
 <p>Administração segura do seu servidor.</p>
 $message
 <form method="post" action="/login">
@@ -97,10 +109,11 @@ function adminPage(array $session, bool $refresh): void
         dashboardContent($range);
         return;
     }
+    $section=adminSection($_GET);
     $name = html($session['username']);
     $token = html($session['csrf_token']);
     $nonce = base64_encode(random_bytes(18));
-    header("Content-Security-Policy: default-src 'none'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'; "
+    header("Content-Security-Policy: default-src 'none'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'; img-src data:; "
         . "style-src 'nonce-$nonce'; script-src 'nonce-$nonce'; connect-src 'self'");
     require __DIR__ . '/../resources/admin.php';
 }
@@ -110,8 +123,7 @@ function sitesPage(PDO $database, array $session, ?string $message = null, int $
     http_response_code($status);
     header('Content-Type: text/html; charset=UTF-8');
     $nonce=base64_encode(random_bytes(18));
-    header("Content-Security-Policy: default-src 'none'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'; style-src 'nonce-$nonce'; script-src 'nonce-$nonce'; connect-src 'self'");
-    $navigation=panelNavigation('sites');
+    header("Content-Security-Policy: default-src 'none'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'; img-src data:; style-src 'nonce-$nonce'; script-src 'nonce-$nonce'; connect-src 'self'");
     header('Cache-Control: no-store');
     $tab=$_GET['tab']??'sites';
     if (!is_string($tab)||!in_array($tab,['sites','domains','files','sqlite','logs','sftp','python','cloudflare','updates','backups'],true)) $tab='sites';
@@ -127,6 +139,7 @@ function sitesPage(PDO $database, array $session, ?string $message = null, int $
     elseif ($operation==='data.submit') $tab=in_array($_POST['kind']??null,['files','sqlite','logs'],true)?$_POST['kind']:'files';
     elseif ($operation==='hosting.submit'&&in_array($_POST['action']??null,['dns-configure','dns-zone-configure','dns-zone-enable'],true)) $tab='cloudflare';
     elseif ($operation==='hosting.submit'||$operation==='site.add'||(isset($_GET['hosting_job'])&&$tab!=='cloudflare')) $tab='sites';
+    $navigation=panelNavigation(match($tab){'domains','cloudflare'=>'domains','files','sftp'=>'files','sqlite'=>'sqlite','logs'=>'logs','backups'=>'backups','updates'=>'updates',default=>'sites'});
     header('X-Sites-Panel: '.$tab);
     require_once __DIR__.'/../app/SiteDataJobs.php';
     require_once __DIR__.'/../resources/site_data.php';
@@ -143,8 +156,9 @@ function mfaForm(array $challenge, ?string $secret, bool $failed = false): void
     $message = $failed ? '<p role="alert">Código inválido, expirado ou já usado.</p>' : '';
     $title = $secret === null ? 'Confirmar segundo fator' : 'Configurar autenticador';
     $nonce = base64_encode(random_bytes(18));
-    header("Content-Security-Policy: default-src 'none'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'; script-src 'nonce-$nonce'; style-src 'nonce-$nonce'");
+    header("Content-Security-Policy: default-src 'none'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'; img-src data:; script-src 'nonce-$nonce'; style-src 'nonce-$nonce'");
     $style = authAppearance($nonce);
+    $brand = panelBrand();
     $release = html(panelReleaseLabel());
     $setup = '';
     $recovery = '';
@@ -197,7 +211,7 @@ HTML;
     echo <<<HTML
 <!doctype html>
 <html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>$title</title>$style<main><div class="brand"><span>▰</span> VPS Control</div><h1>$title</h1>
+<title>$title</title>$style<main><div class="brand">$brand</div><h1>$title</h1>
 $message
 $setup
 <form method="post" action="/mfa">
@@ -214,8 +228,9 @@ function recoveryCodesPage(array $codes): void
 {
     header('Content-Type: text/html; charset=UTF-8');
     $nonce = base64_encode(random_bytes(18));
-    header("Content-Security-Policy: default-src 'none'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'; style-src 'nonce-$nonce'");
+    header("Content-Security-Policy: default-src 'none'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'; img-src data:; style-src 'nonce-$nonce'");
     $style = authAppearance($nonce);
+    $brand = panelBrand();
     $list = '';
     foreach ($codes as $code) {
         $list .= '<li><code>' . html($code) . '</code></li>';
@@ -223,7 +238,7 @@ function recoveryCodesPage(array $codes): void
     echo <<<HTML
 <!doctype html>
 <html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Códigos de recuperação</title>$style<main><h1>Códigos de recuperação</h1>
+<title>Códigos de recuperação</title>$style<main><div class="brand">$brand</div><h1>Códigos de recuperação</h1>
 <p>Guarde estes códigos em local seguro. Cada código pode ser usado uma vez e esta é a única exibição deste conjunto.</p>
 <ul>$list</ul><p><a href="/admin">Voltar à administração</a></p></main></html>
 HTML;

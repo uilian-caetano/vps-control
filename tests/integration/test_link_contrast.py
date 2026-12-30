@@ -13,10 +13,10 @@ class LinkContrast(unittest.TestCase):
     def test_palette(self):
         for name in ("sites.php","admin.php","auth_style.php"):
             css=(ROOT/"src/resources"/name).read_text(encoding="utf-8")
-            for color in ("#174a78","#5b3d88","#9bd7ff","#d2c1ff"):
+            for color in (("#174a78" if name=="auth_style.php" else "#125eae"),"#5b3d88","#9bd7ff","#d2c1ff"):
                 self.assertIn(color,css,name)
             self.assertIn("a:visited",css,name)
-        for palette,backgrounds in ((("#174a78","#5b3d88"),("#ffffff","#eef3f8","#f1f5f9","#e2e9f1")),
+        for palette,backgrounds in ((("#174a78","#125eae","#5b3d88"),("#ffffff","#eef3f8","#f1f5f9","#e2e9f1")),
                                     (("#9bd7ff","#d2c1ff"),("#101b29","#192b3e","#25384d"))):
             for foreground in palette:
                 for background in backgrounds:

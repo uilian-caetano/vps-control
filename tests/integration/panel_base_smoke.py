@@ -46,6 +46,7 @@ FILES = (
     "src/app/Capacity.php", "src/app/Dashboard.php",
     "src/resources/admin.php",
     "src/resources/auth_style.php",
+    "src/resources/cdns-logo.webp",
     "src/app/AdminBoundary.php",
     "src/app/ComponentJobs.php",
     "src/app/SiteDataJobs.php",
@@ -263,7 +264,9 @@ def auth_flow(port, tls, username, password, app, database, mfa_key):
 
     def login(secret_password=password, test_rejection=False):
         status, body, headers = request("/login")
-        require(status == 200, "formulário de login indisponível em HTTPS")
+        require(status == 200 and 'alt="CDNS"' in body and 'data:image/webp;base64,' in body
+                and "img-src data:" in headers.get("content-security-policy",""),
+                "formulário HTTPS, logo ou CSP indisponível")
         anonymous = get_cookie(headers).value
         fields = {"username": username, "password": secret_password, "csrf": csrf_token(body)}
         if test_rejection:
@@ -273,7 +276,8 @@ def auth_flow(port, tls, username, password, app, database, mfa_key):
             require(request("/login", "POST", anonymous, wrong_password)[0] == 401, "login aceitou senha inválida")
         status, initial_mfa, headers = request("/login", "POST", anonymous, fields)
         require(status == 200 and headers.get("content-location") == "/mfa"
-                and 'autocomplete="one-time-code"' in initial_mfa and 'action="/mfa"' in initial_mfa,
+                and 'autocomplete="one-time-code"' in initial_mfa and 'action="/mfa"' in initial_mfa
+                and 'data:image/webp;base64,' in initial_mfa and "img-src data:" in headers.get("content-security-policy",""),
                 "senha válida não exibiu desafio de MFA diretamente")
         pending = get_cookie(headers).value
         require(pending != anonymous, "ID da pré-sessão foi reutilizado")

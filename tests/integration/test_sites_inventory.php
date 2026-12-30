@@ -117,6 +117,11 @@ try {
     $qa=\VpsControl\SiteDataJobs::qaEnvelope('github_pat_'.str_repeat('A',50),$testPublic);
     ensure($qa['action']==='configure'&&strlen($qa['ciphertext'])===512,'Envelope QA inválido.');
     $sha=str_repeat('a',40);
+    ensure(adminSection([])==='admin'&&adminSection(['section'=>'components'])==='components','Navegação admin divergente.');
+    ensure(adminSection(['maintenance_job'=>'synthetic'])==='components'&&adminSection(['backup_job'=>'synthetic'])==='backups'&&adminSection(['timezone_job'=>'synthetic'])==='settings','Redirecionamento de status divergente.');
+    ensure(adminSection(['section'=>'../../etc'])==='admin','Seção arbitrária aceita.');
+    ensure(adminSection(['maria_job'=>'x'])==='components'&&adminSection(['componentes'=>'1'])==='components'&&adminSection(['firewall'=>'1'])==='security','Rota legada perdida.');
+    ensure(str_contains(panelBrand(),'data:image/webp;base64,')&&str_contains(panelBrand(),'alt="CDNS"'),'Logo CDNS ausente.');
     $bk=['status'=>'recent','timer_ready'=>true,'count'=>2,'latest_at'=>1000,'latest_bytes'=>10,'last_service_at'=>1010];
     ensure(\VpsControl\SiteDataJobs::validBackupStatus($bk),'Backup status inválido.');
     ensure(!\VpsControl\SiteDataJobs::validBackupStatus(array_replace($bk,['key'=>'unexpected'])),'Status backup expõe chave.');
@@ -343,16 +348,24 @@ try {
     $token = 'synthetic-csrf';
     $nonce = 'synthetic-nonce';
     $range = '1h';
+    $section = 'admin';
     ob_start();
     require __DIR__ . '/../../src/resources/admin.php';
     $dashboard = ob_get_clean();
     ensure(str_contains($dashboard, 'href="/admin" aria-current="page"') &&
         str_contains($dashboard, 'href="/sites"'), 'Menu da visão geral não renderizou.');
-    // This fixture has no privileged agent. The dashboard must never expose
+    ensure(!str_contains($dashboard,'Componentes · Instalar recursos')&&str_contains($dashboard,'id="metrics"'),'Visão geral deve concentrar métricas.');
+    $section='components'; ob_start(); require __DIR__ . '/../../src/resources/admin.php'; $componentsPage=ob_get_clean();
+    ensure(str_contains($componentsPage,'href="/admin?section=components" aria-current="page"')&&!str_contains($componentsPage,'id="metrics"'),'Página de componentes separada ausente.');
+    foreach(['backups'=>'Backups do painel','security'=>'Segurança da conta','settings'=>'Fuso horário do servidor'] as $section=>$label) {
+        ob_start(); require __DIR__ . '/../../src/resources/admin.php'; $page=ob_get_clean();
+        ensure(str_contains($page,$label)&&!str_contains($page,'Componentes · Instalar recursos')&&str_contains($page,'aria-current="page"'),'Seção separada não renderizou.');
+    }
+    // This fixture has no privileged agent. The components page must never expose
     // mutation forms when maintenance state cannot be determined. Exercise
     // each real render decision independently with synthetic snapshots.
-    ensure(str_contains($dashboard,'maintenancePoll')&&!str_contains($dashboard,'value="components.maintenance-plan"')
-        &&!str_contains($dashboard,'value="components.sftp-smoke"')&&!str_contains($dashboard,'value="components.python-smoke"'),
+    ensure(str_contains($componentsPage,'maintenancePoll')&&!str_contains($componentsPage,'value="components.maintenance-plan"')
+        &&!str_contains($componentsPage,'value="components.sftp-smoke"')&&!str_contains($componentsPage,'value="components.python-smoke"'),
         'Formularios de manutencao expostos sem estado confirmado.');
     $installed=['sftp-password'=>'Pacote instalado','python'=>'Pacote instalado'];
     $available=['available'=>true,'blocked'=>false,'pending_age'=>null];
@@ -372,9 +385,9 @@ try {
     ensure($next('python',['available'=>false],$absent)==='unavailable','Agente ausente libera instalacao.');
     ensure($next('sftp-password',$available,[])==='unavailable','Estado desconhecido libera instalacao.');
     ensure($next('python',array_replace($available,['last'=>['python'=>['status'=>'plan']]]),$absent)==='resume-plan','Plano anterior nao reutilizado.');
-    ensure(str_contains($dashboard,'Componentes · Instalar recursos')&&str_contains($dashboard,'Simulação de capacidade (avançado)'),'Fluxo simplificado ausente.');
-    ensure(str_contains($dashboard,'Estado dos componentes de hospedagem')&&str_contains($dashboard,'SFTP por senha:'), 'Estado persistente de dependencias ausente.');
-    ensure(str_contains($dashboard,'Verificar revisão administrativa'),'Diagnóstico de revisão ausente.');
+    ensure(str_contains($componentsPage,'Componentes · Instalar recursos')&&str_contains($componentsPage,'Simulação de capacidade (avançado)'),'Fluxo simplificado ausente.');
+    ensure(str_contains($componentsPage,'Estado dos componentes de hospedagem')&&str_contains($componentsPage,'SFTP por senha:'), 'Estado persistente de dependencias ausente.');
+    ensure(str_contains($componentsPage,'Verificar revisão administrativa'),'Diagnóstico de revisão ausente.');
     echo "OK inventário, unicidade, transação, migração e autenticação preservados.\n";
 } finally {
     unset($db);
