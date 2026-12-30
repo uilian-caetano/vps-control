@@ -22,3 +22,5 @@ Build 257 recusada no CI Fase 04 (systemd): arquivo candidato pertencente ao UID
 260 ativa 13h26:16, cinco CI aprovados, Fase04 job163395019917 despacho real, site original preservado e captura subsequente. 261 prepara backup ativo PHP com manutenção exata e retomada; prova CI pendente, sem rota real.
 
 261 CI Fase04 real job163406924266 recusou manutenção após Nginx/FPM alteração por nome local http colidindo com import http.client. Plano e dispatcher nativo Certbot passaram. 262 corrige colisão e prova staging ainda ausente após falha de pausa, mantendo retomada única; teste HTTP dedicado. Nenhuma permissão ampliada. VPS permanece 260 até CI aprovado.
+
+262 recusada Fase04 real job163408647594: resposta 503 ainda não comprovada logo após reload assíncrono, runtime anterior comprovadamente retomado e nenhuma captura. 263 adiciona janela limitada de convergência e cabeçalho exato por site, sem aceitar resposta genérica ou ampliar privilégios.

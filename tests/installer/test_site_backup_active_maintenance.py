@@ -33,8 +33,18 @@ class ProbeTests(unittest.TestCase):
         from unittest.mock import patch,MagicMock
         from site_backup_active_runtime import maintenance_health
         raw=MagicMock();raw.__enter__.return_value=raw
-        reply=MagicMock();reply.status=503;reply.getheader.return_value="60"
-        value={"addresses":["8.8.8.8"],"domains":["demo.example.net"],"tls":None}
+        reply=MagicMock();reply.status=503;reply.getheader.side_effect=lambda name:{"Retry-After":"60","X-CDNS-Maintenance":"demo"}.get(name)
+        value={"slug":"demo","addresses":["8.8.8.8"],"domains":["demo.example.net"],"tls":None}
         with patch("socket.create_connection",return_value=raw),patch("http.client.HTTPResponse",return_value=reply):
             self.assertTrue(maintenance_health(value))
             raw.sendall.assert_called_once()
+
+    def test_reload_converges_before_capture(self):
+        from unittest.mock import patch,MagicMock
+        from site_backup_active_runtime import maintenance_health
+        raw=MagicMock();raw.__enter__.return_value=raw
+        old=MagicMock();old.status=200;old.getheader.return_value=None
+        new=MagicMock();new.status=503;new.getheader.side_effect=lambda name:{"Retry-After":"60","X-CDNS-Maintenance":"demo"}.get(name)
+        value={"slug":"demo","addresses":["8.8.8.8"],"domains":["demo.example.net"],"tls":None}
+        with patch("socket.create_connection",return_value=raw),patch("http.client.HTTPResponse",side_effect=[old,new]),patch("time.sleep"):
+            self.assertTrue(maintenance_health(value));self.assertEqual(raw.sendall.call_count,2)

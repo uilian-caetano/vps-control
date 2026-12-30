@@ -68,22 +68,34 @@ def published_runtime_health(slug,http):
 
 def maintenance_health(http):
     import hashlib,ipaddress
-    from http.client import HTTPResponse
+    from http.client import HTTPResponse,HTTPException
     families={ipaddress.ip_address(x).version for x in http["addresses"]}
     hosts=(["127.0.0.1"] if 4 in families else [])+(["::1"] if 6 in families else [])
     tls=http["tls"];cert=verify_certificate(tls) if tls is not None else None
+    # systemctl reload acknowledges signalling, not completion of the
+    # graceful Nginx worker switch. Allow a bounded convergence window.
+    deadline=time.monotonic()+15
     for secure in ((False,True) if tls is not None else (False,)):
         for host in hosts:
             for domain in http["domains"]:
-                with socket.create_connection((host,443 if secure else 80),timeout=3) as raw:
-                    connection=ssl.create_default_context().wrap_socket(raw,server_hostname=domain) if secure else raw
+                last_status=None;last_retry=False;last_identity=False
+                while True:
                     try:
-                        if secure:require(hashlib.sha256(connection.getpeercert(binary_form=True)).digest()==cert,"TLS de manutenção diverge")
-                        connection.sendall(("HEAD /.__cdns_maintenance_probe HTTP/1.1\r\nHost: "+domain+"\r\nConnection: close\r\n\r\n").encode("ascii"))
-                        response=HTTPResponse(connection,method="HEAD");response.begin()
-                        require(response.status==503 and response.getheader("Retry-After")=="60","resposta de manutenção divergente")
-                    finally:
-                        if secure:connection.close()
+                        with socket.create_connection((host,443 if secure else 80),timeout=3) as raw:
+                            connection=ssl.create_default_context().wrap_socket(raw,server_hostname=domain) if secure else raw
+                            try:
+                                if secure:require(hashlib.sha256(connection.getpeercert(binary_form=True)).digest()==cert,"TLS de manutenção diverge")
+                                connection.sendall(("HEAD /.__cdns_maintenance_probe HTTP/1.1\r\nHost: "+domain+"\r\nConnection: close\r\n\r\n").encode("ascii"))
+                                response=HTTPResponse(connection,method="HEAD");response.begin()
+                                last_status=response.status;last_retry=response.getheader("Retry-After")=="60"
+                                last_identity=response.getheader("X-CDNS-Maintenance")==http["slug"]
+                                if last_status==503 and last_retry and last_identity:break
+                            finally:
+                                if secure:connection.close()
+                    except (OSError,HTTPException):pass
+                    require(time.monotonic()<deadline,
+                            "manutenção não convergiu: status="+str(last_status)+" retry="+str(last_retry)+" identidade="+str(last_identity))
+                    time.sleep(.25)
     return True
 
 class ActiveRuntime(Runtime):

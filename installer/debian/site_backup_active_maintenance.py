@@ -27,7 +27,7 @@ def render(slug,names,ips,tls):
                 lineage="/etc/letsencrypt/live/vps-control-"+slug
                 rows.extend([f"    ssl_certificate {lineage}/fullchain.pem;",f"    ssl_certificate_key {lineage}/privkey.pem;",
                              "    ssl_protocols TLSv1.2 TLSv1.3;"])
-            rows.extend([f"    server_name {name};","    server_tokens off;","    add_header Retry-After 60 always;",
+            rows.extend([f"    server_name {name};","    server_tokens off;","    add_header Retry-After 60 always;",f"    add_header X-CDNS-Maintenance {slug} always;",
                          "    default_type text/plain;","    return 503 'Manutencao temporaria';","}"])
             result.append("\n".join(rows)+"\n")
     return "\n".join(result).encode("ascii")
