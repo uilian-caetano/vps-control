@@ -26,6 +26,15 @@ class Tests(unittest.TestCase):
         with self.assertRaises(TransactionError):self.proof()
         p.unlink();p.symlink_to('/etc/alternatives/my.cnf');self.path(VENDOR).chmod(0o666)
         with self.assertRaises(TransactionError):self.proof()
+    def test_exact_candidate_does_not_change_vendor_digest(self):
+        from site_mariadb_contract import CONFIG as MANAGED
+        from site_mariadb_host_transaction import CONFIG as BODY
+        original=self.proof()
+        p=self.path(Path(MANAGED));p.write_text(BODY);p.chmod(0o644)
+        with self.assertRaises(TransactionError):self.proof()
+        self.assertEqual(original,tree_proof(self.allowed,base=self.base,owner=os.geteuid(),candidate=True))
+        p.write_text('external')
+        with self.assertRaises(TransactionError):tree_proof(self.allowed,base=self.base,owner=os.geteuid(),candidate=True)
     def test_generated_legacy_client_config_restricted(self):
         p=self.path(CONFIG/'debian.cnf')
         p.write_text('[client]\nhost=localhost\nuser=root\n[mysql_upgrade]\nhost=localhost\nuser=root\n');p.chmod(0o600)

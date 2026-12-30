@@ -26,13 +26,13 @@ class Tests(unittest.TestCase):
         self.assertEqual((self.data/'persistent').read_bytes(),b'preserve')
     def test_preexisting_empty_dirs_are_preserved(self):
         self.assets.paths['root'].mkdir(mode=0o700)
-        self.assets.paths['unitdir'].mkdir(mode=0o755)
+        sentinel=self.assets.paths['unitdir']/'other.service';sentinel.write_text('preserve')
         self.assets.prepare(fresh_verified=True)
         self.assets.rollback(service_stopped=True)
         self.assertTrue(self.assets.paths['root'].is_dir())
         self.assertTrue(self.assets.paths['unitdir'].is_dir())
         self.assertFalse(list(self.assets.paths['root'].iterdir()))
-        self.assertFalse(list(self.assets.paths['unitdir'].iterdir()))
+        self.assertEqual(sentinel.read_text(),'preserve')
     def test_unrecorded_directory_after_interruption_not_adopted(self):
         self.assets.preflight()
         self.assets._record({'version':1,'job':self.assets.job,'created':{},'prior_dirs':{'root':None,'unitdir':None},'phase':'preparing'},initial=True)

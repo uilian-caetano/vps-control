@@ -10,7 +10,7 @@ from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[2]/'installer/debian'))
 from site_specs import SiteSpec
 from site_optional_database_plan import MariaDBPlan,RedisPlan,MARIADB_SOCKET
-from site_mariadb_contract import host_queries,tenant_queries,verify_host_sql,verify_tenant
+from site_mariadb_contract import host_queries,tenant_queries,verify_host_sql,verify_tenant,CONFIG as MANAGED_CONFIG,SERVICE,service_drop_in,host_config
 from site_mariadb_inventory import baseline,tenant_record,verify_inventory
 from site_mariadb_runtime import verify_socket
 from site_mariadb_vendor import prove_vendor
@@ -214,6 +214,26 @@ def smoke():
         raise
     require(proof['entries']>0 and len(proof['sha256'])==64,'vendor package identity missing')
     print('OK packaged MariaDB configuration proof (read-only).',flush=True)
+    # Disposable package fixture only: verify dedicated unit syntax and
+    # effective options of exact candidate configuration without startup.
+    cfg=Path(MANAGED_CONFIG);require(not os.path.lexists(cfg),'unexpected fixture config')
+    body=host_config(MariaDBPlan(SiteSpec('dbproof','dbproof.example.net'))).encode('ascii')
+    with cfg.open('xb') as stream:stream.write(body)
+    cfg.chmod(0o644)
+    try:
+        require(prove_vendor(candidate=True)==proof,'vendor candidate altered package identity')
+        options=run('/usr/sbin/mariadbd','--defaults-file=/etc/mysql/mariadb.cnf','--print-defaults').stdout.split()
+        require('--skip-networking' in options and '--socket='+MARIADB_SOCKET in options
+                and '--max_connections=25' in options and '--local_infile=0' in options,
+                'dedicated candidate effective options missing')
+        with tempfile.TemporaryDirectory(prefix='cdns-unit-',dir='/run') as name:
+            path=Path(name)/SERVICE;path.write_text(service_drop_in())
+            run('/usr/bin/systemd-analyze','verify','--man=no',str(path),timeout=25)
+        print('OK dedicated MariaDB unit syntax and package configuration (no service start).',flush=True)
+    finally:
+        require(cfg.is_file() and not cfg.is_symlink() and cfg.read_bytes()==body,'fixture candidate changed')
+        cfg.unlink()
+    require(prove_vendor()==proof,'vendor proof after fixture candidate mismatch')
     a=SiteSpec('dbproofa','dbproofa.test',local=True);b=SiteSpec('dbproofb','dbproofb.test',local=True)
     with ExitStack() as stack:
         directory=Path(stack.enter_context(tempfile.TemporaryDirectory(prefix='cdns-db-proof-',dir='/run')))

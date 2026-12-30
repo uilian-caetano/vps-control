@@ -40,12 +40,11 @@ class Assets:
         require(not os.path.lexists(self.receipt),'transação anterior MariaDB exige revisão')
         for name in ('config','dropin','tenants','host'):
             require(not os.path.lexists(self.paths[name]),'recurso MariaDB pré-existente')
-        for name in ('unitdir','root'):
-            path=self.paths[name]
-            self.secure_parent(path)
-            if os.path.lexists(path):
-                directory(path,private=name=='root')
-                require(not any(path.iterdir()),'diretório MariaDB pré-existente não vazio')
+        self.secure_parent(self.paths['dropin']);directory(self.paths['unitdir'])
+        path=self.paths['root'];self.secure_parent(path)
+        if os.path.lexists(path):
+            directory(path,private=True)
+            require(not any(path.iterdir()),'diretório MariaDB pré-existente não vazio')
         self.secure_parent(self.paths['config'])
         return True
 
@@ -55,7 +54,7 @@ class Assets:
     def read(self):
         value=read_record(self.receipt)
         require(set(value)=={'version','job','created','prior_dirs','phase'} and type(value['version']) is int and value['version']==1 and value['job']==self.job
-                and type(value['created']) is dict and set(value['created'])<=set(self.paths)
+                and type(value['created']) is dict and set(value['created'])<=set(self.paths)-{'unitdir'}
                 and type(value['prior_dirs']) is dict and set(value['prior_dirs'])=={'root','unitdir'},'diário de ativos divergente')
         def valid(v):
             return type(v) is dict and set(v)=={'device','inode','mode'} and all(type(x) is int and x>=0 for x in v.values())
@@ -81,10 +80,10 @@ class Assets:
         prior={name:inode(self.paths[name]) if os.path.lexists(self.paths[name]) else None for name in ('root','unitdir')}
         row={'version':1,'job':self.job,'created':{},'prior_dirs':prior,'phase':'preparing'}
         self._record(row,initial=True)
-        for name,mode in (('root',0o700),('unitdir',0o755)):
-            path=self.paths[name]
-            if prior[name] is None:self._add(row,name,mode=mode)
-            else:require(inode(path)==prior[name] and not any(path.iterdir()),'diretório candidato mudou')
+        path=self.paths['root']
+        if prior['root'] is None:self._add(row,'root',mode=0o700)
+        else:require(inode(path)==prior['root'] and not any(path.iterdir()),'diretório candidato mudou')
+        require(prior['unitdir'] is not None and inode(self.paths['unitdir'])==prior['unitdir'],'diretório systemd mudou')
         self._add(row,'tenants',mode=0o700)
         for name in ('config','dropin'):
             self._add(row,name,self.contents[name],mode=0o644)
@@ -120,6 +119,15 @@ class Assets:
         require(not any(self.paths['tenants'].iterdir()),'inventário inicial MariaDB não vazio')
         return True
 
+    def prove_for_stop(self):
+        row=self.read()
+        require(row['phase'] in ('prepared','committing','committed') and {'config','dropin','tenants'}<=set(row['created']),
+                'ativos candidato não comprovados')
+        self._prove_prior(row)
+        for name in row['created']:self._prove(name,row)
+        require(not any(self.paths['tenants'].iterdir()),'tenant inesperado exige revisão')
+        return True
+
     def commit_host(self,marker,*,proved=False):
         require(proved is True and self.prove_prepared(),'host MariaDB não comprovado')
         require(type(marker) is dict and set(marker)=={'version','status','baseline'}
@@ -142,18 +150,18 @@ class Assets:
         if 'host' in created:
             require(expected_marker is not None and read_record(self.paths['host'])==expected_marker,
                     'marcador host alterado')
-        for parent,children in (('root',{'tenants','host'}),('unitdir',{'dropin'}),('tenants',set())):
+        for parent,children in (('root',{'tenants','host'}),('tenants',set())):
             path=self.paths[parent]
             if os.path.lexists(path):
                 directory(path,private=parent!='unitdir')
                 expected={self.paths[x].name for x in children&created}
                 require({entry.name for entry in path.iterdir()}==expected,'diretório candidato alterado')
         row['phase']='rolling-back';self._record(row)
-        for name in ('host','config','dropin','tenants','unitdir','root'):
+        for name in ('host','config','dropin','tenants','root'):
             if name not in created:continue
             self._prove(name,row)
             path=self.paths[name]
-            if name in ('tenants','unitdir','root'):path.rmdir()
+            if name in ('tenants','root'):path.rmdir()
             else:path.unlink()
             sync_directory(path.parent)
             del row['created'][name];self._record(row)

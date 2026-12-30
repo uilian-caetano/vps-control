@@ -62,7 +62,7 @@ def generated_client_config(data):
             'configuração gerada MariaDB divergente')
     return True
 
-def tree_proof(allowed,*,base=Path('/'),owner=0):
+def tree_proof(allowed,*,base=Path('/'),owner=0,candidate=False):
     """Alternate base and owner used only for isolated filesystem fixtures."""
     root=Path(base)
     require(root.is_absolute() and root.resolve()==root and type(allowed) is set and len(allowed)<=16384,
@@ -80,8 +80,11 @@ def tree_proof(allowed,*,base=Path('/'),owner=0):
             p,i=metadata(parent)
             require(stat.S_ISDIR(i.st_mode) and p.resolve()==p,'diretório de configuração não canônico')
     def file(relative):
+        from site_mariadb_contract import CONFIG as candidate_path
+        from site_mariadb_host_transaction import CONFIG as managed_body
+        managed=candidate is True and relative==Path(candidate_path)
         generated=relative==CONFIG/'debian.cnf'
-        require(relative in allowed or generated,'arquivo MariaDB fora do pacote')
+        require(relative in allowed or generated or managed,'arquivo MariaDB fora do pacote')
         p,i=metadata(relative)
         if generated:require(stat.S_IMODE(i.st_mode)==0o600 and i.st_size<=4096,'configuração gerada MariaDB insegura')
         require(stat.S_ISREG(i.st_mode) and i.st_nlink==1 and 0<i.st_size<=MAX_FILE,
@@ -92,6 +95,10 @@ def tree_proof(allowed,*,base=Path('/'),owner=0):
             require(stable(before)==stable(i),'arquivo MariaDB mudou')
             with os.fdopen(os.dup(fd),'rb') as handle:data=handle.read(MAX_FILE+1)
             after=os.fstat(fd);require(len(data)==i.st_size and stable(before)==stable(after),'arquivo MariaDB mudou')
+            if managed:
+                expected=managed_body.encode('ascii')
+                require(data==expected and stat.S_IMODE(i.st_mode)==0o644,'configuração candidata MariaDB mudou')
+                return
             if generated:require(generated_client_config(data),'configuração gerada MariaDB divergente')
             rows.append([str(relative),'file',stat.S_IMODE(i.st_mode),hashlib.sha256(data).hexdigest()])
         finally:os.close(fd)
@@ -124,6 +131,6 @@ def tree_proof(allowed,*,base=Path('/'),owner=0):
             'configuração principal MariaDB não comprovada')
     return {'entries':len(rows),'sha256':hash_value(rows)}
 
-def prove_vendor(*,inventory=package_paths,unchanged=package_unmodified,proof=tree_proof):
+def prove_vendor(*,inventory=package_paths,unchanged=package_unmodified,proof=tree_proof,candidate=False):
     require(os.geteuid()==0 and unchanged() is True,'pacotes MariaDB não comprovados')
-    return proof(inventory())
+    return proof(inventory(),candidate=candidate)

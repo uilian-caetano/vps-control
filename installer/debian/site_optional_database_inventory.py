@@ -18,7 +18,7 @@ RUN=Path('/run')
 ENV={'PATH':'/usr/sbin:/usr/bin:/sbin:/bin','LC_ALL':'C.UTF-8'}
 NAME=re.compile(r'vps-redis-[a-z][a-z0-9-]{1,18}[a-z0-9]\.service\Z')
 SLUG=re.compile(r'[a-z][a-z0-9-]{1,18}[a-z0-9]\Z')
-STOCK=('redis-server.service','redis.service','mariadb.service','mysql.service','mariadb.socket','mysql.socket')
+STOCK=('redis-server.service','redis.service','mariadb.service','mysql.service','mariadb.socket','mysql.socket','mysqld.service','mysqld.socket')
 
 def digest(body):return hashlib.sha256(body.encode('ascii')).hexdigest()
 
@@ -30,7 +30,7 @@ def record_for(target,identity):
             'config_sha256':digest(plan.redis_config()),'unit_sha256':digest(plan.service()),'memory_mib':REDIS_MEMORY}
 
 def unit(name):
-    require(name in STOCK or NAME.fullmatch(name),'unidade de banco invalida')
+    require(name in STOCK or name=='vps-control-mariadb.service' or NAME.fullmatch(name),'unidade de banco invalida')
     options=('LoadState','ActiveState','UnitFileState','FragmentPath','DropInPaths','MemoryMax')
     result=subprocess.run(['/usr/bin/systemctl','show',*[f'--property={x}' for x in options],name],
                           capture_output=True,text=True,timeout=10,env=ENV)

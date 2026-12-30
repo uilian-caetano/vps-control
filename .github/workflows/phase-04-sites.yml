@@ -152,7 +152,7 @@ jobs:
             printf '#!/bin/sh\nexit 101\n' > /usr/sbin/policy-rc.d
             chmod 0755 /usr/sbin/policy-rc.d
           fi
-          apt-get install -y --no-install-recommends ca-certificates git passwd python3 mariadb-server mariadb-client redis-server redis-tools php8.4-cli php8.4-mysql
+          apt-get install -y --no-install-recommends ca-certificates git passwd python3 systemd mariadb-server mariadb-client redis-server redis-tools php8.4-cli php8.4-mysql
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
         with:
           persist-credentials: false

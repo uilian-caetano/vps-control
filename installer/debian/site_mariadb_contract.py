@@ -6,9 +6,9 @@ validated tenant identities. MariaDB activation is not supported on Lite.
 import re
 from site_optional_database_plan import MariaDBPlan,MARIADB_MEMORY,MARIADB_SOCKET,PRIVILEGES
 
-SERVICE='mariadb.service'
+SERVICE='vps-control-mariadb.service'
 CONFIG='/etc/mysql/mariadb.conf.d/99-vps-control-socket.cnf'
-DROP_IN='/etc/systemd/system/mariadb.service.d/99-vps-control-memory.conf'
+DROP_IN='/etc/systemd/system/vps-control-mariadb.service'  # fixed independent unit, not a vendor drop-in
 SOCKET=MARIADB_SOCKET
 
 def require(condition,message):
@@ -19,10 +19,21 @@ def host_config(plan):
     return plan.config()
 
 def service_drop_in():
-    # Permit the installed vendor unit and existing filesystem sandbox;
-    # only tighten memory/tasks and eliminate INET socket creation.
-    return ('[Service]\nMemoryMax='+str(MARIADB_MEMORY)+'M\nTasksMax=64\n'
-            'RestrictAddressFamilies=AF_UNIX\n')
+    # A dedicated unit avoids vendor dynamic environment/galera startup
+    # flags and alias unmasking. Both stock unit and socket stay masked.
+    return ('[Unit]\nDescription=VPS Control private MariaDB\nAfter=local-fs.target\n'
+            '[Service]\nType=exec\nUser=mysql\nGroup=mysql\n'
+            'RuntimeDirectory=vps-control-mariadb\nRuntimeDirectoryMode=0755\n'
+            'WorkingDirectory=/var/lib/mysql\n'
+            'ExecStart=/usr/sbin/mariadbd --defaults-file=/etc/mysql/mariadb.cnf\n'
+            'Environment=\nEnvironmentFile=\nPassEnvironment=\n'
+            'UnsetEnvironment=MYSQLD_OPTS _WSREP_NEW_CLUSTER _WSREP_START_POSITION MYSQL_HOME LD_PRELOAD LD_LIBRARY_PATH\n'
+            'MemoryMax='+str(MARIADB_MEMORY)+'M\nTasksMax=64\n'
+            'RestrictAddressFamilies=AF_UNIX\nNoNewPrivileges=yes\nCapabilityBoundingSet=\n'
+            'ProtectSystem=strict\nProtectHome=yes\nPrivateTmp=yes\nPrivateDevices=yes\n'
+            'ReadWritePaths=/var/lib/mysql /run/vps-control-mariadb\n'
+            'TimeoutStopSec=60\nRestart=no\n'
+            '[Install]\nWantedBy=multi-user.target\n')
 
 def host_queries():
     return (

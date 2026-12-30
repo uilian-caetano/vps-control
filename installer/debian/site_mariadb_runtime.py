@@ -37,21 +37,31 @@ def _rows(query):
     require(len(result.stdout.encode('utf-8'))<=MAX_OUTPUT,'prova MariaDB extensa')
     return [tuple(line.split('\t')) for line in result.stdout.splitlines()]
 
+UNIT_PROPERTIES=('LoadState','ActiveState','UnitFileState','FragmentPath','DropInPaths','MemoryMax','TasksMax',
+                 'RestrictAddressFamilies','Names','User','Group','ExecStart','Environment','EnvironmentFiles','MainPID')
+
 def _unit():
-    properties=('LoadState','ActiveState','UnitFileState','FragmentPath','DropInPaths','MemoryMax','TasksMax','RestrictAddressFamilies')
-    result=subprocess.run(['/usr/bin/systemctl','show',*[f'--property={p}' for p in properties],SERVICE],
+    result=subprocess.run(['/usr/bin/systemctl','show',*[f'--property={p}' for p in UNIT_PROPERTIES],SERVICE],
                          check=True,capture_output=True,text=True,timeout=10,env=ENV)
+    require(len(result.stdout)<=16384,'unidade MariaDB extensa')
     pairs=[line.split('=',1) for line in result.stdout.splitlines() if '=' in line];values=dict(pairs)
-    require(len(pairs)==len(values) and set(values)==set(properties),'unidade MariaDB inconclusiva')
+    require(len(pairs)==len(values) and set(values)==set(UNIT_PROPERTIES),'unidade MariaDB inconclusiva')
     return values
 
-def verify_unit(values,*,vendor=VENDOR,drop_in=DROP_IN):
-    require(isinstance(values,dict) and values['LoadState']=='loaded' and values['ActiveState']=='active'
-            and values['UnitFileState']=='enabled' and Path(values['FragmentPath']).resolve()==Path(vendor).resolve()
-            and values['DropInPaths'].split()==[str(drop_in)]
+def verify_unit(values,*,active=True):
+    require(type(values) is dict and set(values)==set(UNIT_PROPERTIES)
+            and values['LoadState']=='loaded' and values['ActiveState']==('active' if active else 'inactive')
+            and values['UnitFileState'] in (('enabled',) if active else ('enabled','disabled'))
+            and values['FragmentPath']==DROP_IN and not values['DropInPaths']
+            and values['Names'].split()==[SERVICE] and values['User']=='mysql' and values['Group']=='mysql'
             and values['MemoryMax']==str(MARIADB_MEMORY*1024*1024)
-            and values['TasksMax']=='64'
-            and values['RestrictAddressFamilies'].split()==['AF_UNIX'],'configuracao systemd MariaDB divergente')
+            and values['TasksMax']=='64' and values['RestrictAddressFamilies'].split()==['AF_UNIX']
+            and not values['Environment'] and not values['EnvironmentFiles']
+            and values['MainPID'].isdigit() and (int(values['MainPID'])>0 if active else values['MainPID']=='0')
+            and values['ExecStart'].count('path=')==1 and values['ExecStart'].count('argv[]=')==1
+            and re.search(r'(?<!\S)path=/usr/sbin/mariadbd\s*;',values['ExecStart'])
+            and re.search(r'(?<!\S)argv\[\]=/usr/sbin/mariadbd --defaults-file=/etc/mysql/mariadb\.cnf\s*;',values['ExecStart']),
+            'configuracao systemd MariaDB divergente')
     return True
 
 def verify_socket(path=Path(MARIADB_SOCKET),*,uid=None,gid=None):
