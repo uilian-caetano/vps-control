@@ -25,6 +25,13 @@ checkCapacity(count($extra['recomendacoes'])===1);
 foreach ([['painel'],['php-fpm'],[['python']],['unknown']] as $bad) {
     try { Capacity::additions($live,$bad); checkCapacity(false); } catch (InvalidArgumentException) {}
 }
+$lite=array_replace($i,['ram'=>963,'livre'=>900]);
+$liteReport=Capacity::plan($lite);
+checkCapacity($liteReport['perfil']==='Lite' && $liteReport['componentes']['mariadb']['classe']==='Incompatível');
+checkCapacity(count(array_filter($liteReport['recomendacoes'],static fn($x)=>str_contains($x,'um domínio principal')&&str_contains($x,'subdomínios pelo prefixo')))===1);
+checkCapacity(in_array('MariaDB requer pelo menos 1800 MiB de RAM total',Capacity::additions($lite,['mariadb'])['bloqueios'],true));
+checkCapacity(!in_array('mariadb',Capacity::plan($lite,5)['selecao'],true));
+checkCapacity(Capacity::plan($lite,5)['excluidos']['mariadb']==='MariaDB requer pelo menos 1800 MiB de RAM total');
 $essential=Capacity::plan($i,2);
 checkCapacity(Capacity::sameEssentialPlan($essential,Capacity::plan(array_replace($i,['livre'=>6999]),2)));
 checkCapacity(!Capacity::sameEssentialPlan($essential,Capacity::plan(array_replace($i,['portas'=>[18443]]),2)));

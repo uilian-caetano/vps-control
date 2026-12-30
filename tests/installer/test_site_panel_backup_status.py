@@ -2,7 +2,7 @@ import os,sys,tempfile,unittest
 from pathlib import Path
 from datetime import datetime,timezone
 sys.path.insert(0,str(Path(__file__).resolve().parents[2]/'installer/debian'))
-from site_panel_backup_status import archives,project,status
+from site_panel_backup_status import archives,project,status,ArchiveReview
 
 class BackupStatusTests(unittest.TestCase):
     def test_exact_archive_metadata_no_content(self):
@@ -36,4 +36,23 @@ class BackupStatusTests(unittest.TestCase):
         self.assertEqual(result['status'],'archive-inventory')
         self.assertTrue(result['timer_ready']);self.assertIsNone(result['latest_at'])
         self.assertNotIn('private',repr(result))
+    def test_strict_inventory_fixed_reason(self):
+        svc={'LoadState':'loaded','ActiveState':'inactive'}
+        timer={'LoadState':'loaded','ActiveState':'active','UnitFileState':'enabled'}
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);now=int(datetime(2026,12,30,tzinfo=timezone.utc).timestamp())
+            def check(code):
+                result=status(read_unit=lambda name,props:timer if 'timer' in name else svc,
+                              read_archives=lambda:archives(root,owner=os.geteuid(),now=now))
+                self.assertEqual(result['status'],code);self.assertTrue(result['timer_ready'])
+                self.assertIsNone(result['latest_at'])
+            root.chmod(0o755);check('archive-directory');root.chmod(0o700)
+            p=root/'unknown-private-name';p.touch();check('archive-unknown-entry');p.unlink()
+            p=root/('verify-'+'a'*16+'.sqlite3-wal');p.touch();check('archive-intermediate');p.unlink()
+            p=root/'panel-20261230-000000-abcdef123456.enc';p.write_bytes(b'fixture');p.chmod(0o644);check('archive-metadata')
+            p.chmod(0o600);os.utime(p,(now-1000,now-1000));check('archive-time')
+            p.unlink()
+            for i in range(8):
+                p=root/f'panel-20261230-000000-{i:012x}.enc';p.write_bytes(b'fixture');p.chmod(0o600);os.utime(p,(now,now))
+            check('archive-retention')
 if __name__=='__main__':unittest.main()

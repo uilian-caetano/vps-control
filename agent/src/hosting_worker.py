@@ -252,7 +252,7 @@ def execute_backup_status(params,job):
     try:value=status()
     except (OSError,ValueError,RuntimeError,subprocess.SubprocessError):return {"status":"review"}
     if (not isinstance(value,dict) or set(value)!={"status","timer_ready","count","latest_at","latest_bytes","last_service_at"}
-            or value["status"] not in {"unknown","not-installed","running","review","recent","stale","service-query","timer-query","archive-inventory"}
+            or value["status"] not in {"unknown","not-installed","running","review","recent","stale","service-query","timer-query","archive-inventory","archive-directory","archive-intermediate","archive-unknown-entry","archive-metadata","archive-time","archive-retention"}
             or type(value["timer_ready"]) is not bool or type(value["count"]) is not int or not 0<=value["count"]<=7
             or any(v is not None and (type(v) is not int or v<=0) for v in (value["latest_at"],value["latest_bytes"],value["last_service_at"]))):
         return {"status":"review"}

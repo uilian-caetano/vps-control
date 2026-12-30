@@ -98,6 +98,7 @@ try {
     ensure(\VpsControl\SiteDataJobs::validBackupStatus($bk),'Backup status inválido.');
     ensure(!\VpsControl\SiteDataJobs::validBackupStatus(array_replace($bk,['key'=>'unexpected'])),'Status backup expõe chave.');
     ensure(!\VpsControl\SiteDataJobs::validBackupStatus(array_replace($bk,['count'=>8])),'Retenção fora do limite.');
+    foreach(['archive-directory','archive-intermediate','archive-unknown-entry','archive-metadata','archive-time','archive-retention'] as $reason)ensure(\VpsControl\SiteDataJobs::validBackupStatus(['status'=>$reason,'timer_ready'=>true,'count'=>0,'latest_at'=>null,'latest_bytes'=>null,'last_service_at'=>null]),'Categoria fixa de inventário inválida.');
     $tz=['current'=>'Etc/UTC','desired'=>'America/Sao_Paulo','ready'=>false,'approval'=>str_repeat('a',64)];
     ensure(\VpsControl\SiteDataJobs::validTimezonePlan($tz),'Plano de fuso rejeitado.');
     ensure(\VpsControl\SiteDataJobs::timezoneApplyParams($tz,$tz['approval'],'yes','yes')===['action'=>'timezone-apply','approval'=>$tz['approval'],'snapshot'=>true],'Pedido de fuso incorreto.');

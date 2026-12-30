@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Perfil Lite e motivo do inventário de backups - build 000220
+
+219 SHA 32da45c1ca8abce26d5df043bed996b866734641, CI quatro PR/quatro push aprovado, ativa 30/12 01h50 BRT (login, healthz e teste HTTPS 200). Diagnóstico autenticado 01h51 confirma timer diário ativo/habilitado, inventário privado não comprovado; cópias ainda não verificadas. 220 distingue diretório, entradas intermediárias/desconhecidas, metadados, datas e retenção em mensagens fixas sem divulgar nomes nem ler arquivos; recusa inalterada. Acrescenta recomendações compartilhadas CLI/painel para perfil leve, um domínio principal e subdomínios isolados sujeitos a capacidade real; bloqueia MariaDB abaixo de 1800 MiB no plano e catálogo conforme preflight root. Não altera recursos reais.
+
 ## Diagnóstico de backup por etapa e prova MariaDB local - build 000219
 
 218 SHA 7fd8df7292443796bf1f5b48cf3c8296895c9131, CI quatro PR/quatro push aprovado, ativa 30/12 01h30 BRT (login, healthz e teste HTTPS 200). Diagnóstico autenticado de backup 01h31 retornou inconclusivo sem alteração. 219 distingue falha na consulta de serviço, timer e inventário privado com categorias fixas, sem divulgar dados/arquivos nem alegar cópia verificada. Acrescenta adaptador root somente leitura para prova MariaDB de unidade, socket, configuração e inventário completo; ensaio CI verifica propriedade e modo real do socket descartável. Nenhuma instalação, ativação, SQL de escrita, restauração ou alteração de firewall na VPS.

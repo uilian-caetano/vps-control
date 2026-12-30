@@ -18,29 +18,41 @@ ENV={'PATH':'/usr/sbin:/usr/bin:/sbin:/bin','LC_ALL':'C.UTF-8'}
 def require(condition,message):
     if not condition:raise ValueError(message)
 
+ARCHIVE_FAILURES=frozenset(('archive-directory','archive-intermediate','archive-unknown-entry','archive-metadata','archive-time','archive-retention'))
+
+class ArchiveReview(ValueError):
+    def __init__(self,code):
+        if code not in ARCHIVE_FAILURES:raise ValueError('invalid archive review code')
+        self.code=code
+        super().__init__(code)
+
+def archive_require(condition,code):
+    if not condition:raise ArchiveReview(code)
+
 def archives(path=BACKUPS,*,owner=None,now=None):
     owner=pwd.getpwnam('vps-control-panel').pw_uid if owner is None else owner
     now=int(time.time()) if now is None else now;path=Path(path)
     if not os.path.lexists(path):return []
     root=path.lstat()
-    require(stat.S_ISDIR(root.st_mode) and root.st_uid==owner and stat.S_IMODE(root.st_mode)==0o700,'diretorio de backup inseguro')
-    entries=list(path.iterdir());require(len(entries)<=32,'inventario de backup extenso')
+    archive_require(stat.S_ISDIR(root.st_mode) and root.st_uid==owner and stat.S_IMODE(root.st_mode)==0o700,'archive-directory')
+    entries=list(path.iterdir());archive_require(len(entries)<=32,'archive-retention')
     result=[]
     for entry in entries:
         match=ARCHIVE.fullmatch(entry.name)
         if not match:
             # An in-progress or interrupted snapshot is not an archive.
             if re.fullmatch(r'(?:snapshot|copy)-[a-f0-9]{32}\.sqlite3(?:-journal|-wal|-shm)?|verify-[a-f0-9]{16}\.sqlite3(?:-journal|-wal|-shm)?',entry.name):
-                raise ValueError('backup intermediario exige revisao')
-            raise ValueError('arquivo de backup desconhecido')
+                raise ArchiveReview('archive-intermediate')
+            raise ArchiveReview('archive-unknown-entry')
         info=entry.lstat()
-        require(stat.S_ISREG(info.st_mode) and info.st_uid==owner and info.st_nlink==1
-                and stat.S_IMODE(info.st_mode) in (0o400,0o600) and 0<info.st_size<=LIMIT,'arquivo de backup inseguro')
-        timestamp=int(datetime.strptime(match.group(1),'%Y%m%d-%H%M%S').replace(tzinfo=timezone.utc).timestamp())
-        require(0<timestamp<=now+120 and timestamp-120<=int(info.st_mtime)<=now+120,'tempo de backup divergente')
+        archive_require(stat.S_ISREG(info.st_mode) and info.st_uid==owner and info.st_nlink==1
+                and stat.S_IMODE(info.st_mode) in (0o400,0o600) and 0<info.st_size<=LIMIT,'archive-metadata')
+        try:timestamp=int(datetime.strptime(match.group(1),'%Y%m%d-%H%M%S').replace(tzinfo=timezone.utc).timestamp())
+        except (ValueError,OverflowError):raise ArchiveReview('archive-time') from None
+        archive_require(0<timestamp<=now+120 and timestamp-120<=int(info.st_mtime)<=now+120,'archive-time')
         result.append({'created_at':timestamp,'mtime':int(info.st_mtime),'bytes':info.st_size})
     # Retention is seven; interrupted or unusual archive accumulation is review.
-    require(len(result)<=7,'retencao de backup exige revisao')
+    archive_require(len(result)<=7,'archive-retention')
     return sorted(result,key=lambda x:(x['created_at'],x['mtime']),reverse=True)
 
 def unit(name,properties):
@@ -93,7 +105,7 @@ def status(*,read_unit=unit,read_archives=archives):
     if service.get('ActiveState') in ('activating','active','deactivating') or 'not-found' in (service.get('LoadState'),timer.get('LoadState')):
         return project([],service,timer,now=int(time.time()),mono=time.monotonic())
     try:rows=read_archives()
-    except errors:
+    except errors as exc:
         # Preserve the independently verified timer signal but never fabricate a count.
-        return {**empty,'status':'archive-inventory','timer_ready':timer.get('LoadState')=='loaded' and timer.get('ActiveState')=='active' and timer.get('UnitFileState')=='enabled'}
+        return {**empty,'status':exc.code if isinstance(exc,ArchiveReview) else 'archive-inventory','timer_ready':timer.get('LoadState')=='loaded' and timer.get('ActiveState')=='active' and timer.get('UnitFileState')=='enabled'}
     return project(rows,service,timer,now=int(time.time()),mono=time.monotonic())

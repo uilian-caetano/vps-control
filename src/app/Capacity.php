@@ -40,6 +40,10 @@ final class Capacity
     public static function suggestions(array $inventory, int $budget): array
     {
         $tips=[];
+        if ($inventory['ram']<1800) {
+            $tips[]='Perfil leve: comece com um domínio principal e SQLite. Cadastre subdomínios pelo prefixo; cada site tem conta e pasta isoladas. Um segundo domínio ou novos subdomínios dependem da verificação real de memória, não apenas da quantidade de endereços.';
+            $tips[]='MariaDB requer pelo menos 1800 MiB de RAM total, além da margem disponível. Não ative bancos ou runtimes opcionais sem conferir os recursos atuais.';
+        }
         if ($budget<256 || $inventory['pressao']>=10) {
             $tips[]='Mantenha PHP-FPM sob demanda e revise o número de processos Python antes de ampliar serviços.';
         }
@@ -152,6 +156,7 @@ final class Capacity
             $status=match(true){
                 $additional && $essential=>'Essencial',
                 $busy=>'Incompatível',
+                $name==='mariadb' && $i['ram']<1800=>'Incompatível',
                 $r>$budget || $d>$disk=>'Incompatível',
                 $essential=>'Essencial',
                 $stress || $r*2>$budget=>'Não recomendado',
@@ -163,6 +168,7 @@ final class Capacity
             if (!$essential && ($mode===5 || ($mode===3 && $status==='Recomendado'))) {
                 $reason=match(true) {
                     $busy=>'Porta ocupada',
+                    $name==='mariadb' && $i['ram']<1800=>'MariaDB requer pelo menos 1800 MiB de RAM total',
                     in_array($name,['mysql','email'],true)=>'Instalador pendente',
                     $ram+$r>$budget=>'RAM insuficiente para o conjunto',
                     $space+$d>$disk=>'Disco insuficiente para o conjunto',
@@ -174,6 +180,7 @@ final class Capacity
             if ($mode===4 && isset($selected[$name]) && in_array($name,['mysql','email'],true)) {
                 $blocked[]=$name.' ainda não possui instalador disponível';
             }
+            if ($name==='mariadb' && $i['ram']<1800 && isset($selected[$name])) $blocked[]='MariaDB requer pelo menos 1800 MiB de RAM total';
             if ($busy && isset($selected[$name])) $blocked[]=$name.' requer revisão da porta '.$port;
         }
         if (isset($selected['mysql'],$selected['mariadb'])) $blocked[]='Escolha apenas um banco na porta 3306';
