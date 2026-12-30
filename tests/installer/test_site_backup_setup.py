@@ -1,4 +1,4 @@
-import os,sys,tempfile,unittest
+import json,os,sys,tempfile,unittest
 from unittest.mock import patch
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[2]/"installer/debian"))
@@ -24,6 +24,16 @@ class Tests(unittest.TestCase):
             with patch.multiple(s,**roots),patch.object(s,"compatible_pair",return_value={"a":1}),patch.object(s,"exact_folder"),patch.object(s,"reserved_boundary") as boundary:
                 with self.assertRaises(TransactionError):s.material("backup","a"*64,{"a":1},"initialize")
                 boundary.assert_not_called()
+    def test_history_requires_exact_initial_receipt(self):
+        with tempfile.TemporaryDirectory() as d:
+            roots=self.case(d);root=roots["SETUP"];root.mkdir(mode=0o700)
+            with patch.multiple(s,**roots),patch.object(s,"exact_folder"):
+                with self.assertRaises(TransactionError):s.check_history()
+                row={"phase":"done","plan":{"version":1,"operation":"key","site":{},"source":"a"*64,"release":"b"*64,"services":"c"*64,"confinement":{}}}
+                path=root/("a"*32+".json");path.write_text(json.dumps(row))
+                with patch.object(s,"read_record",return_value=row),self.assertRaises(TransactionError):s.check_history()
+                row["plan"]["operation"]="initialize";row["plan"]["confinement"]=None
+                with patch.object(s,"read_record",return_value=row):s.check_history()
     def test_key_plan_requires_dedicated_context(self):
         with tempfile.TemporaryDirectory() as d:
             roots=self.case(d);source={"site":{"slug":"backup"}}

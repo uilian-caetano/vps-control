@@ -22,7 +22,8 @@ def checked_folder(path,uid,gid,mode):
         or stat.S_IMODE(i.st_mode)!=mode):raise ValueError("unsafe backup queue directory")
 
 def publish(path,value,gid):
-    if not JOB_ID.fullmatch(path.stem) or path.parent!=STATE:raise ValueError("invalid result path")
+    if (not JOB_ID.fullmatch(path.stem) and path.name!="site-backup-ready.json") or path.parent!=STATE:
+        raise ValueError("invalid result path")
     data=json.dumps(value,ensure_ascii=True,separators=(",",":")).encode("ascii")
     if not 0<len(data)<=4096:raise ValueError("invalid result size")
     with tempfile.NamedTemporaryFile(dir=STATE,delete=False) as target:
@@ -112,6 +113,29 @@ def process(path,params,receipt,group,*,runner=execute):
         return
     print("dedicated backup job",job,previous(result,group)["status"],flush=True)
 
+def refresh_ready(group):
+    """Root projection of setup metadata only; no key/ciphertext reads."""
+    from site_backup_setup import BASE,STORE,HISTORY,ARCHIVES,KEYS,SETUP,RETIRED,LEGACY,account_absent,check_history
+    from site_backup_keyring import cipher_account
+    from site_backup_quiescence import require_only_uid_process
+    from site_backup_maintenance import exact_folder
+    build=(ROOT/"BUILD").read_text().strip()
+    if not re.fullmatch(r"[0-9]{6}",build):raise ValueError("invalid backup release")
+    status="review"
+    try:
+        exact_folder(BASE,0o700)
+        if any(os.path.lexists(path) for path in LEGACY):raise ValueError("legacy backup state")
+        folders=(STORE,HISTORY,ARCHIVES,KEYS,SETUP,RETIRED)
+        if all(not os.path.lexists(path) for path in folders) and account_absent():
+            status="not-prepared"
+        else:
+            for path in folders:exact_folder(path,0o700)
+            uid,_=cipher_account({"uid":0});require_only_uid_process(uid);check_history()
+            status="prepared"
+    except (OSError,ValueError,RuntimeError,KeyError):pass
+    publish(STATE/"site-backup-ready.json",{"build":build,"status":status,"checked_at":int(time.time())},group)
+    return status
+
 def main():
     if os.geteuid()!=0 or Path("/proc/1/comm").read_text().strip()!="systemd":raise RuntimeError("requires systemd and root")
     sys.path.insert(0,str(ROOT/"installer/debian"))
@@ -124,8 +148,10 @@ def main():
         raise RuntimeError("dedicated coordinator identity diverged")
     prove();stage_identity()
     account=pwd.getpwnam("vps-control-agent")
-    if not QUEUE.exists():return
+    if not STATE.exists():return
     checked_folder(STATE,0,account.pw_gid,0o750)
+    refresh_ready(account.pw_gid)
+    if not QUEUE.exists():return
     checked_folder(QUEUE,account.pw_uid,account.pw_gid,0o700)
     with exclusive() as acquired:
         if not acquired:return

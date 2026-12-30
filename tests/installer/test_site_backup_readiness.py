@@ -1,0 +1,41 @@
+import json,os,stat,sys,tempfile,time,unittest
+from pathlib import Path
+from unittest.mock import patch
+from types import SimpleNamespace
+sys.path.insert(0,str(Path(__file__).resolve().parents[2]/"agent/src"))
+import server as s
+class Tests(unittest.TestCase):
+    def test_empty_status_protocol_only(self):
+        req={"version":1,"request_id":"a4a39913-5ffa-47e7-936e-dc1577b9b14f","operation":"hosting.backup-info","params":{}}
+        self.assertEqual(s.parse_request(json.dumps(req).encode())[1],"hosting_backup_info")
+        req["params"]={"path":"/tmp"};self.assertEqual(s.parse_request(json.dumps(req).encode())[1],"invalid_request")
+    def test_readiness_only_expected_state(self):
+        job="a4a39913-5ffa-47e7-936e-dc1577b9b14f"
+        params={"action":"backup-site-init-plan","slug":"demo","fingerprint":"a"*64}
+        with patch.object(s,"site_backup_readiness",return_value={"status":"prepared"}),patch.object(s,"queue_site_job") as q:
+            with self.assertRaises(OSError):s.queue_hosting(job,params)
+            q.assert_not_called()
+        with patch.object(s,"site_backup_readiness",return_value={"status":"not-prepared"}),patch.object(s,"queue_site_job",return_value={"ok":True}) as q:
+            self.assertEqual(s.queue_hosting(job,params),{"ok":True});q.assert_called_once()
+    def test_stale_wrong_build_or_mode_refused(self):
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d);root.chmod(0o750);path=root/"site-backup-ready.json"
+            build=(Path(s.__file__).resolve().parents[2]/"BUILD").read_text().strip()
+            original_lstat=Path.lstat;original_fstat=os.fstat
+            def lstat(p,*args,**kw):
+                st=original_lstat(p,*args,**kw)
+                if p==root:return SimpleNamespace(st_uid=0,st_gid=os.getegid(),st_mode=st.st_mode)
+                return st
+            def fstat(fd):
+                st=original_fstat(fd)
+                return SimpleNamespace(st_uid=0,st_gid=os.getegid(),st_mode=st.st_mode,st_nlink=st.st_nlink,st_size=st.st_size)
+            with patch.object(s,"HOSTING_RESULTS",root),patch.object(Path,"lstat",lstat),patch.object(os,"fstat",fstat):
+                for val,mode,expected in [
+                    ({"build":build,"status":"prepared","checked_at":100},0o640,"prepared"),
+                    ({"build":build,"status":"prepared","checked_at":54},0o640,"unavailable"),
+                    ({"build":"000001","status":"prepared","checked_at":100},0o640,"unavailable"),
+                    ({"build":build,"status":"prepared","checked_at":100},0o644,"unavailable"),
+                ]:
+                    path.write_text(json.dumps(val));path.chmod(mode)
+                    self.assertEqual(s.site_backup_readiness(now=100)["status"],expected)
+if __name__=="__main__":unittest.main()

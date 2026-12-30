@@ -11,7 +11,7 @@ $sites=SiteInventory::list($database);
 $pythonReady=in_array($tab,['sites','python'],true)&&\VpsControl\SiteDataJobs::pythonAvailable($database);
 $tlsStatus=in_array($tab,['sites','python'],true)?\VpsControl\SiteDataJobs::tlsStatus($database,$sites):[];
 $publicationStatus=$tab==='sites'?\VpsControl\SiteDataJobs::publicationStatus($database,$sites):[];
-$tabs=['sites'=>'Sites','domains'=>'Domínios','files'=>'Arquivos','sftp'=>'SFTP','sqlite'=>'Bancos de dados','python'=>'Python','cloudflare'=>'Cloudflare','updates'=>'Atualizações'];
+$tabs=['sites'=>'Sites','domains'=>'Domínios','files'=>'Arquivos','sftp'=>'SFTP','sqlite'=>'Bancos de dados','python'=>'Python','cloudflare'=>'Cloudflare','updates'=>'Atualizações','backups'=>'Backups'];
 $states=['draft'=>'Rascunho','reserved'=>'Conta criada','active'=>'Publicado'];
 $release=html(panelReleaseLabel());
 $activeBuild=trim((string)@file_get_contents(dirname(__DIR__,2).'/BUILD'));
@@ -119,6 +119,44 @@ if ($job!==null||$proof!==null) {
 <label>Token de API <input type="password" name="api_token" required minlength="20" maxlength="200" autocomplete="new-password" spellcheck="false"></label>
 <p class="muted">A credencial é cifrada e armazenada no servidor. O cadastro verifica a zona, sem criar ou alterar DNS até publicar um novo site.</p>
 <label><input type="checkbox" name="confirm" value="yes" required> Autorizo a publicação automática de novos endereços cadastrados nesta zona.</label><label>Código do autenticador <input name="code" inputmode="numeric" required maxlength="6" pattern="[0-9]{6}" autocomplete="one-time-code"></label><button>Salvar zona</button></form><?php endif ?></article>
+<?php elseif($tab==='backups'): ?>
+<article id="site-backup" data-live-panel="backups"><h2>Backup criptografado do site</h2>
+<p>Esta etapa atende somente sites reservados e inativos. Sites publicados, restauração final e envio externo ainda exigem implementação e homologação. <a href="/admin#backups">Backups do banco do painel</a> são separados.</p>
+<?php
+$bkJob=$_GET['site_backup_job']??null;$bkProof=$_GET['site_backup_proof']??null;$bkStatus=['status'=>'unknown'];
+if($bkJob!==null){try{$bkStatus=\VpsControl\SiteDataJobs::siteBackupStatus($bkJob,$bkProof,$session);}catch(Throwable){}}
+$bkReady=\VpsControl\SiteDataJobs::siteBackupReadiness();
+$bkBusy=in_array($bkStatus['status'],['queued','running'],true);$bkPlan=$bkStatus['plan']??null;$bkResult=$bkStatus['result']??null;
+$bkEligible=array_filter($sites,static fn($s)=>$s['state']==='reserved');
+$bkLabels=['swap'=>'Swap ativo: backup não admitido para proteger dados temporários.','capacity'=>'Memória ou espaço insuficiente para o limite escolhido.',
+'key-exists'=>'O site já possui chave; não será substituída.','busy'=>'Outra operação em andamento.','blocked'=>'Conclua a revisão administrativa.',
+'stale'=>'Plano mudou; verifique novamente.','unavailable'=>'Preparo ou orçamento indisponível.','initialized'=>'Armazenamento seguro preparado. Agora crie a chave deste site.','key-created'=>'Chave privada criada. Agora o site pode receber backups.',
+'created'=>'Backup criptografado e verificado, sem sobrescrever arquivo anterior.'];
+?>
+<span hidden data-live-pending="<?= $bkBusy?'1':'0' ?>"></span>
+<?php if($bkBusy): ?><p role="status" data-live-notice><?= $bkStatus['status']==='queued'?'Na fila':'Em execução' ?>. O resultado será atualizado automaticamente.</p>
+<?php elseif(isset($bkLabels[$bkResult??''])): ?><p role="status"><?= html($bkLabels[$bkResult]) ?></p>
+<?php if($bkResult==='created'): ?><p>Arquivos: <?= (int)$bkStatus['files'] ?> · Bytes: <?= (int)$bkStatus['bytes'] ?><br>Identificador: <code><?= html($bkStatus['archive']) ?></code></p><?php endif ?>
+<?php elseif($bkStatus['status']==='review'): ?><p role="status">Revisão necessária. Não repita; o histórico e os dados foram preservados.</p>
+<?php elseif($bkJob!==null&&$bkPlan===null): ?><p role="status">Resultado indisponível.</p><?php endif ?>
+<?php if(is_array($bkPlan)): ?>
+<?php require_once __DIR__.'/../app/ComponentJobs.php';$bkOverview=\VpsControl\ComponentJobs::overview();$bkCanApply=($bkOverview['available']??false)===true&&!$bkOverview['blocked']&&$bkOverview['pending_age']===null; ?>
+<p>Plano: <b><?= match($bkPlan['operation']){'initialize'=>'Preparar armazenamento','key'=>'Criar chave do site',default=>'Criar backup'} ?></b> · Site <b><?= html($bkPlan['site']) ?></b><?php if($bkPlan['operation']==='backup'): ?> · Até <?= (int)intdiv($bkPlan['admitted_bytes'],1048576) ?> MiB<?php endif ?>.</p>
+<?php if($bkCanApply&&$bkReady===($bkPlan['operation']==='initialize'?'not-prepared':'prepared')): ?><form method="post" action="/sites?tab=backups">
+<input type="hidden" name="csrf" value="<?= $token ?>"><input type="hidden" name="operation" value="backup.site"><input type="hidden" name="action" value="backup-site-apply">
+<input type="hidden" name="plan_job" value="<?= html($bkJob) ?>"><input type="hidden" name="plan_proof" value="<?= html($bkProof) ?>"><input type="hidden" name="approval" value="<?= html($bkPlan['approval']) ?>">
+<label><input type="checkbox" name="snapshot" value="yes" required> Possuo snapshot real de recuperação, inclusive das chaves.</label>
+<label><input type="checkbox" name="confirm" value="yes" required> Confirmo apenas a operação do plano.</label>
+<label>Código TOTP <input name="code" inputmode="numeric" required maxlength="6" pattern="[0-9]{6}" autocomplete="one-time-code"></label><button>Confirmar plano</button></form>
+<?php else: ?><p>Resolva a revisão administrativa ou aguarde a fila antes de confirmar.</p><?php endif ?>
+<?php endif ?>
+<?php if(!$bkBusy&&$bkEligible&&in_array($bkReady,['not-prepared','prepared'],true)): ?>
+<form method="post" action="/sites?tab=backups"><input type="hidden" name="csrf" value="<?= $token ?>"><input type="hidden" name="operation" value="backup.site"><input type="hidden" name="action" value="backup-site-plan">
+<label>Site <select name="slug" required><?php foreach($bkEligible as $s): ?><option value="<?= html($s['slug']) ?>"><?= html($s['primary_domain']) ?></option><?php endforeach ?></select></label>
+<label>Operação <select name="backup_operation"><?php if($bkReady==='not-prepared'): ?><option value="initialize">Preparar armazenamento (uma vez)</option><?php else: ?><option value="key">Criar chave do site (uma vez)</option><option value="backup">Criar backup</option><?php endif ?></select></label>
+<label>Limite de dados <select name="mib"><?php foreach([1,4,8,16,32] as $limit): ?><option value="<?= $limit ?>"<?= $limit===8?' selected':'' ?>><?= $limit ?> MiB</option><?php endforeach ?></select></label><button>Verificar plano (somente leitura)</button></form>
+<?php elseif(!in_array($bkReady,['not-prepared','prepared'],true)): ?><p>Worker de backup indisponível ou em revisão. Nenhuma operação foi iniciada.</p><?php elseif(!$bkEligible): ?><p>Nenhum site reservado e inativo disponível.</p><?php endif ?></article>
+
 <?php elseif($tab==='updates'): ?>
 <article data-live-panel="updates"><h2>Atualizações de código (QA)</h2><p><strong>Versão instalada: <?= $release ?></strong></p><p class="muted">Canal de homologação GitHub. O servidor baixa apenas a revisão exata com testes aprovados, verifica o pacote, preserva dados e permite restauração do código se houver falha. Não atualiza produção.</p>
 <?php $qa=\VpsControl\SiteDataJobs::qaInfo();$qaAuto=$qa['auto']??'unavailable';$qaBusy=false;$qaState=[];
@@ -346,5 +384,5 @@ if (isset($_GET['deploy_job'])) {
 </article>
 <?php endif ?>
 <footer><?= $release ?></footer></main>
-<?php if(in_array($tab,['sites','updates','files','sqlite','sftp','python'],true)): ?><script nonce="<?= $nonce ?>"><?php readfile(__DIR__.'/site_status_poll.js'); ?></script><?php endif ?>
+<?php if(in_array($tab,['sites','updates','files','sqlite','sftp','python','backups'],true)): ?><script nonce="<?= $nonce ?>"><?php readfile(__DIR__.'/site_status_poll.js'); ?></script><?php endif ?>
 </body></html>

@@ -114,10 +114,11 @@ function sitesPage(PDO $database, array $session, ?string $message = null, int $
     $navigation=panelNavigation('sites');
     header('Cache-Control: no-store');
     $tab=$_GET['tab']??'sites';
-    if (!is_string($tab)||!in_array($tab,['sites','domains','files','sqlite','sftp','python','cloudflare','updates'],true)) $tab='sites';
+    if (!is_string($tab)||!in_array($tab,['sites','domains','files','sqlite','sftp','python','cloudflare','updates','backups'],true)) $tab='sites';
     $operation=$_POST['operation']??null;
     if ($operation==='qa.submit'||isset($_GET['qa_job'])) $tab='updates';
     elseif ($operation==='sftp.submit'||isset($_GET['sftp_job'])) $tab='sftp';
+    elseif ($operation==='backup.site'||isset($_GET['site_backup_job'])) $tab='backups';
     elseif ($operation==='redis.site'||isset($_GET['redis_site_job'])) $tab='sqlite';
     elseif ($operation==='python.schema'||isset($_GET['schema_job'])||$operation==='python.deploy'||isset($_GET['deploy_job'])) $tab='python';
     elseif ($operation==='domain.add') $tab='domains';
@@ -519,6 +520,28 @@ function authRequest(string $path, string $method): void
                 error_log('VPS Control: MariaDB administrator='.(int)$session['administrator_id'].' job='.$job.' action='.$action);
                 redirectTo('/sites?tab=sqlite&maria_job='.$job.'&maria_proof='.\VpsControl\SiteDataJobs::mariaProof($job,$session).'#maria-tenant');
             }catch(Throwable $error){sitesPage($connection,$session,\VpsControl\SiteDataJobs::userError($error,'Operação MariaDB recusada ou indisponível.'),409);}
+            return;
+        }
+        if(($_POST['operation']??null)==='backup.site'){
+            try {
+                require_once __DIR__.'/../app/ComponentJobs.php';
+                $action=$_POST['action']??null;
+                if($action==='backup-site-plan')$params=\VpsControl\SiteDataJobs::siteBackupPlanParams($connection,$_POST['slug']??null,$_POST['backup_operation']??null,$_POST['mib']??null);
+                elseif($action==='backup-site-apply'){
+                    $overview=\VpsControl\ComponentJobs::overview();
+                    if(($overview['available']??false)!==true||$overview['blocked']||$overview['pending_age']!==null)throw new DomainException('Conclua a revisão administrativa.');
+                    $value=\VpsControl\SiteDataJobs::siteBackupStatus($_POST['plan_job']??null,$_POST['plan_proof']??null,$session);
+                    $params=\VpsControl\SiteDataJobs::siteBackupApplyParams($connection,$value['plan']??null,$_POST['approval']??null,$_POST['snapshot']??null,$_POST['confirm']??null);
+                    if(temporarilyLimited($limits->factor($session['username'],$origin,$now,(int)$session['administrator_id'])))return;
+                    $code=$_POST['code']??null;
+                    if(!is_string($code)||!preg_match('/\A[0-9]{6}\z/D',$code)||!$mfa->authorizeComponent($session,$code,$now)){
+                        sitesPage($connection,$session,'TOTP inválido ou reutilizado.',401);return;
+                    }
+                }else throw new DomainException();
+                $job=\VpsControl\SiteDataJobs::hostingSubmit($params);
+                error_log('VPS Control: site backup administrator='.(int)$session['administrator_id'].' job='.$job.' action='.$action);
+                redirectTo('/sites?tab=backups&site_backup_job='.$job.'&site_backup_proof='.\VpsControl\SiteDataJobs::siteBackupProof($job,$session).'#site-backup');
+            }catch(Throwable $error){sitesPage($connection,$session,\VpsControl\SiteDataJobs::userError($error,'Pedido de backup recusado ou indisponível.'),409);}
             return;
         }
         if(($_POST['operation']??null)==='redis.site'){

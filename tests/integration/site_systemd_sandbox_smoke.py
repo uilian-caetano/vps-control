@@ -186,13 +186,14 @@ def backup_queue():
     # apply marker must become review without replay. No user data.
     unit="vps-control-site-backup-worker.service"
     agent=pwd.getpwnam("vps-control-agent")
+    if not (APP/"BUILD").exists():fixed(APP/"BUILD",(BASE/"BUILD").read_text())
     for name in ("server.py","site_backup_worker.py","site_data_worker.py","hosting_dispatch.py","hosting_request_receipt.py"):
         target=APP/"agent/src"/name
         if not target.exists():fixed(target,(BASE/"agent/src"/name).read_text())
     queue=Path("/var/lib/vps-control-agent-jobs")
     state=Path("/var/lib/vps-control-hosting-worker")
     retired=Path("/var/lib/vps-control-hosting/site-backup-retired")
-    for path,owner,group,mode in ((queue,agent.pw_uid,agent.pw_gid,0o700),(state,0,agent.pw_gid,0o750),(retired.parent,0,0,0o700),(retired,0,0,0o700)):
+    for path,owner,group,mode in ((queue,agent.pw_uid,agent.pw_gid,0o700),(state,0,agent.pw_gid,0o750),(retired.parent,0,0,0o700)):
         require(not os.path.lexists(path),"backup queue fixture occupied")
         path.mkdir(mode=mode);os.chown(path,owner,group);path.chmod(mode)
     # ReadWritePaths names exact optional existing lock file only. Only fixture.
@@ -208,7 +209,41 @@ def backup_queue():
         path=queue/(job+".hosting-request")
         fixed(path,json.dumps(params),mode=0o600);os.chown(path,agent.pw_uid,agent.pw_gid)
         return path
+    # Existing synthetic cipher identity without setup directories must be
+    # classified review, never silently adopted.
     invoke() # idle, no mutation
+    readiness=state/"site-backup-ready.json";r=json.loads(readiness.read_text());info=readiness.lstat()
+    require(r["status"]=="review" and r["build"]==(APP/"BUILD").read_text().strip()
+            and info.st_uid==0 and info.st_gid==agent.pw_gid and stat.S_IMODE(info.st_mode)==0o640,
+            "backup readiness projection divergent")
+    probe="import sys;sys.path.insert(0,'/opt/vps-control-panel/agent/src');from server import site_backup_readiness;print(site_backup_readiness()['status'])"
+    require(run("/usr/sbin/runuser","-u","vps-control-agent","--","/usr/bin/python3","-I","-B","-c",probe).stdout.strip()=="review","agent readiness projection unreadable")
+    # Only the exact synthetic cipher account created earlier in this same
+    # disposable container; verify it has no processes before retiring it.
+    import grp
+    from site_backup_keyring import CIPHER,cipher_account
+    from site_backup_quiescence import require_only_uid_process
+    from site_backup_setup import SETUP,initialize,existing
+    from site_hosting_transaction import journal
+    from site_backup_transaction import digest
+    site={"uid":pwd.getpwnam("vps-site-backupfixture").pw_uid}
+    cipher_uid,_=cipher_account(site);require_only_uid_process(cipher_uid)
+    run("/usr/sbin/userdel",CIPHER)
+    try:grp.getgrnam(CIPHER)
+    except KeyError:pass
+    else:run("/usr/sbin/groupdel",CIPHER)
+    invoke();require(json.loads(readiness.read_text())["status"]=="not-prepared","clean setup not recognized")
+    # Real sysusers and root-private storage creation in this disposable host.
+    # The production plan/approval and host inventory are not simulated here.
+    SETUP.mkdir(mode=0o700)
+    record=SETUP/("c"*32+".json")
+    fixture_plan={"version":1,"operation":"initialize","site":site,"source":digest({"fixture":"synthetic inventory"}),
+                  "release":digest({"fixture":"synthetic release"}),"services":digest({"fixture":"no active site"}),"confinement":None}
+    journal(record,{"phase":"preparing","plan":fixture_plan},initial=True)
+    initialize(site);require(existing(site),"real setup account and private dirs not proved")
+    journal(record,{"phase":"done","plan":fixture_plan})
+    invoke();require(json.loads(readiness.read_text())["status"]=="prepared","prepared backup not recognized")
+    print("OK real disposable sysusers dedicated cipher identity and exact root-private storage; readiness review/initialize/prepared.",flush=True)
     normal=request("a4a39913-5ffa-47e7-936e-dc1577b9b14f",{"slug":"backupfixture","action":"reserve"})
     invoke();require(normal.exists(),"dedicated worker consumed ordinary operation")
     normal.unlink() # disposable synthetic queue only

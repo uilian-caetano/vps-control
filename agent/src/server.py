@@ -650,11 +650,34 @@ def queue_site_data(request_id, params):
     return queue_site_job(request_id, params, DATA_RESULTS, "data", 4)
 
 
+BACKUP_ACTIONS=frozenset({"backup-site-plan","backup-site-apply","backup-site-init-plan","backup-site-init-apply","backup-site-key-plan","backup-site-key-apply"})
+def site_backup_readiness(now=None):
+    """Read fixed root-owned agent projection. No access to private archives."""
+    try:
+        now=int(time.time()) if now is None else now
+        root=HOSTING_RESULTS.lstat()
+        if not (stat.S_ISDIR(root.st_mode) and root.st_uid==0 and root.st_gid==os.getegid() and stat.S_IMODE(root.st_mode)==0o750):
+            return {"status":"unavailable"}
+        fd=os.open(HOSTING_RESULTS/"site-backup-ready.json",os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK|os.O_CLOEXEC)
+        with os.fdopen(fd,"rb") as source:
+            info=os.fstat(source.fileno())
+            if not (stat.S_ISREG(info.st_mode) and info.st_uid==0 and info.st_gid==os.getegid() and info.st_nlink==1
+                    and stat.S_IMODE(info.st_mode)==0o640 and 0<info.st_size<=256):return {"status":"unavailable"}
+            data=json.loads(source.read(257))
+        build=(Path(__file__).resolve().parents[2]/"BUILD").read_text().strip()
+        if (type(data) is not dict or set(data)!={"build","status","checked_at"} or data["build"]!=build
+            or data["status"] not in ("not-prepared","prepared","review") or type(data["checked_at"]) is not int
+            or not 0<=now-data["checked_at"]<=45):return {"status":"unavailable"}
+        return {"status":data["status"]}
+    except (OSError,ValueError,TypeError):return {"status":"unavailable"}
+
 def queue_hosting(request_id, params):
     if not validate_hosting(params):
         raise ValueError("invalid hosting request")
-    if params.get("action") in {"backup-site-plan","backup-site-apply","backup-site-init-plan","backup-site-init-apply","backup-site-key-plan","backup-site-key-apply"}:
-        raise OSError("backup worker not homologated")
+    if params.get("action") in BACKUP_ACTIONS:
+        state=site_backup_readiness()["status"]
+        expected="not-prepared" if params["action"].startswith("backup-site-init-") else "prepared"
+        if state!=expected:raise OSError("backup worker not ready")
     if params.get("action")=="python-deploy" and not python_readiness().get("available"):
         raise OSError("Python not homologated")
     return queue_site_job(request_id, params, HOSTING_RESULTS, "hosting", 1)
@@ -861,6 +884,8 @@ def parse_request(frame):
         p=request["params"];return request_id,"sftp_status" if set(p)=={"id"} and isinstance(p["id"],str) and JOB_ID.fullmatch(p["id"]) else "invalid_request"
     if request["operation"]=="qa.submit":
         return request_id,"qa_submit" if validate_qa(request["params"]) else "invalid_request"
+    if request["operation"]=="hosting.backup-info":
+        return request_id,"hosting_backup_info" if not request["params"] else "invalid_request"
     if request["operation"]=="firewall.info":
         return request_id,"firewall_info" if not request["params"] else "invalid_request"
     if request["operation"]=="qa.info":
@@ -960,6 +985,7 @@ def handle_connection(conn, allowed_uid, deadline):
             if request_id is None:
                 return
 
+            backup_info_query=outcome=="hosting_backup_info"
             firewall_info_query=outcome=="firewall_info"
             qa_submit=outcome=="qa_submit";qa_query=outcome=="qa_status";qa_info_query=outcome=="qa_info"
             sftp_submit=outcome=="sftp_submit";sftp_query=outcome=="sftp_status";sftp_info_query=outcome=="sftp_info"
@@ -979,6 +1005,7 @@ def handle_connection(conn, allowed_uid, deadline):
             activation = outcome == "activation"
             operation = "python.activate" if activation else ("components.inventory" if outcome == "inventory" else "ping")
             if firewall_info_query:operation="firewall.info"
+            if backup_info_query:operation="hosting.backup-info"
             if qa_submit or qa_query or qa_info_query:
                 operation="qa.submit" if qa_submit else ("qa.status" if qa_query else "qa.info")
             if sftp_submit or sftp_query or sftp_info_query:
@@ -999,7 +1026,7 @@ def handle_connection(conn, allowed_uid, deadline):
                 operation="hosting.zones"
             if data_submit or data_query:
                 operation = "site.data.submit" if data_submit else "site.data.status"
-            if outcome in ("inventory", "activation", "status", "component_prepare", "component_maintenance", "component_status", "dependency_overview", "data_submit", "data_status", "hosting_submit", "hosting_status", "hosting_tls_status", "hosting_publication_status", "hosting_python_info", "hosting_zones", "qa_submit", "qa_status", "qa_info", "firewall_info", "sftp_submit", "sftp_status", "sftp_info"):
+            if outcome in ("inventory", "activation", "status", "component_prepare", "component_maintenance", "component_status", "dependency_overview", "data_submit", "data_status", "hosting_submit", "hosting_status", "hosting_tls_status", "hosting_publication_status", "hosting_python_info", "hosting_zones", "qa_submit", "qa_status", "qa_info", "firewall_info", "hosting_backup_info", "sftp_submit", "sftp_status", "sftp_info"):
                 outcome = "ok"
             response = {"version": VERSION, "request_id": request_id, "ok": outcome == "ok"}
             try:
@@ -1009,6 +1036,7 @@ def handle_connection(conn, allowed_uid, deadline):
                     if qa_query:response["result"]=site_job_status(json.loads(frame)["params"]["id"],QA_RESULTS,"qa")
                     if qa_info_query:response["result"]=qa_info()
                     if firewall_info_query:response["result"]=firewall_info()
+                    if backup_info_query:response["result"]=site_backup_readiness()
                     if sftp_submit:response["result"]=queue_sftp(request_id,json.loads(frame)["params"])
                     if sftp_query:response["result"]=site_job_status(json.loads(frame)["params"]["id"],SFTP_RESULTS,"sftp")
                     if sftp_info_query:response["result"]=sftp_registry(json.loads(frame)["params"]["slugs"])

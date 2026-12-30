@@ -20,5 +20,6 @@ function fixture({pending=true,body='updates',focus=false,visible=true}={}) {
     f=fixture();f.events.submit({target:{closest:()=>true}});await f.timers[0].fn();assert.equal(f.fetches.length,0);
     f=fixture({focus:true});await f.timers[0].fn();assert.equal(f.fetches.length,0);
     f=fixture({body:'sites'});await f.timers[0].fn();assert.equal(f.fetches[0].url,'/sites?tab=sites');
+    f=fixture({body:'backups'});await f.timers[0].fn();assert.equal(f.fetches[0].url,'/sites?tab=backups');
     console.log('status GET polling and form preservation: OK');
 })().catch(error=>{console.error(error);process.exitCode=1;});

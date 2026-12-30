@@ -41,10 +41,22 @@ def existing(site):
 def check_history():
     if absent(SETUP):return
     exact_folder(SETUP,0o700)
-    entries=list(SETUP.iterdir());require(len(entries)<64,"histórico de preparo extenso")
+    entries=list(SETUP.iterdir());require(0<len(entries)<64,"histórico de preparo inconclusivo")
+    initial=0
     for entry in entries:
-        require(re.fullmatch(r"[a-f0-9]{32}\.json",entry.name) and read_record(entry).get("phase")=="done",
+        require(re.fullmatch(r"[a-f0-9]{32}\.json",entry.name),"preparo anterior exige revisão")
+        value=read_record(entry)
+        require(type(value) is dict and set(value)=={"phase","plan"} and value["phase"]=="done",
                 "preparo anterior exige revisão")
+        plan=value["plan"]
+        require(type(plan) is dict and set(plan)=={"version","operation","site","source","release","services","confinement"}
+                and plan["version"]==1 and plan["operation"] in ("initialize","key")
+                and type(plan["site"]) is dict and all(type(plan[k]) is str and SHA.fullmatch(plan[k]) for k in ("source","release","services")),
+                "recibo de preparo divergente")
+        if plan["operation"]=="initialize":
+            initial+=1;require(plan["confinement"] is None,"recibo inicial divergente")
+        else:require(type(plan["confinement"]) is dict,"recibo de chave sem isolamento")
+    require(initial==1,"preparo inicial não comprovado")
 def material(site_slug,fingerprint,pair,operation):
     require(pair==compatible_pair(MINIMUM),"release de backup divergente")
     exact_folder(BASE,0o700)

@@ -79,6 +79,15 @@ try {
         (int) $db->query('SELECT COUNT(*) FROM site_domains')->fetchColumn() === 3 &&
         $db->query('PRAGMA integrity_check')->fetchColumn() === 'ok', 'Transação parcial ou SQLite inválido.');
     require_once __DIR__ . '/../../src/app/SiteDataJobs.php';
+    $backupPlan=['site'=>'fase4a','operation'=>'backup','admitted_bytes'=>8388608,'approval'=>str_repeat('a',64),'fingerprint'=>str_repeat('b',64)];
+    ensure(\VpsControl\SiteDataJobs::validSiteBackupPlan($backupPlan),'Plano de backup válido recusado.');
+    ensure(!\VpsControl\SiteDataJobs::validSiteBackupPlan($backupPlan+['path'=>'/tmp/other'])
+        &&!\VpsControl\SiteDataJobs::validSiteBackupPlan(array_replace($backupPlan,['admitted_bytes'=>67108864]))
+        &&!\VpsControl\SiteDataJobs::validSiteBackupPlan(array_replace($backupPlan,['operation'=>'key'])),
+        'Plano de backup inválido aceito.');
+    ensure(\VpsControl\SiteDataJobs::validSiteBackupPlan(array_replace($backupPlan,['operation'=>'initialize','admitted_bytes'=>0])),'Plano de preparo inválido.');
+    try {\VpsControl\SiteDataJobs::siteBackupApplyParams($db,$backupPlan,str_repeat('c',64),'yes','yes');throw new RuntimeException('Aprovação divergente aceita.');}catch(DomainException){}
+    try {\VpsControl\SiteDataJobs::siteBackupStatus('a4a39913-5ffa-47e7-936e-dc1577b9b14f','invalid',['csrf_token'=>'synthetic']);throw new RuntimeException('Consulta sem prova aceita.');}catch(DomainException){}
     $testKey=openssl_pkey_new(['private_key_bits'=>3072,'private_key_type'=>OPENSSL_KEYTYPE_RSA]);
     ensure($testKey!==false,'Chave sintetica indisponivel.');
     $testPublic=openssl_pkey_get_details($testKey)['key'];
@@ -171,11 +180,12 @@ try {
     ensure(preg_match('/\A[a-z][a-z0-9-]{1,18}[a-z0-9]\z/D',SiteInventory::suggestSlug($db,'12loja.exemplo.com.br',false))===1,'Nome numérico inválido.');
     ensure(str_contains($page,'Adicionar site')&&str_contains($page,'Domínio')&&str_contains($page,'Subdomínio')
         &&str_contains($page,'Opções avançadas')&&str_contains($page,'name="code"')&&str_contains($page,'name="confirm"')&&!str_contains($page,'Ativar aplicação Python preparada'),'Tela principal não simplificada.');
-    foreach(['domains'=>'Vincular outro endereço','files'=>'Arquivos','sqlite'=>'Bancos de dados SQLite','sftp'=>'Acesso SFTP aos sites','python'=>'Aplicações Python','cloudflare'=>'Integração Cloudflare'] as $tab=>$title) {
+    foreach(['domains'=>'Vincular outro endereço','files'=>'Arquivos','sqlite'=>'Bancos de dados SQLite','sftp'=>'Acesso SFTP aos sites','python'=>'Aplicações Python','cloudflare'=>'Integração Cloudflare','backups'=>'Backup criptografado do site'] as $tab=>$title) {
         $_GET['tab']=$tab;
         ob_start();
         sitesPage($db,['username'=>'admin-test','csrf_token'=>'synthetic-csrf']);
         $view=ob_get_clean();
+        if ($tab==='backups') ensure(!str_contains($view,'value="backup-site-plan"')&&str_contains($view,'Worker de backup indisponível'),'Backup ativo sem prova de prontidão.');
         if ($tab==='cloudflare') ensure(str_contains($view,'Adicionar zona')&&!str_contains($view,'Site autorizado'),'Zona deve ser independente do site.');
         ensure(str_contains($view,$title)&&str_contains($view,'tab='.$tab.'" aria-current="page"')
             &&!str_contains($view,'name="site_type"'),'Aba incorreta.');

@@ -443,6 +443,76 @@ final class SiteDataJobs
         }catch(\Throwable){return $unknown;}
     }
 
+    public static function siteBackupReadiness(): string
+    {
+        try {$value=self::request('hosting.backup-info',[])['status']??null;
+            return in_array($value,['not-prepared','prepared','review'],true)?$value:'unavailable';
+        }catch(\Throwable){return 'unavailable';}
+    }
+    public static function siteBackupProof(string $job,array $session): string
+    {
+        return hash_hmac('sha256','site-backup:'.$job,$session['csrf_token']);
+    }
+    public static function validSiteBackupPlan(mixed $plan): bool
+    {
+        if(!is_array($plan))return false;
+        $keys=array_keys($plan);sort($keys);
+        return $keys===['admitted_bytes','approval','fingerprint','operation','site']
+            &&is_string($plan['site'])&&preg_match('/\A[a-z][a-z0-9-]{1,18}[a-z0-9]\z/D',$plan['site'])===1
+            &&is_string($plan['fingerprint'])&&preg_match('/\A[a-f0-9]{64}\z/D',$plan['fingerprint'])===1
+            &&is_string($plan['approval'])&&preg_match('/\A[a-f0-9]{64}\z/D',$plan['approval'])===1
+            &&is_int($plan['admitted_bytes'])
+            &&((in_array($plan['operation'],['initialize','key'],true)&&$plan['admitted_bytes']===0)
+                ||($plan['operation']==='backup'&&in_array($plan['admitted_bytes'],[1048576,4194304,8388608,16777216,33554432],true)));
+    }
+    public static function siteBackupPlanParams(\PDO $db,mixed $slug,mixed $operation,mixed $mib): array
+    {
+        if(!is_string($slug)||!in_array($operation,['initialize','key','backup'],true))throw new \DomainException();
+        $expected=$operation==='initialize'?'not-prepared':'prepared';
+        if(self::siteBackupReadiness()!==$expected)throw new \DomainException('Serviço de backup ainda não disponível para esta operação.');
+        $site=SiteInventory::publicationTarget($db,$slug);
+        if($site['state']!=='reserved')throw new \DomainException('Somente site reservado e inativo nesta etapa.');
+        $action=match($operation){'initialize'=>'backup-site-init-plan','key'=>'backup-site-key-plan',default=>'backup-site-plan'};
+        $params=['action'=>$action,'slug'=>$slug,'fingerprint'=>$site['fingerprint']];
+        if($operation==='backup'){
+            if(!is_string($mib)||!in_array($mib,['1','4','8','16','32'],true))throw new \DomainException('Limite inválido.');
+            $params['admitted_bytes']=(int)$mib*1048576;
+        }
+        return $params;
+    }
+    public static function siteBackupApplyParams(\PDO $db,mixed $plan,mixed $approval,mixed $snapshot,mixed $confirm): array
+    {
+        if(!self::validSiteBackupPlan($plan)||!is_string($approval)||!hash_equals($plan['approval'],$approval)
+            ||$snapshot!=='yes'||$confirm!=='yes')throw new \DomainException();
+        $params=self::siteBackupPlanParams($db,$plan['site'],$plan['operation'],(string)intdiv($plan['admitted_bytes'],1048576));
+        if(!hash_equals($params['fingerprint'],$plan['fingerprint'])||($params['admitted_bytes']??0)!==$plan['admitted_bytes'])
+            throw new \DomainException('Site ou limite alterado; revise o plano.');
+        $params['action']=str_replace('-plan','-apply',$params['action']);
+        return $params+['approval'=>$approval,'snapshot'=>true];
+    }
+    public static function siteBackupStatus(mixed $job,mixed $proof,array $session): array
+    {
+        if(!is_string($job)||!preg_match('/\A[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\z/D',$job)
+            ||!is_string($proof)||!hash_equals(self::siteBackupProof($job,$session),$proof))throw new \DomainException();
+        $reply=self::request('hosting.status',['id'=>$job]);$status=$reply['status']??null;$result=$reply['site_backup_result']??null;
+        if($status==='done'){
+            $plan=$reply['site_backup_setup_plan']??null;
+            if(is_array($plan))$plan+=['admitted_bytes'=>0];
+            else {$plan=$reply['site_backup_plan']??null;if(is_array($plan))$plan+=['operation'=>'backup'];}
+            if(self::validSiteBackupPlan($plan))return ['status'=>'done','plan'=>$plan];
+            if(in_array($result,['initialized','key-created','created'],true)&&is_string($reply['site_backup_site']??null)
+                &&preg_match('/\A[a-z][a-z0-9-]{1,18}[a-z0-9]\z/D',$reply['site_backup_site'])===1){
+                if($result!=='created')return ['status'=>'done','result'=>$result,'site'=>$reply['site_backup_site']];
+                if(is_string($reply['archive_id']??null)&&preg_match('/\A[a-f0-9]{64}\z/D',$reply['archive_id'])===1
+                    &&is_int($reply['files']??null)&&$reply['files']>=0&&$reply['files']<=4096
+                    &&is_int($reply['bytes']??null)&&$reply['bytes']>=0&&$reply['bytes']<=33554432)
+                    return ['status'=>'done','result'=>$result,'site'=>$reply['site_backup_site'],'archive'=>$reply['archive_id'],
+                            'files'=>$reply['files'],'bytes'=>$reply['bytes']];
+            }
+        }
+        return ['status'=>in_array($status,['queued','running','review','failed'],true)?$status:'unknown'];
+    }
+
     public static function backupProof(string $job,array $session): string
     {
         return hash_hmac('sha256','backup-status:'.$job,$session['csrf_token']);
