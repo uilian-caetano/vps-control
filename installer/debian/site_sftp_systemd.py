@@ -4,7 +4,7 @@ No calls on import. A root lifecycle transaction must hold maintenance and
 account locks, validate configuration/identities and stop the daemon before
 changing mounts. Administrative SSH and firewall are never touched here.
 """
-import os,re,subprocess
+import os,re,subprocess,time
 from pathlib import Path
 from site_specs import SiteSpec
 from site_sftp_plan import ROOT,mount_unit
@@ -131,18 +131,22 @@ def restricted_process(pid):
     return fields[19]
 
 
-def manager_start(value,pid):
-    prefix="{ path=/usr/sbin/sshd ; argv[]=/usr/sbin/sshd -D -e -f /etc/vps-control-sftp/sshd_config ; ignore_errors=no ; "
+def manager_start(value,pid,*,alias=False):
+    if alias:
+        from site_sftp_alias_unit import COMMAND
+        prefix="{ path=/usr/bin/python3 ; argv[]="+COMMAND+" ; ignore_errors=no ; "
+    else:prefix="{ path=/usr/sbin/sshd ; argv[]=/usr/sbin/sshd -D -e -f /etc/vps-control-sftp/sshd_config ; ignore_errors=no ; "
     require(value.startswith(prefix) and re.search(r"(?:^| ; )pid="+str(pid)+r" ; code=",value)
             and value.count("path=")==1 and value.count("argv[]=")==1,
             "comando SFTP systemd divergente")
     return True
 
 
-def verify_service_identity():
+def verify_service_identity(*,alias=False):
     require(property_value('FragmentPath')==str(UNIT_ROOT/SERVICE) and not property_value('DropInPaths'),'unidade SFTP nao gerenciada')
     require(property_value('ControlGroup')=='/system.slice/'+SERVICE,'cgroup SFTP divergente')
     value=property_value('MainPID');require(value.isdigit() and int(value)>1,'PID SFTP invalido');pid=int(value)
+    if alias:manager_start(property_value('ExecStart'),pid,alias=True)
     try:executable=os.readlink(Path('/proc')/str(pid)/'exe')
     except PermissionError:
         # The worker deliberately lacks CAP_SYS_PTRACE. Linux suppresses
@@ -151,7 +155,7 @@ def verify_service_identity():
         # cgroup/inode/UID with before/after PID/start-time verification.
         require(property_value('ExecMainPID')==str(pid) and property_value('User') in ('','root')
                 and property_value('Group') in ('','root'),'processo SFTP systemd divergente')
-        manager_start(property_value('ExecStart'),pid)
+        manager_start(property_value('ExecStart'),pid,alias=alias)
         before=restricted_process(pid)
         fallback_listener(run('/usr/bin/ss','-H','-ltnpe','sport = :2222').stdout,Path('/proc/net/tcp').read_text())
         require(property_value('MainPID')==str(pid) and property_value('ExecMainPID')==str(pid)
@@ -162,8 +166,8 @@ def verify_service_identity():
     return pid
 
 
-def assert_idle():
-    pid=verify_service_identity();require(CGROUP.is_dir(),'cgroup SFTP ausente')
+def assert_idle(*,alias=False):
+    pid=verify_service_identity(alias=alias);require(CGROUP.is_dir(),'cgroup SFTP ausente')
     require(not any(path.is_dir() for path in CGROUP.iterdir()),'subgrupo SFTP inesperado')
     parse_pids((CGROUP/'cgroup.procs').read_text(),pid)
     no_connections(run('/usr/bin/ss','-H','-tn','state','established','sport = :2222').stdout)
@@ -174,10 +178,10 @@ def require_stopped():
     return True
 
 
-def stopped_service(records,*,disable=False):
+def stopped_service(records,*,disable=False,alias=False):
     require_root();records=checked_records(records)
     if records:
-        require(active(SERVICE),'servico SFTP anterior ausente');assert_idle()
+        require(active(SERVICE),'servico SFTP anterior ausente');assert_idle(alias=alias)
         # Disable before removing the exact managed unit on last revocation.
         if disable:ctl('disable',SERVICE)
         ctl('stop',SERVICE)
@@ -217,16 +221,16 @@ def remove_empty_chroot(site):
 def reload():require_root();ctl('daemon-reload')
 
 
-def verify_runtime(records):
+def verify_runtime(records,*,alias=False):
     require_root();records=checked_records(records)
     if not records:return require_stopped()
-    require(active(SERVICE) and ctl('is-enabled',SERVICE).stdout.strip()=='enabled','servico SFTP inativo ou nao persistente');verify_service_identity()
+    require(active(SERVICE) and ctl('is-enabled',SERVICE).stdout.strip()=='enabled','servico SFTP inativo ou nao persistente');verify_service_identity(alias=alias)
     for site in sites(records):
         require(active(verify_mount_unit(site)),'mount SFTP inativo');check_mount(site)
     return True
 
 
-def start_service(records):
+def start_service(records,*,alias=False):
     require_root();records=checked_records(records);require(bool(records),'inventario vazio');require_stopped()
     if any('method' in r for r in records):
         from site_sftp_mixed_sshd import verify_live
@@ -235,4 +239,15 @@ def start_service(records):
     verify_live(records)
     for site in sites(records):
         require(active(verify_mount_unit(site)),'mount SFTP ausente');check_mount(site)
-    ctl('enable','--now',SERVICE);return verify_runtime(records)
+    ctl('enable','--now',SERVICE)
+    if not alias:return verify_runtime(records)
+    # Type=simple is active while the wrapper is still proving files and
+    # MountNamespace. Wait for the actual sshd/listener; never accept a PID
+    # of the wrapper as success. Bounded and fail closed on service failure.
+    deadline=time.monotonic()+20
+    while True:
+        try:return verify_runtime(records,alias=True)
+        except (OSError,RuntimeError,ValueError,subprocess.SubprocessError):
+            require(time.monotonic()<deadline and state(SERVICE) in ('active','activating'),
+                    'daemon SFTP isolado não iniciou')
+            time.sleep(.2)

@@ -106,9 +106,13 @@ def render(records,hashes):
             "passwords":password_file(choices,hashes),"pam":pam_config()}
 
 
-def projection(records,hashes):
+def projection(records,hashes,*,alias=False):
+    require(type(alias) is bool,"modo de unidade inválido")
     plan=render(records,hashes)
     if plan is None:return {}
+    if alias:
+        from site_sftp_alias_unit import isolated_unit
+        plan["unit"]=isolated_unit([site_for(r) for r in validate(records)])
     files={"sshd_config":(plan["config"].encode("ascii"),0o600),
            "units/vps-control-sftp.service":(plan["unit"].encode("ascii"),0o644)}
     files.update({"keys/"+user:(key.encode("ascii"),0o644) for user,key in plan["keys"].items()})

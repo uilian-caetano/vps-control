@@ -88,3 +88,27 @@ class MixedFilesTests(unittest.TestCase):
             self.apply(self.old,self.new,{},self.hashes,"no-pam")
         self.assertFalse(self.policy.exists())
         self.assertTrue(self.verify(self.old,{}))
+
+    def test_isolated_unit_switch_with_exact_reverse(self):
+        from site_sftp_alias_unit import COMMAND
+        from site_sftp_files import manifest
+        unit=self.units/"vps-control-sftp.service"
+        config=self.config/"sshd_config"
+        original=unit.read_bytes();canonical=config.read_bytes()
+        self.assertTrue(files.apply(self.old,self.old,{},{},self.history/"alias",
+                                    config=self.config,units=self.units,pam=self.pam,
+                                    stopped=lambda:True,verify_candidate=lambda *_:True,new_alias=True))
+        self.assertTrue(files.verify_actual(self.config,self.units,self.pam,self.old,{},alias=True))
+        self.assertEqual(config.read_bytes(),canonical)
+        self.assertIn(("ExecStart="+COMMAND+"\n").encode(),unit.read_bytes())
+        self.assertNotIn(b"ExecReload=",unit.read_bytes())
+        with self.assertRaises(RuntimeError):self.verify(self.old,{})
+        stage=json.loads((self.history/"alias"/"transaction.json").read_text())
+        self.assertEqual(stage,{"status":"staged","old":manifest(projection(self.old,{})),
+                                "new":manifest(projection(self.old,{},alias=True))})
+        self.assertTrue(files.apply(self.old,self.old,{},{},self.history/"reverse",
+                                    config=self.config,units=self.units,pam=self.pam,
+                                    stopped=lambda:True,verify_candidate=lambda *_:True,old_alias=True))
+        self.assertEqual(unit.read_bytes(),original)
+        self.assertTrue(self.verify(self.old,{}))
+        self.assertEqual(self.admin.read_text(),"admin SSH unchanged")

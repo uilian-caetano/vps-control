@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Executor privado preparado para o login SFTP curto — build 000284
+
+283 SHA 8bb1e2733a88ada826e092bcef7efe99f913f931 aprovada nos sete fluxos CI. Jobs 163592951589 e 163592978533 comprovaram senha/chave reais, identidade e chroot, ausência da credencial volátil bloqueando o listener, rollback canônico e SSH administrativo preservado. VPS instalada 18h51 BRT (painel autenticado e healthz/login283/teste HTTPS 200). 284 prepara armazenamento CAS root da geração/intenção, prova kernel FLOCKs do worker, release/inventário/arquivos/conta, unidade candidata e wrapper que cria tmpfs privado e valida política efetiva antes do sshd. Testes descartáveis usam a implementação real do tmpfs/bind com apenas guard/material sintético e protocolo real; 97 testes SFTP (1skip), 27 release (1skip) locais aprovados. Empacota código sem ativar unidade nem mudar acessos reais; CI pendente. Próximo: coordenador com rollback comprovado, duas releases compatíveis, worker/UX e teste real de integração.
+
 ## Propagação recursiva privada da unidade sintética — build 000283
 
 282 recusada pelos jobs 163591789886 e 163591809362 da Fase04; evidência do push: systemd criou namespace separado, porém com ancestral de mount compartilhado e a proteção recusou antes do listener. 283 faz make-rprivate recursivo exclusivamente após comprovar container descartável, rede lo, cgroup exato e namespace de montagem distinto de PID 1; compara mountinfo do PID 1 antes/depois e recusa qualquer shared/master/propagate_from remanescente. As validações por inode/mount permanecem. Não altera host, acesso real, PAM ou privilégio do worker. QA permanece 281; CI pendente.

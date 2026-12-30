@@ -211,6 +211,41 @@ def smoke():
                     and (CHROOT/b.user/"public/b").read_bytes()==bf.read_bytes()
                     and Path("/etc/passwd").read_bytes()==host_passwd
                     and admin_snapshot([a.user,b.user])==before,"rollback sintético mudou dados/SSH administrativo")
+            # Reuse the same synthetic identities and actual credentials
+            # to exercise the production private tmpfs material path.
+            controller("stop")
+            configure(sites,entries,names,{a.user:hashed})
+            production="vps-control-sftp.service"
+            unit_file=Path("/etc/systemd/system")/production
+            require(not os.path.lexists(unit_file),"unidade de prova ocupada")
+            fixed(unit_file,"[Unit]\nDescription=Disposable private tmpfs SFTP\n[Service]\nType=simple\nUMask=0077\nRuntimeDirectory=vps-control-sftp\nRuntimeDirectoryMode=0755\nPrivateMounts=yes\nEnvironment=VPS_CONTROL_CI_DISPOSABLE=1\n"
+                  "ExecStart=/usr/bin/python3 -I -B /repo/tests/integration/site_sftp_alias_tmpfs_fixture.py\n",0o644)
+            try:
+                run("/usr/bin/systemctl","daemon-reload")
+                run("/usr/bin/systemctl","start",production)
+                deadline=time.monotonic()+10
+                while time.monotonic()<deadline:
+                    try:
+                        with socket.create_connection(("127.0.0.1",PORT),timeout=.3):break
+                    except OSError:time.sleep(.15)
+                else:raise RuntimeError("listener de tmpfs privado ausente")
+                projected=Path("/run/vps-control-sftp/.login-projection")
+                require(projected.is_dir() and not any(projected.iterdir())
+                        and (CONFIG/"passwords").read_text()==a.user+":"+hashed+"\n",
+                        "material temporário escapou do namespace")
+                client("aliasalpha",known,"ls /public\nquit\n",password=secret,askpass=askpass)
+                client("aliasbeta",known,"ls /public\n",key=key)
+                require(Path("/etc/passwd").read_bytes()==host_passwd and admin_snapshot([a.user,b.user])==before,
+                        "NSS administrativo alterado")
+                print("OK production private tmpfs real SFTP key/password; host directory empty and canonical material preserved.",flush=True)
+            except BaseException:
+                log=run("/usr/bin/journalctl","--no-pager","-u",production,"-n","30","-o","cat",success=None)
+                print("Private tmpfs fixture journal:\n"+safe(log,redactions)[-5000:],file=sys.stderr,flush=True)
+                raise
+            finally:
+                run("/usr/bin/systemctl","stop",production,success=None)
+                unit_file.unlink(missing_ok=True);run("/usr/bin/systemctl","daemon-reload")
+
         print("OK real namespace SFTP alias/password/key, UID and chroot isolation, revocation and canonical rollback; admin unchanged.",flush=True)
     except BaseException:
         # Diagnostic from our exact synthetic unit only. Bounded and redacted.

@@ -34,9 +34,9 @@ def actual(config,units,pam,files):
     return result
 
 
-def verify_actual(config,units,pam,records,hashes):
+def verify_actual(config,units,pam,records,hashes,*,alias=False):
     config,units,pam=map(Path,(config,units,pam))
-    files=projection(records,hashes);paths=actual(config,units,pam,files)
+    files=projection(records,hashes,alias=alias);paths=actual(config,units,pam,files)
     secure_dir(units);secure_dir(pam)
     for folder in (units,pam,config):
         if os.path.lexists(folder):
@@ -61,7 +61,7 @@ def verify_actual(config,units,pam,records,hashes):
     return True
 
 
-def apply(old,new,old_hashes,new_hashes,transaction,*,config,units,pam,stopped,verify_candidate):
+def apply(old,new,old_hashes,new_hashes,transaction,*,config,units,pam,stopped,verify_candidate,old_alias=False,new_alias=False):
     """Stopped daemon + verified candidate before write; exact reverse rollback.
 
     Candidate validation receives only the sshd config and records (digests,
@@ -71,8 +71,8 @@ def apply(old,new,old_hashes,new_hashes,transaction,*,config,units,pam,stopped,v
     config,units,pam,transaction=map(Path,(config,units,pam,transaction))
     directory(transaction.parent,private=True)
     require(stopped() is True,"daemon SFTP deve estar parado")
-    old_files=projection(old,old_hashes);new_files=projection(new,new_hashes)
-    verify_actual(config,units,pam,old,old_hashes)
+    old_files=projection(old,old_hashes,alias=old_alias);new_files=projection(new,new_hashes,alias=new_alias)
+    verify_actual(config,units,pam,old,old_hashes,alias=old_alias)
     before=actual(config,units,pam,old_files);after=actual(config,units,pam,new_files)
     for path in after.keys()-before.keys():check(path,None)
     if "pam/"+PAM_SERVICE in new_files:check(pam/PAM_SERVICE,(pam_config().encode("ascii"),0o644))
@@ -94,7 +94,7 @@ def apply(old,new,old_hashes,new_hashes,transaction,*,config,units,pam,stopped,v
             if previous==following:continue
             changed.append((path,previous,following))
             replace(path,previous,following)
-        verify_actual(config,units,pam,new,new_hashes)
+        verify_actual(config,units,pam,new,new_hashes,alias=new_alias)
         journal(marker,{**record,"status":"staged"})
         return True
     except BaseException as error:
@@ -105,7 +105,7 @@ def apply(old,new,old_hashes,new_hashes,transaction,*,config,units,pam,stopped,v
                 try:check(path,previous);continue
                 except (OSError,RuntimeError):pass
                 replace(path,following,previous)
-            verify_actual(config,units,pam,old,old_hashes)
+            verify_actual(config,units,pam,old,old_hashes,alias=old_alias)
             journal(marker,{**record,"status":"rolled_back"})
         except BaseException as rollback:
             journal(marker,{**record,"status":"review"})
