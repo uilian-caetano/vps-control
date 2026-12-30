@@ -1,10 +1,13 @@
 """Actual disposable producer/cipher UID pipe and cancellation; never live QA."""
 import fcntl,hashlib,json,os,pwd,resource,select,shutil,subprocess,sys,tempfile,uuid
+from unittest.mock import patch
 from pathlib import Path
 BASE=Path(__file__).resolve().parents[2]
 sys.path.insert(0,str(BASE/'installer/debian'))
 from site_backup_keyring import CIPHER,Keyring,cipher_account
 from site_backup_pipeline import capture as pipeline_capture
+from site_backup_transaction import backup as transaction_backup,plan as backup_plan,digest as backup_digest
+import site_backup_maintenance as maintenance
 from site_backup_quiescence import process_start,require_only_uid_process
 from site_backup_stream_worker import ROOT
 from site_hosting_transaction import require
@@ -130,11 +133,60 @@ def smoke():
                         shutil.copyfile(source_code,target);target.chmod(0o644)
                     artifact=pipeline_capture(identity,job,65536,site_ids=site_ids,ring=ring,keyid=keyid,
                                               boundary=boundary,cipher_fd=fd,app=app)
+                    # First candidate stage is synthetic and finished. Remove it
+                    # before testing the journaled maintenance adapter itself.
+                    require_only_uid_process(site.pw_uid);shutil.rmtree(parent)
+                    storage=base/'store';history=storage/'jobs';archives=storage/'archives'
+                    for folder in (storage,history,archives):folder.mkdir(mode=0o700)
+                    stat_source=Path(spec.root).parent.stat()
+                    source_proof={'site':identity,'fingerprint':'b'*64,'source_device':stat_source.st_dev,'source_inode':stat_source.st_ino}
+                    protected={'fixture':'no systemd service mutation'}
+                    releases={'active':243,'rollback':242}
+                    def reserved(slug,fingerprint,*,worker=None):
+                        require(slug==spec.slug and fingerprint==source_proof['fingerprint'],'wrong fixture identity')
+                        require_only_uid_process(site.pw_uid,worker)
+                        return source_proof
+                    def material(slug,fingerprint,admitted,pair):
+                        require(pair==releases and ring.inspect(identity)==keyid and not any(ROOT.iterdir()),'fixture boundary differs')
+                        return {'site':identity,'release':backup_digest(pair),'services':backup_digest(protected),
+                                'source':backup_digest(reserved(slug,fingerprint)),'key_id':keyid,
+                                'destination':maintenance.private_storage(),'admitted_bytes':admitted,
+                                'dedicated_cipher_uid':uid},source_proof,ring
+                    # The real host lock/production service and inventory proofs
+                    # are not present in this disposable container. Substitute
+                    # only their synthetic evidence, exercise real filesystem,
+                    # child pipeline, UID stage cleanup and transaction journal.
+                    with patch.multiple(maintenance,APP=app,STORE=storage,HISTORY=history,ARCHIVES=archives,
+                                        reserved_boundary=reserved,service_proof=lambda:protected,material=material):
+                        def runjob(job):
+                            runtime=maintenance.Runtime(spec.slug,'b'*64,65536,job,releases)
+                            approved=backup_digest(backup_plan(material(spec.slug,'b'*64,65536,releases)[0]))
+                            return transaction_backup(runtime,job,approved,confirmed=True)
+                        success=uuid.uuid4().hex;result=runjob(success)
+                        published=archives/(result['archive_id']+'.enc')
+                        require(published.is_file() and hashlib.sha256(published.read_bytes()).hexdigest()==result['cipher_sha256']
+                                and maintenance.read_record(history/success/'transaction.json')['phase']=='done'
+                                and not any(ROOT.iterdir()),'journaled backup not published')
+                        # Deliberately collide with an unrelated existing archive:
+                        # no overwrite, no plaintext stage, candidate preserved.
+                        failed=uuid.uuid4().hex
+                        context=hashlib.sha256(json.dumps(identity,sort_keys=True,separators=(',',':')).encode('ascii')).hexdigest()
+                        sentinel=archives/(hashlib.sha256((failed+context).encode()).hexdigest()+'.enc')
+                        sentinel.write_bytes(b'synthetic sentinel');sentinel.chmod(0o600)
+                        try:runjob(failed)
+                        except RuntimeError:pass
+                        else:raise RuntimeError('existing backup overwritten')
+                        require(sentinel.read_bytes()==b'synthetic sentinel' and (history/failed/'candidate.enc').is_file()
+                                and maintenance.read_record(history/failed/'transaction.json')['phase']=='review'
+                                and not any(ROOT.iterdir()),'uncertain commit evidence lost')
+                        require(hashlib.sha256(published.read_bytes()).hexdigest()==result['cipher_sha256'],'prior archive changed')
+                    print('OK journaled candidate transaction, actual UID cleanup, no-overwrite publication and uncertain ciphertext preservation (synthetic service boundary).',flush=True)
                 require(artifact['site']==identity and artifact['files']==1 and artifact['bytes']==len(payload)
                         and artifact['cipher_sha256']==hashlib.sha256(candidate.read_bytes()).hexdigest(),
                         'actual pipeline artifact mismatch')
             finally:
-                os.close(fd);require_only_uid_process(site.pw_uid);shutil.rmtree(parent)
+                os.close(fd);require_only_uid_process(site.pw_uid)
+                if parent.exists():shutil.rmtree(parent)
             print('OK root candidate pipeline: two UID gate, readonly ciphertext descriptor, sealed nonroot manifest receipt and ciphertext digest.',flush=True)
             require_only_uid_process(site.pw_uid)
     finally:
