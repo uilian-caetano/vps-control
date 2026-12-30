@@ -24,9 +24,11 @@ class Runtime:
 class Tests(unittest.TestCase):
     def runjob(self,rt):return apply(rt,'b'*32,digest(plan(VALUE)),confirmed=True,snapshot=True)
     def test_scopes_and_same_filesystem(self):
-        for mutate in (lambda v:v['scopes'].pop('data'),lambda v:v['scopes']['public'].update(candidate=[5,3]),lambda v:v['scopes']['public'].update(candidate=[4,11])):
+        for mutate in (lambda v:v['scopes'].pop('public'),lambda v:v['scopes']['public'].update(candidate=[5,3]),lambda v:v['scopes']['public'].update(candidate=[4,11])):
             v=deepcopy(VALUE);mutate(v)
             with self.assertRaises(TransactionError):plan(v)
+    def test_public_only_contract(self):
+        v=deepcopy(VALUE);v["scopes"].pop("data");self.assertEqual(plan(v),v)
     def test_success_preserves_original_inodes(self):
         rt=Runtime();self.assertTrue(self.runjob(rt)['originals_preserved'])
         self.assertEqual(rt.records[-1]['phase'],'done')

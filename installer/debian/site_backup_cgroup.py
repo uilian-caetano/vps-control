@@ -11,12 +11,18 @@ from site_hosting_transaction import require
 
 MEM=1024*1024
 UNIT="/system.slice/vps-control-site-backup-worker.service"
+RESTORE_UNIT="/system.slice/vps-control-site-restore-worker.service"
+
+def allowed_unit(unit):
+    require(unit in (UNIT,RESTORE_UNIT),"unidade de backup/restauração inválida")
+    return unit
 ROOT=Path("/sys/fs/cgroup")
 DECIMAL=re.compile(r"(0|[1-9][0-9]{0,18})\Z")
 
-def membership(raw):
-    require(type(raw) is str and raw.splitlines()==["0::"+UNIT],"cgroup de backup divergente")
-    return UNIT
+def membership(raw,unit=UNIT):
+    allowed_unit(unit)
+    require(type(raw) is str and raw.splitlines()==["0::"+unit],"cgroup de backup divergente")
+    return unit
 
 def scalar(raw):
     require(type(raw) is str and raw.endswith("\n") and DECIMAL.fullmatch(raw[:-1]),"limite cgroup inconclusivo")
@@ -59,9 +65,9 @@ def admit(admitted,plain_limit,proof):
             "capacidade do serviço de backup insuficiente")
     return True
 
-def process_member(pid,uid=0):
+def process_member(pid,uid=0,unit=UNIT):
     require(type(pid) is int and pid>0 and type(uid) is int and uid>=0,"PID/UID cgroup inválido")
-    return membership(read_small(Path("/proc")/str(pid)/"cgroup",owners=(0,uid)))==UNIT
+    return membership(read_small(Path("/proc")/str(pid)/"cgroup",owners=(0,uid)),unit)==unit
 
 def stage_mount(mountinfo,stage="/run/vps-control-site-backup"):
     """Require the exact private tmpfs mount, not an inherited /run tmpfs."""
@@ -84,19 +90,20 @@ def shmem_bytes(raw):
     require(len(rows)==1 and len(rows[0])==2,"contabilidade shmem inconclusiva")
     return scalar(rows[0][1]+"\n")
 
-def check_children(expected):
+def check_children(expected,*,unit=UNIT):
     """Caller holds each child alive with a readiness gate and checks exact starttime separately."""
     require(type(expected) is dict and all(type(pid) is int and pid>0 and type(uid) is int and uid>0
             for pid,uid in expected.items()) and os.getpid() not in expected,"filhos cgroup inválidos")
-    folder=ROOT/UNIT.lstrip("/")
+    folder=ROOT/allowed_unit(unit).lstrip("/")
     members=read_small(folder/"cgroup.procs").splitlines()
     require(all(x.isdecimal() for x in members) and set(map(int,members))=={os.getpid(),*expected},
             "cgroup de backup possui processo inesperado")
-    require(all(process_member(pid,uid) for pid,uid in expected.items()),"filho fora do cgroup de backup")
+    require(all(process_member(pid,uid,unit) for pid,uid in expected.items()),"filho fora do cgroup de backup")
     return limits(lambda name:read_small(folder/name,allow_empty=name=="cgroup.subtree_control"))
 
-def prove():
-    require(os.geteuid()==0 and process_member(os.getpid()),"worker de backup dedicado obrigatório")
+def prove(unit=UNIT):
+    allowed_unit(unit)
+    require(os.geteuid()==0 and process_member(os.getpid(),unit=unit),"worker de backup dedicado obrigatório")
     # Match the exact unified mount and exact non-symlink path. No named
     # user-controlled cgroup path or alternate mount is accepted.
     mounts=[]
@@ -106,7 +113,7 @@ def prove():
             sep=fields.index("-");mounts.append((fields[3],fields[sep+1],fields[5].split(",")))
     require(len(mounts)==1 and mounts[0][0]=="/" and mounts[0][1]=="cgroup2" and "ro" in mounts[0][2],
             "cgroup2 protegido somente leitura obrigatório")
-    folder=ROOT/UNIT.lstrip("/")
+    folder=ROOT/unit.lstrip("/")
     require(folder.resolve()==folder,"cgroup de backup inseguro")
     for path in (ROOT,ROOT/"system.slice",folder):
         info=path.lstat();require(stat.S_ISDIR(info.st_mode) and info.st_uid==0 and not info.st_mode&0o022,
@@ -117,14 +124,14 @@ def prove():
     return value
 
 
-def plan_policy(proof):
+def plan_policy(proof,unit=UNIT):
     """Stable policy bind for a later approval; never hash ephemeral tmpfs inode
     or current usage. Both must be verified per invocation before plaintext."""
     require(type(proof) is dict and set(proof)=={"maximum","current"}
             and all(type(v) is int for v in proof.values()) and
             128*MEM<=proof["maximum"]<=512*MEM and 0<=proof["current"]<proof["maximum"],
             "capacidade do serviço de backup inconclusiva")
-    return {"version":1,"unit":UNIT,"memory_max":proof["maximum"],"swap_max":0,"zswap_max":0,
+    return {"version":1,"unit":allowed_unit(unit),"memory_max":proof["maximum"],"swap_max":0,"zswap_max":0,
             "stage":"/run/vps-control-site-backup","tmpfs":"private-noswap-nodev-nosuid-noexec"}
 
 def stage_identity(path=Path("/run/vps-control-site-backup"),*,expected_gid=0,empty=True):

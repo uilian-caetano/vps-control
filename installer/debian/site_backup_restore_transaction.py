@@ -21,9 +21,9 @@ def plan(value):
     ident=value['site'];validate(ident,'a'*32,1)
     require(all(type(value[k]) is str and HASH.fullmatch(value[k]) for k in ('archive_id','manifest_sha256','fingerprint','release','protected')),
             'recibo de restauração inválido')
-    required={'public','data'}|({'app'} if ident['runtime']!='php' else set())
+    required={'public'}|({'app'} if ident['runtime']!='php' else set())
     scopes=value['scopes']
-    require(type(scopes) is dict and set(scopes)==required,'escopos de restauração divergentes')
+    require(type(scopes) is dict and required<=set(scopes)<=required|{'data'},'escopos de restauração divergentes')
     all_ids=[]
     for name,row in scopes.items():
         require(type(row) is dict and set(row)=={'original','candidate'},'identidade de escopo inválida')

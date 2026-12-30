@@ -179,6 +179,27 @@ def backup_transaction():
             "private backup mount escaped")
     print("OK dedicated journaled synthetic site backup and restored candidate; no live or provider mutation.",flush=True)
 
+def backup_restore_scope():
+    # Synthetic backup fixture only. The actual transient properties and
+    # selected site mount are reused; fixture changes only command/state path.
+    from site_backup_restore_unit import arguments
+    root=Path("/srv/vps-control/sites/backupfixture")
+    other=root.parent/"restore-other"/"sentinel"
+    fixed(other,"not selected")
+    original=root/"public/index.php"
+    original.write_text("synthetic changed before restore")
+    fixture=APP/"tests/site_backup_systemd_restore_scope_smoke.py"
+    fixed(fixture,(BASE/"tests/integration/site_backup_systemd_restore_scope_smoke.py").read_text())
+    args=arguments("backupfixture","a4a39913-5ffa-47e7-936e-dc1577b9b14f")
+    args=[arg.replace("/var/lib/vps-control-hosting/site-backups","/var/lib/cdns-backup-fixture") if arg.startswith("--property=ReadWritePaths=") else arg for arg in args]
+    args=args[:-3]+[str(fixture)]
+    args.insert(1,"--setenv=VPS_CONTROL_CI_DISPOSABLE=1")
+    unit="vps-control-site-restore-worker.service"
+    try:run(*args,timeout=175)
+    finally:print(run("/usr/bin/journalctl","--no-pager","-n","45","-u",unit,timeout=10,success=None).stdout,flush=True)
+    require(other.read_text()=="not selected" and original.read_text()=="synthetic reserved-site backup","scoped restore not proved by parent")
+    require(not any(line.split()[4]=="/run/vps-control-site-backup" for line in Path("/proc/self/mountinfo").read_text().splitlines()),"restore staging escaped")
+
 def backup_queue():
     # Exact production worker unit in the disposable network-none container.
     # Actual queue/result ownership, private mount, lock, receipt and retirement.
@@ -267,5 +288,5 @@ def backup_queue():
 def main():
     ensure_disposable();copy_code()
     sys.path.insert(0,str(APP/"installer/debian"))
-    firewall();maria();backup_cgroup();backup_transaction();backup_queue()
+    firewall();maria();backup_cgroup();backup_transaction();backup_restore_scope();backup_queue()
 if __name__=="__main__":main()
