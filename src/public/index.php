@@ -33,7 +33,14 @@ require_once __DIR__ . '/../app/Authentication.php';
 try {
     authRequest($path, $method);
 } catch (Throwable $error) {
-    error_log('VPS Control: operação de autenticação indisponível');
+    // Fixed categories aid diagnosis without logging SQL, paths, secrets, or raw exception text.
+    $reason = match (true) {
+        $error instanceof PDOException && in_array((int)($error->errorInfo[1] ?? 0),[5,6],true) => 'sqlite-busy',
+        $error instanceof PDOException => 'sqlite',
+        $error instanceof DomainException => 'validation',
+        default => 'internal',
+    };
+    error_log('VPS Control: operação de autenticação indisponível · '.$reason);
     http_response_code(503);
     header('Content-Type: application/json; charset=utf-8');
     echo '{"status":"unavailable"}';

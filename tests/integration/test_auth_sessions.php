@@ -24,6 +24,18 @@ try {
     $oldHash = password_hash($password, PASSWORD_ARGON2ID,
         ['memory_cost' => 8192, 'time_cost' => 2, 'threads' => 1]);
     Admin::create($path, 'automation-admin', $oldHash);
+    if (PHP_OS_FAMILY !== 'Windows') {
+        // A present auxiliary file is still checked without following links.
+        $aux=$path.'-journal';
+        check(symlink($path,$aux),'Unable to create auxiliary symlink fixture.');
+        expectUnsafeAux($path);unlink($aux);
+        check(file_put_contents($aux,'synthetic')!==false,'Unable to create auxiliary file.');
+        chmod($aux,0644);expectUnsafeAux($path);unlink($aux);
+        check(mkdir($aux,0700),'Unable to create auxiliary directory.');
+        expectUnsafeAux($path);rmdir($aux);
+        check(link($path,$aux),'Unable to create auxiliary hardlink.');
+        expectUnsafeAux($path);unlink($aux);
+    }
     $connection = PanelDatabase::open($path);
     check(PanelDatabase::version($connection) === 1, 'Expected version 1.');
     PanelDatabase::migrateSessions($connection);
@@ -89,4 +101,14 @@ function expectClosed(string $path): void
         return;
     }
     throw new RuntimeException('Bootstrap reopened after migration.');
+}
+
+function expectUnsafeAux(string $path): void
+{
+    try {
+        PanelDatabase::open($path);
+    } catch (DomainException) {
+        return;
+    }
+    throw new RuntimeException('Unsafe SQLite auxiliary file accepted.');
 }

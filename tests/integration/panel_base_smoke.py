@@ -48,6 +48,7 @@ FILES = (
     "src/resources/auth_style.php",
     "src/app/AdminBoundary.php",
     "src/app/ComponentJobs.php",
+    "src/app/SiteDataJobs.php",
     "BUILD", "VERSION",
     "src/resources/dashboard.php",
     "src/app/AdministratorBootstrap.php",
@@ -334,6 +335,8 @@ def auth_flow(port, tls, username, password, app, database, mfa_key):
     active = active_cookie(challenges[winner], results[winner][2])
     status, body, _ = request("/admin", token=active)
     require(status == 200 and username in body, "sessão válida não abriu a área administrativa")
+    require('id="backups"' in body and 'Entrega experimental</footer>' in body
+            and body.rstrip().endswith("</script></body></html>"), "área administrativa truncada")
     csrf = csrf_token(body)
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     from dashboard_smoke import check_dashboard

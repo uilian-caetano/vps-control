@@ -113,18 +113,24 @@ final class PanelDatabase
             throw new RuntimeException('Não foi possível criar o arquivo SQLite exclusivo.');
         }
         foreach ([$path, $path . '-journal', $path . '-wal', $path . '-shm'] as $file) {
-            if (!self::exists($file)) {
-                continue;
+            // SQLite's rollback journal can disappear between a successful
+            // exists/is_file probe and stat while another connection commits.
+            // Use one no-follow metadata snapshot; absence is permitted only
+            // for auxiliary files inside the already verified private directory.
+            clearstatcache(true, $file);
+            $info = @lstat($file);
+            if ($info === false && $file !== $path) {
+                if (!self::exists($file)) continue;
+                clearstatcache(true, $file);
+                $info = @lstat($file);
+                if ($info === false && !self::exists($file)) continue;
             }
-            if (is_link($file) || !is_file($file)) {
+            if ($info === false || ($info['mode'] & 0170000) !== 0100000) {
                 throw new DomainException('SQLite ou arquivo auxiliar não é um arquivo regular.');
             }
-            if (PHP_OS_FAMILY !== 'Windows') {
-                $info = stat($file);
-                if ($info === false || $info['uid'] !== posix_geteuid() || $info['nlink'] !== 1 ||
-                    ($info['mode'] & 0777) !== 0600) {
-                    throw new DomainException('SQLite e arquivos auxiliares precisam ter modo 0600 e dono exclusivo.');
-                }
+            if (PHP_OS_FAMILY !== 'Windows' && ($info['uid'] !== posix_geteuid() || $info['nlink'] !== 1 ||
+                    ($info['mode'] & 0777) !== 0600)) {
+                throw new DomainException('SQLite e arquivos auxiliares precisam ter modo 0600 e dono exclusivo.');
             }
         }
 

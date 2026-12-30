@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Concorrência de SQLite e preparação de transação MariaDB - build 000221
+
+220 SHA 5fd362f9024e14fc48ce7809718df5e63165c703: quatro PR aprovados, push Fase02 falhou no run 52682234301/job 163038840625 (limite concorrente recebeu 503, fixture do painel sem SiteDataJobs.php e HTML truncado); não instalada, QA continua 219 às 02h10 BRT. 221 corrige fixture completa, exige footer e fim do HTML, e trata a janela transitória de desaparecimento do journal SQLite com uma leitura lstat sem seguir links; arquivos presentes continuam exigindo tipo, proprietário, link único e modo privado. Categorias fixas de erro sem dados sensíveis; limites e expectativas concorrentes inalterados. Acrescenta transação pura MariaDB com aprovação, orçamento, journal, prova e rollback sem remover dados, sem adaptador real ou serviço ativado. 220 permanece rejeitada; validar todo CI de 221 antes da atualização.
+
 ## Perfil Lite e motivo do inventário de backups - build 000220
 
 219 SHA 32da45c1ca8abce26d5df043bed996b866734641, CI quatro PR/quatro push aprovado, ativa 30/12 01h50 BRT (login, healthz e teste HTTPS 200). Diagnóstico autenticado 01h51 confirma timer diário ativo/habilitado, inventário privado não comprovado; cópias ainda não verificadas. 220 distingue diretório, entradas intermediárias/desconhecidas, metadados, datas e retenção em mensagens fixas sem divulgar nomes nem ler arquivos; recusa inalterada. Acrescenta recomendações compartilhadas CLI/painel para perfil leve, um domínio principal e subdomínios isolados sujeitos a capacidade real; bloqueia MariaDB abaixo de 1800 MiB no plano e catálogo conforme preflight root. Não altera recursos reais.
