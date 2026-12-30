@@ -167,6 +167,7 @@ jobs:
         run: |
           test "$(id -u)" -ne 0
           python3 -I -B tests/installer/test_site_backup_writer.py -v
+          python3 -I -B tests/installer/test_site_backup_restore_stage.py -v
       - name: Provar lotes e JSON nftables somente em namespace descartável
         run: |
           sudo apt-get update --error-on=any

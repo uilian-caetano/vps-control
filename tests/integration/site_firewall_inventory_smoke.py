@@ -3,13 +3,14 @@
 No command runs unless the process is on the disposable CI host and its
 network namespace differs from PID 1. No source/user server is accessed.
 """
-import os,subprocess,sys
+import os,subprocess,sys,tempfile
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[2]/'installer/debian'))
 from site_firewall_plan import TABLE
 from site_firewall_transaction import batch
 from site_firewall_inventory import read_owned
 from site_hosting_transaction import require
+from site_firewall_ownership import inspect,owned,commit,current_boot,current_namespace,absent as no_marker
 
 ENV={'PATH':'/usr/sbin:/usr/bin:/sbin:/bin','LC_ALL':'C.UTF-8'}
 def nft(*args,body=None):
@@ -26,16 +27,34 @@ def smoke():
     absent={'present':False,'addresses':[]}
     one={'present':True,'addresses':['1.1.1.1']}
     dual={'present':True,'addresses':['1.1.1.1','2606:4700:4700::1111']}
-    for old,new in [(absent,one),(one,absent),(absent,one),(one,dual),(dual,one),(one,dual)]:
-        require(read_owned(protected)==old,'unexpected before state')
-        body=batch(old,new,protected)
-        nft('-c','-f','-',body=body)
-        require(read_owned(protected)==old,'syntax check mutated firewall')
-        nft('-f','-',body=body)
-        if new['present']:
-            print('Synthetic transition JSON:',nft('-j','-n','list','table','inet',TABLE),flush=True)
-        require(read_owned(protected)==new,'unexpected after state')
-        require(nft('-j','-n','list','table','inet',sentinel)==before,'unrelated table changed')
+    boot,namespace=current_boot(),current_namespace()
+    def observed(state):
+        return inspect(nft('-j','-n','list','table','inet',TABLE),protected,boot,namespace) if state['present'] else no_marker()
+    # The real namespace also proves kernel identity of the owned object
+    # set, not just matching rules. First recreate without a marker, then
+    # positively apply and record each exact transition.
+    with tempfile.TemporaryDirectory() as tmp:
+        marker=Path(tmp)/'owned.json'
+        initial=None
+        for i,(old,new) in enumerate([(absent,one),(one,absent),(absent,one),(one,dual),(dual,one),(one,dual)]):
+            require(read_owned(protected)==old,'unexpected before state')
+            prior=observed(old)
+            body=batch(old,new,protected)
+            nft('-c','-f','-',body=body)
+            require(read_owned(protected)==old,'syntax check mutated firewall')
+            nft('-f','-',body=body)
+            if new['present']:
+                print('Synthetic transition JSON:',nft('-j','-n','list','table','inet',TABLE),flush=True)
+            require(read_owned(protected)==new,'unexpected after state')
+            candidate=observed(new)
+            if i==0:
+                initial=candidate
+                require(not owned(marker,candidate),'external table recognized as owned')
+            if i>=2:
+                if i==2:require(candidate['identity']!=initial['identity'],'recreated table identity unchanged')
+                require(commit(marker,prior,candidate,applied_exactly=True) and owned(marker,candidate),'root marker proof failed')
+            require(nft('-j','-n','list','table','inet',sentinel)==before,'unrelated table changed')
+        print('OK root marker bound to actual boot, namespace and nft object handles; no adoption.',flush=True)
     # Same-name competing table must not be adopted or modified by create.
     try:nft('-f','-',body=batch(absent,one,protected))
     except subprocess.CalledProcessError:pass
