@@ -1,0 +1,187 @@
+"""Real OpenSSH alias proof; only inside disposable Debian systemd CI.
+No real site, host account, external listener or production entry point.
+"""
+import os,pwd,secrets,shutil,socket,subprocess,sys,tempfile,time
+from pathlib import Path
+BASE=Path(__file__).resolve().parents[2]
+sys.path.insert(0,str(BASE/"installer/debian"))
+from site_specs import SiteSpec
+from site_sftp_plan import ROOT,KEYS,HOSTKEY,public_key
+from site_sftp_auth_policy import pam_config,PAM_SERVICE
+from site_sftp_login_names import allocate,candidate_config
+from site_sftp_password_pam import admin_snapshot,package_proof
+from site_hosting_transaction import require
+
+PORT=2227
+HOST=Path(HOSTKEY)
+CONFIG=HOST.parent
+CHROOT=Path(ROOT)
+POLICY=Path("/etc/pam.d")/PAM_SERVICE
+UNIT="cdns-sftp-name-fixture.service"
+UNIT_PATH=Path("/etc/systemd/system")/UNIT
+PROJECTION=Path("/opt/cdns-sftp-name-fixture")
+ENV={"PATH":"/usr/sbin:/usr/bin:/sbin:/bin","LC_ALL":"C.UTF-8","HOME":"/nonexistent"}
+
+def run(*args,input=None,env=None,success=True,timeout=25):
+    p=subprocess.run(args,input=input,capture_output=True,env=ENV if env is None else env,timeout=timeout)
+    if success is not None:
+        require((p.returncode==0)==success, "comando sintético recusado: "+Path(args[0]).name+" (status "+str(p.returncode)+")")
+    return p.stdout.decode("utf-8","replace")
+
+def fixed(path,body,mode=0o600):
+    with path.open("x") as f:f.write(body)
+    path.chmod(mode)
+
+def controller(action,success=True):
+    return run("/usr/bin/systemctl",action,UNIT,success=success,timeout=20)
+
+def startup():
+    controller("start")
+    deadline=time.monotonic()+8
+    while time.monotonic()<deadline:
+        try:
+            with socket.create_connection(("127.0.0.1",PORT),timeout=.3):break
+        except OSError:time.sleep(.15)
+    else:raise RuntimeError("listener sintético ausente")
+    require(controller("is-active").strip()=="active","unidade sintética inativa")
+    pid=int(run("/usr/bin/systemctl","show",UNIT,"-p","MainPID","--value").strip())
+    require(pid>1,"PID sintético inválido")
+    return pid
+
+def getent(pid,*args,success=True):
+    return run("/usr/bin/nsenter","--mount=/proc/"+str(pid)+"/ns/mnt","/usr/bin/getent",*args,success=success).strip()
+
+def effective(pid,name,site,mode):
+    text=run("/usr/bin/nsenter","--mount=/proc/"+str(pid)+"/ns/mnt","/usr/sbin/sshd","-T","-f",str(CONFIG/"sshd_config"),
+             "-C","user="+name+",host=localhost,addr=127.0.0.1")
+    lines=set(text.splitlines())
+    expected={"chrootdirectory "+ROOT+"/"+site.user,"authorizedkeysfile "+KEYS+"/"+site.user,
+              "forcecommand internal-sftp -d /public -u 0022 -P symlink,hardlink","disableforwarding yes","permittty no",
+              "permitrootlogin no","listenaddress 127.0.0.1:"+str(PORT),
+              "authenticationmethods "+("password" if mode=="password" else "publickey"),
+              "passwordauthentication "+("yes" if mode=="password" else "no"),
+              "pubkeyauthentication "+("no" if mode=="password" else "yes")}
+    require(expected<=lines,"política do alias não comprovada: "+str(sorted(expected-lines)))
+
+def configure(sites,entries,names,hashed):
+    # All data is generated from scratch in this network-none test container.
+    # Never read /etc/shadow. Its independent private replacement uses locked
+    # records, no password hash: only the separate PAM pwdfile has a test hash.
+    by_user={site.user:names[site.slug][3] for site,_,_ in sites if site.slug in names}
+    host=pwd.getpwall()
+    projected=[]
+    for row in host:
+        tokens=list(row);tokens[0]=by_user.get(row.pw_name,row.pw_name)
+        require(tokens[1] in ("x","*","!","!!") and not any(":" in str(x) or "\n" in str(x) for x in tokens),"passwd sintético inválido")
+        projected.append(":".join(map(str,tokens)))
+    require(len({x.split(":")[0] for x in projected})==len(projected),"alias NSS duplicado")
+    outputs={PROJECTION/"passwd":("\n".join(projected)+"\n",0o644),
+             PROJECTION/"shadow":("".join(x.split(":")[0]+":!:20000:0:99999:7:::\n" for x in projected),0o600),
+             CONFIG/"sshd_config":(candidate_config(entries,names,port=PORT),0o600),
+             CONFIG/"passwords":("".join(name+":"+value+"\n" for name,value in sorted(hashed.items())),0o600)}
+    for file,(body,mode) in outputs.items():
+        file.unlink(missing_ok=True);fixed(file,body,mode)
+
+def client(name,known,commands,*,key=None,password=None,askpass=None,success=True,shell=False):
+    opts=["-o","ConnectTimeout=5","-o","ConnectionAttempts=1","-o","StrictHostKeyChecking=yes",
+          "-o","UserKnownHostsFile="+str(known),"-o","GlobalKnownHostsFile=/dev/null","-o","IdentitiesOnly=yes"]
+    env=dict(ENV)
+    if key:
+        opts+=["-o","BatchMode=yes","-o","PreferredAuthentications=publickey","-i",str(key)]
+        if not shell:opts+=["-b","-"]
+    else:
+        opts+=["-o","BatchMode=no","-o","PreferredAuthentications=password","-o","PubkeyAuthentication=no",
+               "-o","KbdInteractiveAuthentication=no","-o","NumberOfPasswordPrompts=1"]
+        env.update(SSH_ASKPASS=str(askpass),SSH_ASKPASS_REQUIRE="force",DISPLAY=":99",VPS_TEST_PASSWORD=password)
+    cmd=["/usr/bin/ssh","-T","-p",str(PORT)] if shell else ["/usr/bin/sftp","-q","-P",str(PORT)]
+    return run(*cmd,*opts,name+"@127.0.0.1",*(["id"] if shell else []),input=commands.encode(),env=env,success=success)
+
+def smoke():
+    require(os.environ.get("VPS_CONTROL_CI_DISPOSABLE")=="1" and os.geteuid()==0 and Path("/.dockerenv").is_file()
+            and Path("/proc/1/comm").read_text().strip()=="systemd" and {p.name for p in Path("/sys/class/net").iterdir()}=={"lo"},
+            "somente fixture systemd sem rede externa")
+    require(not any(os.path.lexists(x) for x in (CONFIG,CHROOT,POLICY,UNIT_PATH,PROJECTION)),"recursos da fixture ocupados")
+    package_proof()
+    a=SiteSpec("aliasalpha","aliasalpha.test",local=True);b=SiteSpec("aliasbeta","aliasbeta.test",local=True);created=[]
+    require(not {a.user,b.user,"aliasalpha","aliasbeta"}&{p.pw_name for p in pwd.getpwall()},"nome sintético já existe")
+    try:
+        PROJECTION.mkdir(mode=0o700);CONFIG.mkdir(mode=0o755);CONFIG.chmod(0o755)
+        Path(KEYS).mkdir(mode=0o755);Path(KEYS).chmod(0o755)
+        CHROOT.mkdir(parents=True,mode=0o755);CHROOT.chmod(0o755)
+        Path("/run/sshd").mkdir(mode=0o755,exist_ok=True)
+        fixed(POLICY,pam_config(),0o644)
+        sites=[]
+        for site in (a,b):
+            run("/usr/sbin/useradd","--system","--user-group","--no-create-home","--home-dir","/nonexistent","--shell","/usr/sbin/nologin",site.user)
+            created.append(site);row=pwd.getpwnam(site.user);sites.append((site,row.pw_uid,row.pw_gid))
+            root=CHROOT/site.user;root.mkdir(mode=0o755);root.chmod(0o755)
+            public=root/"public";public.mkdir(mode=0o755);os.chown(public,row.pw_uid,row.pw_gid)
+        before=admin_snapshot([a.user,b.user])
+        host_passwd=Path("/etc/passwd").read_bytes()
+        # Only this named daemon sees projected passwd/shadow. NSS uses files
+        # for account databases; retain fixture's other settings.
+        nss=Path("/etc/nsswitch.conf").read_text().splitlines()
+        nss=[line.split(":")[0]+": files" if line.split(":")[0] in ("passwd","group","shadow","gshadow") else line for line in nss]
+        fixed(PROJECTION/"nsswitch.conf","\n".join(nss)+"\n",0o644)
+        fixed(UNIT_PATH,"[Unit]\nDescription=Disposable SFTP friendly names\n[Service]\nType=simple\nUMask=0077\nRuntimeDirectory=vps-control-sftp\nRuntimeDirectoryMode=0755\n"
+              "BindReadOnlyPaths="+str(PROJECTION/"passwd")+":/etc/passwd "+str(PROJECTION/"shadow")+":/etc/shadow "+str(PROJECTION/"nsswitch.conf")+":/etc/nsswitch.conf\n"
+              "ExecStartPre=/usr/sbin/sshd -t -f "+str(CONFIG/"sshd_config")+"\n"
+              "ExecStart=/usr/sbin/sshd -D -e -f "+str(CONFIG/"sshd_config")+"\n",0o644)
+        run("/usr/bin/systemctl","daemon-reload")
+        with tempfile.TemporaryDirectory(prefix="cdns-short-login-") as directory:
+            tmp=Path(directory);key=tmp/"key";known=tmp/"known";askpass=tmp/"askpass"
+            for file in (HOST,key):run("/usr/bin/ssh-keygen","-q","-t","ed25519","-N","","-f",str(file))
+            fixed(Path(KEYS)/b.user,public_key(key.with_suffix(".pub").read_text().strip()),0o644)
+            fixed(known,"[127.0.0.1]:"+str(PORT)+" "+public_key(HOST.with_suffix(".pub").read_text().strip()),0o600)
+            fixed(askpass,'#!/bin/sh\nprintf "%s\\n" "$VPS_TEST_PASSWORD"\n',0o700)
+            secret=secrets.token_urlsafe(24)
+            hashed=run("/usr/bin/php8.4","-r",'echo password_hash(stream_get_contents(STDIN),PASSWORD_BCRYPT,["cost"=>12]);',input=secret.encode())
+            entries=[(a,"password"),(b,"key")]
+            names=allocate(sites,{p.pw_name for p in pwd.getpwall()})
+            require(names[a.slug][3]=="aliasalpha" and names[b.slug][3]=="aliasbeta","aliases não alocados")
+            configure(sites,entries,names,{"aliasalpha":hashed})
+            pid=startup()
+            for site,uid,gid in sites:
+                name=names[site.slug][3]
+                row=getent(pid,"passwd",name).split(":")
+                require(row[0]==name and row[2:4]==[str(uid),str(gid)] and getent(pid,"passwd",str(uid)).split(":")[0]==name,"NSS alias divergente")
+                require(not getent(pid,"passwd",site.user,success=False),"nome canônico ainda resolve no daemon")
+                groups=run("/usr/bin/nsenter","--mount=/proc/"+str(pid)+"/ns/mnt","/usr/bin/id","-G",name).split()
+                require(groups==[str(gid)],"grupos suplementares inesperados")
+                effective(pid,name,site,"password" if site==a else "key")
+            require(Path("/etc/passwd").read_bytes()==host_passwd and admin_snapshot([a.user,b.user])==before,"NSS administrativo mudou")
+            af=tmp/"a";bf=tmp/"b";af.write_bytes(b"fixture A");bf.write_bytes(b"fixture B")
+            acopy=tmp/"acopy"
+            client("aliasalpha",known,"put "+str(af)+" /public/a\nget /public/a "+str(acopy)+"\nquit\n",password=secret,askpass=askpass)
+            client("aliasbeta",known,"put "+str(bf)+" /public/b\n",key=key)
+            require(acopy.read_bytes()==af.read_bytes() and (CHROOT/a.user/"public/a").stat().st_uid==sites[0][1]
+                    and (CHROOT/b.user/"public/b").stat().st_uid==sites[1][1],"upload alias sem UID original")
+            client("aliasbeta",known,"get /public/a "+str(tmp/"cross")+"\n",key=key,success=False)
+            require(not (tmp/"cross").exists(),"acesso cruzado confirmado")
+            client("aliasbeta",known,"",key=key,shell=True,success=False)
+            controller("stop")
+            # Revogar A sem tocar em arquivos nem em B.
+            only_b={b.slug:names[b.slug]}
+            configure(sites,[(b,"key")],only_b,{})
+            startup();client("aliasalpha",known,"ls /\nquit\n",password=secret,askpass=askpass,success=False)
+            client("aliasbeta",known,"ls /public\n",key=key)
+            controller("stop")
+            # Restore canonical names with the original authentication choices.
+            canonical={site.slug:(site.domain,uid,gid,site.user) for site,uid,gid in sites}
+            configure(sites,entries,canonical,{a.user:hashed});startup()
+            client(a.user,known,"ls /public\nquit\n",password=secret,askpass=askpass)
+            client(b.user,known,"ls /public\n",key=key)
+            require((CHROOT/a.user/"public/a").read_bytes()==af.read_bytes()
+                    and (CHROOT/b.user/"public/b").read_bytes()==bf.read_bytes()
+                    and Path("/etc/passwd").read_bytes()==host_passwd
+                    and admin_snapshot([a.user,b.user])==before,"rollback sintético mudou dados/SSH administrativo")
+        print("OK real namespace SFTP alias/password/key, UID and chroot isolation, revocation and canonical rollback; admin unchanged.",flush=True)
+    finally:
+        controller("stop",success=None)
+        if UNIT_PATH.exists():UNIT_PATH.unlink();run("/usr/bin/systemctl","daemon-reload")
+        if POLICY.exists():POLICY.unlink()
+        for path in (CONFIG,CHROOT,PROJECTION):
+            if path.exists():shutil.rmtree(path)
+        for site in reversed(created):run("/usr/sbin/userdel",site.user)
+
+if __name__=="__main__":smoke()

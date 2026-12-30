@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Candidato de nome curto SFTP em namespace separado — build 000278
+
+277 SHA d7377ead588f473f3214a7ecbbf768ec3bbb07a3 aprovada nos sete fluxos disparados; Phase04 jobs 163558114039 e 163558144919 provaram nftables real descartável IPv4/IPv6, identidade kernel, rollback por handle, tabela alheia preservada. Instalou automaticamente às 17h50 BRT; painel autenticado indica instalação verificada e próxima busca 18h05; healthz/login277/teste HTTPS 200 externamente. Sem SSH (PC desligado), nenhuma alteração de firewall no host. 278 adiciona alocação pura de nome amigável, rejeição de colisões e estabilidade de geração, configuração candidata OpenSSH com caminhos canônicos explícitos. Fixture systemd Debian 13 descartável sem rede pública: projeção NSS privada do daemon, shadow sintético bloqueado sem ler shadow host, prova de UID/GID, senha/chave, uploads, isolamento, revogação e retorno ao nome canônico, SSH administrativo inalterado. Sem ativação real nem mudança de username na interface. Sete testes locais e compilação aprovados; CI real pendente.
+
 ## Prova transacional do firewall próprio — build 000277
 
 276 SHA 1d503dee0b6a024577fab25d37c17a0356020567 aprovada nos sete fluxos disparados. Phase04 jobs 163544710451 e 163544742061 confirmaram migração PHP interrompida e recuperada, arquivo privado sob UID, retenção e projeção Python limitada à unidade exata. Artefato 18274074912; build 276 instalada automaticamente às 17h34 BRT, confirmada no painel autenticado, nova aba Logs presente e healthz/login/site teste HTTPS 200 às 17h42. PC desligado: sem inspeção SSH nem ativação de logs nos sites existentes. Build 277 acrescenta prova isolada de inventário nft, propriedade vinculada ao kernel, rollback e preservação de tabela alheia; o executor é restrito ao Debian descartável sem rede externa, não há endpoint de mutação do firewall nem alteração na VPS. CI pendente.

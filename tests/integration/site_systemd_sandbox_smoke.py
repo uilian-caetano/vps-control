@@ -647,5 +647,7 @@ def main():
     sys.path.insert(0,str(APP/"installer/debian"))
     release_cross_mount();firewall()
     print(run("/usr/bin/env","VPS_CONTROL_CI_DISPOSABLE=1","/usr/bin/python3","-I","-B",str(BASE/"tests/integration/site_firewall_systemd_transaction_smoke.py"),timeout=120).stdout,flush=True)
-    sftp_restricted_worker();certbot_renewal_mode();maria();backup_cgroup();backup_transaction();backup_restore_scope();active_backup();backup_queue();sftp_recovery();private_site_log()
+    sftp_restricted_worker()
+    print(run("/usr/bin/env","VPS_CONTROL_CI_DISPOSABLE=1","/usr/bin/python3","-I","-B",str(BASE/"tests/integration/site_sftp_name_systemd_smoke.py"),timeout=180).stdout,flush=True)
+    certbot_renewal_mode();maria();backup_cgroup();backup_transaction();backup_restore_scope();active_backup();backup_queue();sftp_recovery();private_site_log()
 if __name__=="__main__":main()
