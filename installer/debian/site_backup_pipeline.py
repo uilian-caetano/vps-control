@@ -7,6 +7,7 @@ plaintext or key contents in the coordinator. It creates no persistent keys.
 """
 import fcntl,hashlib,json,os,re,select,stat,subprocess,time
 from pathlib import Path
+from site_backup_cgroup import ChildDisappeared
 from site_backup_child import APP,PHP,PYTHON,spawn,terminate,trusted_entry
 from site_backup_keyring import cipher_account
 from site_backup_manifest import MAX_ARCHIVE,MAX_TOTAL
@@ -38,6 +39,15 @@ def admission(admitted,available_kib,run_free,archive_free,*,workers,python_mib,
 def wait_ready(fd,deadline):
     require(select.select([fd],[],[],max(0,deadline-time.monotonic()))[0] and os.read(fd,6)==b'ready\n',
             'produtor de backup não iniciou')
+def prove_disappeared(process,deadline):
+    # A task exits its cgroup slightly before waitpid observes its exit.
+    # Wait only for the exact missing child; no grace for any other violation.
+    timeout=min(.25,max(0,deadline-time.monotonic()))
+    try:result=process.wait(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        require(False,'filho ausente permanece em execução')
+    require(result==0,'filho de backup recusou operação')
+
 def poll_child(process,uid,*,deadline,guard=None):
     # Poll exact UID while child alive, then independently prove idle. A
     # disappearing process is allowed only once its own exit is observed.
@@ -52,11 +62,15 @@ def poll_child(process,uid,*,deadline,guard=None):
         return
     while process.poll() is None:
         require(time.monotonic()<deadline,'prazo de backup excedido')
-        try:
-            require_only_uid_process(uid,identity)
-            if guard is not None:guard({process.pid:uid})
+        try:require_only_uid_process(uid,identity)
         except (OSError,RuntimeError):
             if process.poll() is None:raise
+        else:
+            if guard is not None:
+                try:guard({process.pid:uid})
+                except ChildDisappeared as exc:
+                    require(exc.pids=={process.pid},'filho ausente divergente')
+                    prove_disappeared(process,deadline)
         time.sleep(.05)
     require(process.returncode==0,'filho de backup recusou operação')
     require_only_uid_process(uid)
@@ -77,18 +91,16 @@ def poll_pair(a,site_uid,site_proof,b,cipher_uid,cipher_proof,*,deadline,guard=N
                 require(proc.returncode==0,'filho de backup recusou operação')
                 require_only_uid_process(uid);pending.remove((proc,uid,proof))
         if guard is not None:
-            try:guard({proc.pid:uid for proc,uid,_ in pending})
-            except (OSError,RuntimeError):
-                # A child can finish between the Popen poll and cgroup
-                # snapshot. Retry only upon observing that exact child exit
-                # successfully; never tolerate an unexpected running member.
-                completed=0
-                for proc,uid,proof in pending[:]:
-                    if proc.poll() is not None:
-                        require(proc.returncode==0,'filho de backup recusou operação')
-                        require_only_uid_process(uid);pending.remove((proc,uid,proof));completed+=1
-                require(completed>0,'fronteira de processo não comprovada')
-                guard({proc.pid:uid for proc,uid,_ in pending})
+            while True:
+                try:guard({proc.pid:uid for proc,uid,_ in pending});break
+                except ChildDisappeared as exc:
+                    require(bool(exc.pids) and exc.pids<={proc.pid for proc,_,_ in pending},
+                            'filho ausente divergente')
+                    for proc,uid,proof in pending[:]:
+                        if proc.pid in exc.pids:
+                            prove_disappeared(proc,deadline)
+                            require_only_uid_process(uid)
+                            pending.remove((proc,uid,proof))
         if pending:time.sleep(.05)
     return True
 

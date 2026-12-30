@@ -7,7 +7,7 @@ A real disposable service test is required before enabling this path.
 """
 import os,re,stat
 from pathlib import Path
-from site_hosting_transaction import require
+from site_hosting_transaction import require,TransactionError
 
 MEM=1024*1024
 UNIT="/system.slice/vps-control-site-backup-worker.service"
@@ -91,15 +91,34 @@ def shmem_bytes(raw):
     require(len(rows)==1 and len(rows[0])==2,"contabilidade shmem inconclusiva")
     return scalar(rows[0][1]+"\n")
 
+class ChildDisappeared(TransactionError):
+    """Only an approved child is absent from the exact cgroup snapshot."""
+    def __init__(self,pids):
+        super().__init__("filho de backup ausente do cgroup")
+        self.pids=frozenset(pids)
+
+def exact_members(members,expected):
+    require(all(x.isdecimal() for x in members),"inventário de cgroup inválido")
+    actual=set(map(int,members));parent=os.getpid()
+    require(parent in actual and actual<={parent,*expected},
+            "cgroup de backup possui processo inesperado")
+    missing=set(expected)-actual
+    if missing:raise ChildDisappeared(missing)
+
 def check_children(expected,*,unit=UNIT):
     """Caller holds each child alive with a readiness gate and checks exact starttime separately."""
     require(type(expected) is dict and all(type(pid) is int and pid>0 and type(uid) is int and uid>0
             for pid,uid in expected.items()) and os.getpid() not in expected,"filhos cgroup inválidos")
     folder=ROOT/allowed_unit(unit).lstrip("/")
     members=read_small(folder/"cgroup.procs").splitlines()
-    require(all(x.isdecimal() for x in members) and set(map(int,members))=={os.getpid(),*expected},
-            "cgroup de backup possui processo inesperado")
-    require(all(process_member(pid,uid,unit) for pid,uid in expected.items()),"filho fora do cgroup de backup")
+    exact_members(members,expected)
+    for pid,uid in expected.items():
+        try:require(process_member(pid,uid,unit),"filho fora do cgroup de backup")
+        except (FileNotFoundError,ProcessLookupError):
+            # cgroup.procs and /proc are separate snapshots. Permit only
+            # exact disappearance, never an unknown member or changed cgroup.
+            exact_members(read_small(folder/"cgroup.procs").splitlines(),expected)
+            raise
     return limits(lambda name:read_small(folder/name,allow_empty=name=="cgroup.subtree_control"))
 
 def prove(unit=UNIT):

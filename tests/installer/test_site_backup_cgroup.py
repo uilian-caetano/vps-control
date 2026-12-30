@@ -1,5 +1,5 @@
-import unittest
-from site_backup_cgroup import UNIT,MEM,limits,membership,admit,stage_mount,shmem_bytes,plan_policy
+import os,unittest
+from site_backup_cgroup import UNIT,MEM,limits,membership,admit,stage_mount,shmem_bytes,plan_policy,exact_members,ChildDisappeared
 from site_hosting_transaction import TransactionError
 
 class CgroupTests(unittest.TestCase):
@@ -8,6 +8,16 @@ class CgroupTests(unittest.TestCase):
                 "memory.swap.max":"0\n","memory.swap.current":"0\n",
                 "memory.zswap.max":"0\n","memory.zswap.current":"0\n",
                 "memory.max":str(256*MEM)+"\n","memory.current":str(24*MEM)+"\n"}
+    def test_only_exact_missing_child_can_be_reaped(self):
+        parent=os.getpid();child=parent+100000;stranger=child+1
+        exact_members([str(parent),str(child)],{child:1234})
+        with self.assertRaises(ChildDisappeared) as exc:
+            exact_members([str(parent)],{child:1234})
+        self.assertEqual(exc.exception.pids,{child})
+        for members in ([str(parent),str(stranger)],[str(child)],["bad"]):
+            with self.assertRaises(TransactionError) as exc:
+                exact_members(members,{child:1234})
+            self.assertNotIsInstance(exc.exception,ChildDisappeared)
     def test_exact_membership(self):
         self.assertEqual(membership("0::"+UNIT+"\n"),UNIT)
         for wrong in ("0::/\n","0::"+UNIT+"/nested\n","0::"+UNIT+"-other\n","1:memory:/x\n0::"+UNIT+"\n"):
