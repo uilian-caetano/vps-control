@@ -648,6 +648,10 @@ def main():
     release_cross_mount();firewall()
     print(run("/usr/bin/env","VPS_CONTROL_CI_DISPOSABLE=1","/usr/bin/python3","-I","-B",str(BASE/"tests/integration/site_firewall_systemd_transaction_smoke.py"),timeout=120).stdout,flush=True)
     sftp_restricted_worker()
-    print(run("/usr/bin/env","VPS_CONTROL_CI_DISPOSABLE=1","/usr/bin/python3","-I","-B",str(BASE/"tests/integration/site_sftp_name_systemd_smoke.py"),timeout=180).stdout,flush=True)
+    alias_result=run("/usr/bin/env","VPS_CONTROL_CI_DISPOSABLE=1","/usr/bin/python3","-I","-B",str(BASE/"tests/integration/site_sftp_name_systemd_smoke.py"),timeout=180,success=None)
+    print(alias_result.stdout[-2000:],flush=True)
+    if alias_result.returncode:
+        print(alias_result.stderr[-8500:],file=sys.stderr,flush=True)
+        raise RuntimeError("fixture de login curto SFTP recusada")
     certbot_renewal_mode();maria();backup_cgroup();backup_transaction();backup_restore_scope();active_backup();backup_queue();sftp_recovery();private_site_log()
 if __name__=="__main__":main()

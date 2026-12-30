@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Diagnóstico do login curto SFTP em fixture — build 000279
+
+278 recusada pelos dois jobs systemd (163564088002/163564109961): projeção NSS, UID/GID, grupos e sshd -T passaram até o primeiro cliente SFTP senha retornar 255; diagnóstico original não preservou a causa. Demais fluxos aprovados. A VPS permanece em 277 (consulta automática 18h05 indisponível, reagendada 18h20; healthz/login277/teste HTTPS 200). 279 registra somente saída limitada do cliente sintético e journal da unidade exata com redação de segredos; não desativa PAM, não altera política, isolamento ou código de produção. CI pendente; 278 não instalada.
+
 ## Candidato de nome curto SFTP em namespace separado — build 000278
 
 277 SHA d7377ead588f473f3214a7ecbbf768ec3bbb07a3 aprovada nos sete fluxos disparados; Phase04 jobs 163558114039 e 163558144919 provaram nftables real descartável IPv4/IPv6, identidade kernel, rollback por handle, tabela alheia preservada. Instalou automaticamente às 17h50 BRT; painel autenticado indica instalação verificada e próxima busca 18h05; healthz/login277/teste HTTPS 200 externamente. Sem SSH (PC desligado), nenhuma alteração de firewall no host. 278 adiciona alocação pura de nome amigável, rejeição de colisões e estabilidade de geração, configuração candidata OpenSSH com caminhos canônicos explícitos. Fixture systemd Debian 13 descartável sem rede pública: projeção NSS privada do daemon, shadow sintético bloqueado sem ler shadow host, prova de UID/GID, senha/chave, uploads, isolamento, revogação e retorno ao nome canônico, SSH administrativo inalterado. Sem ativação real nem mudança de username na interface. Sete testes locais e compilação aprovados; CI real pendente.

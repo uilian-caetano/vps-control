@@ -1,7 +1,7 @@
 """Real OpenSSH alias proof; only inside disposable Debian systemd CI.
 No real site, host account, external listener or production entry point.
 """
-import os,pwd,secrets,shutil,socket,subprocess,sys,tempfile,time
+import os,pwd,re,secrets,shutil,socket,subprocess,sys,tempfile,time
 from pathlib import Path
 BASE=Path(__file__).resolve().parents[2]
 sys.path.insert(0,str(BASE/"installer/debian"))
@@ -22,10 +22,18 @@ UNIT_PATH=Path("/etc/systemd/system")/UNIT
 PROJECTION=Path("/opt/cdns-sftp-name-fixture")
 ENV={"PATH":"/usr/sbin:/usr/bin:/sbin:/bin","LC_ALL":"C.UTF-8","HOME":"/nonexistent"}
 
+def safe(value,redactions=()):
+    for secret in redactions:
+        if secret:value=value.replace(secret,"[redacted]")
+    return re.sub(r"\$2[aby]\$[0-9]{2}\$[./A-Za-z0-9]{53}","[redacted hash]",value)
+
 def run(*args,input=None,env=None,success=True,timeout=25):
     p=subprocess.run(args,input=input,capture_output=True,env=ENV if env is None else env,timeout=timeout)
-    if success is not None:
-        require((p.returncode==0)==success, "comando sintético recusado: "+Path(args[0]).name+" (status "+str(p.returncode)+")")
+    if success is not None and (p.returncode==0)!=success:
+        # This program runs only in the synthetic network-none fixture.
+        # Never echo command arguments, environment, input or password hashes.
+        message=safe(p.stderr.decode("utf-8","replace"),((env or {}).get("VPS_TEST_PASSWORD"),))[-1600:]
+        raise RuntimeError("comando sintético recusado: "+Path(args[0]).name+" (status "+str(p.returncode)+") "+message)
     return p.stdout.decode("utf-8","replace")
 
 def fixed(path,body,mode=0o600):
@@ -93,7 +101,7 @@ def client(name,known,commands,*,key=None,password=None,askpass=None,success=Tru
         opts+=["-o","BatchMode=no","-o","PreferredAuthentications=password","-o","PubkeyAuthentication=no",
                "-o","KbdInteractiveAuthentication=no","-o","NumberOfPasswordPrompts=1"]
         env.update(SSH_ASKPASS=str(askpass),SSH_ASKPASS_REQUIRE="force",DISPLAY=":99",VPS_TEST_PASSWORD=password)
-    cmd=["/usr/bin/ssh","-T","-p",str(PORT)] if shell else ["/usr/bin/sftp","-q","-P",str(PORT)]
+    cmd=["/usr/bin/ssh","-T","-p",str(PORT)] if shell else ["/usr/bin/sftp","-v","-P",str(PORT)]
     return run(*cmd,*opts,name+"@127.0.0.1",*(["id"] if shell else []),input=commands.encode(),env=env,success=success)
 
 def smoke():
@@ -102,7 +110,7 @@ def smoke():
             "somente fixture systemd sem rede externa")
     require(not any(os.path.lexists(x) for x in (CONFIG,CHROOT,POLICY,UNIT_PATH,PROJECTION)),"recursos da fixture ocupados")
     package_proof()
-    a=SiteSpec("aliasalpha","aliasalpha.test",local=True);b=SiteSpec("aliasbeta","aliasbeta.test",local=True);created=[]
+    a=SiteSpec("aliasalpha","aliasalpha.test",local=True);b=SiteSpec("aliasbeta","aliasbeta.test",local=True);created=[];redactions=[]
     require(not {a.user,b.user,"aliasalpha","aliasbeta"}&{p.pw_name for p in pwd.getpwall()},"nome sintético já existe")
     try:
         PROJECTION.mkdir(mode=0o700);CONFIG.mkdir(mode=0o755);CONFIG.chmod(0o755)
@@ -134,8 +142,8 @@ def smoke():
             fixed(Path(KEYS)/b.user,public_key(key.with_suffix(".pub").read_text().strip()),0o644)
             fixed(known,"[127.0.0.1]:"+str(PORT)+" "+public_key(HOST.with_suffix(".pub").read_text().strip()),0o600)
             fixed(askpass,'#!/bin/sh\nprintf "%s\\n" "$VPS_TEST_PASSWORD"\n',0o700)
-            secret=secrets.token_urlsafe(24)
-            hashed=run("/usr/bin/php8.4","-r",'echo password_hash(stream_get_contents(STDIN),PASSWORD_BCRYPT,["cost"=>12]);',input=secret.encode())
+            secret=secrets.token_urlsafe(24);redactions.append(secret)
+            hashed=run("/usr/bin/php8.4","-r",'echo password_hash(stream_get_contents(STDIN),PASSWORD_BCRYPT,["cost"=>12]);',input=secret.encode());redactions.append(hashed)
             entries=[(a,"password"),(b,"key")]
             names=allocate(sites,{p.pw_name for p in pwd.getpwall()})
             require(names[a.slug][3]=="aliasalpha" and names[b.slug][3]=="aliasbeta","aliases não alocados")
@@ -150,6 +158,7 @@ def smoke():
                 require(groups==[str(gid)],"grupos suplementares inesperados")
                 effective(pid,name,site,"password" if site==a else "key")
             require(Path("/etc/passwd").read_bytes()==host_passwd and admin_snapshot([a.user,b.user])==before,"NSS administrativo mudou")
+            print("OK synthetic short-name NSS, UID/GID/initgroups, per-user effective SSH policy and host identity unchanged.",flush=True)
             af=tmp/"a";bf=tmp/"b";af.write_bytes(b"fixture A");bf.write_bytes(b"fixture B")
             acopy=tmp/"acopy"
             client("aliasalpha",known,"put "+str(af)+" /public/a\nget /public/a "+str(acopy)+"\nquit\n",password=secret,askpass=askpass)
@@ -176,6 +185,11 @@ def smoke():
                     and Path("/etc/passwd").read_bytes()==host_passwd
                     and admin_snapshot([a.user,b.user])==before,"rollback sintético mudou dados/SSH administrativo")
         print("OK real namespace SFTP alias/password/key, UID and chroot isolation, revocation and canonical rollback; admin unchanged.",flush=True)
+    except BaseException:
+        # Diagnostic from our exact synthetic unit only. Bounded and redacted.
+        log=run("/usr/bin/journalctl","--no-pager","-u",UNIT,"-n","32","-o","cat",success=None)
+        print("Synthetic unit journal:\n"+safe(log,redactions)[-5000:],file=sys.stderr,flush=True)
+        raise
     finally:
         controller("stop",success=None)
         if UNIT_PATH.exists():UNIT_PATH.unlink();run("/usr/bin/systemctl","daemon-reload")
