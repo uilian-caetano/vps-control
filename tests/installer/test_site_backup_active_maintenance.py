@@ -27,3 +27,14 @@ class Tests(unittest.TestCase):
                     with self.assertRaises(TransactionError):obj.resume()
                     self.assertEqual(a.read_bytes(),b"unknown")
                 else:self.assertTrue(obj.resume());self.assertTrue(active())
+
+class ProbeTests(unittest.TestCase):
+    def test_http_maintenance_probe_keeps_plan_parameter(self):
+        from unittest.mock import patch,MagicMock
+        from site_backup_active_runtime import maintenance_health
+        raw=MagicMock();raw.__enter__.return_value=raw
+        reply=MagicMock();reply.status=503;reply.getheader.return_value="60"
+        value={"addresses":["8.8.8.8"],"domains":["demo.example.net"],"tls":None}
+        with patch("socket.create_connection",return_value=raw),patch("http.client.HTTPResponse",return_value=reply):
+            self.assertTrue(maintenance_health(value))
+            raw.sendall.assert_called_once()

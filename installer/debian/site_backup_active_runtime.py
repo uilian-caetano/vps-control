@@ -67,7 +67,8 @@ def published_runtime_health(slug,http):
     return True
 
 def maintenance_health(http):
-    import hashlib,http.client,ipaddress
+    import hashlib,ipaddress
+    from http.client import HTTPResponse
     families={ipaddress.ip_address(x).version for x in http["addresses"]}
     hosts=(["127.0.0.1"] if 4 in families else [])+(["::1"] if 6 in families else [])
     tls=http["tls"];cert=verify_certificate(tls) if tls is not None else None
@@ -79,7 +80,7 @@ def maintenance_health(http):
                     try:
                         if secure:require(hashlib.sha256(connection.getpeercert(binary_form=True)).digest()==cert,"TLS de manutenção diverge")
                         connection.sendall(("HEAD /.__cdns_maintenance_probe HTTP/1.1\r\nHost: "+domain+"\r\nConnection: close\r\n\r\n").encode("ascii"))
-                        response=http.client.HTTPResponse(connection,method="HEAD");response.begin()
+                        response=HTTPResponse(connection,method="HEAD");response.begin()
                         require(response.status==503 and response.getheader("Retry-After")=="60","resposta de manutenção divergente")
                     finally:
                         if secure:connection.close()
@@ -145,6 +146,14 @@ class ActiveRuntime(Runtime):
                            boundary=lambda worker:self.boundary(expected,worker),cipher_fd=fd,app=APP,
                            guard=self.confinement,deadline=time.monotonic()+120)
         finally:os.close(fd)
+    def retire_plaintext(self,expected,job):
+        # A failed maintenance transition may have changed the publication
+        # before capture started. No plaintext was allocated in this case;
+        # the exact old runtime must still be resumed once by the transaction.
+        require(expected==self.expected and job==self.job,"identidade de limpeza ativa divergente")
+        if self.parent_id is None and self.stage_id is None and not os.path.lexists(self.stage.parent):
+            return self.confinement({})
+        return super().retire_plaintext(expected,job)
     def resume(self,expected):
         require(self.expected==expected and self.pause_adapter is not None,"retomada ativa sem prova")
         require(self.pause_adapter.resume(),"retomada ativa recusada")
