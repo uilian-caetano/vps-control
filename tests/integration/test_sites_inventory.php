@@ -208,7 +208,7 @@ try {
         ob_start();
         sitesPage($db,['username'=>'admin-test','csrf_token'=>'synthetic-csrf']);
         $view=ob_get_clean();
-        if ($tab==='backups') ensure(!str_contains($view,'value="backup-site-plan"')&&str_contains($view,'Worker de backup indisponível'),'Backup ativo sem prova de prontidão.');
+        if ($tab==='backups') ensure(!str_contains($view,'value="backup-site-plan"')&&str_contains($view,'Serviço de backup indisponível')&&str_contains($view,'O agente não respondeu com um estado válido.'),'Backup ativo sem prova de prontidão.');
         if ($tab==='cloudflare') ensure(str_contains($view,'Adicionar zona')&&!str_contains($view,'Site autorizado'),'Zona deve ser independente do site.');
         ensure(str_contains($view,$title)&&str_contains($view,'tab='.$tab.'" aria-current="page"')
             &&!str_contains($view,'name="site_type"'),'Aba incorreta.');

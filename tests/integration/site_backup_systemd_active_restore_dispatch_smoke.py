@@ -72,9 +72,19 @@ def main():
             result=subprocess.run(command,stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=265)
             require(result.returncode!=0 and launcher.selected_stopped(params),"interrupção não comprovada")
     require(pending(root=REQUESTS),"recibo de restauração interrompida ausente")
-    try:urllib.request.urlopen(req,timeout=8)
-    except urllib.error.HTTPError as e:require(e.code==503 and e.headers.get("X-CDNS-Maintenance")==slug,"manutenção exata não comprovada")
-    else:raise RuntimeError("site não pausado")
+    # The child already proved the exact 503 before exiting. A stale
+    # graceful Nginx worker can still briefly return 502 while FPM is down.
+    # Require eventual exact managed 503; never accept 502 as proof.
+    deadline=time.monotonic()+8
+    while True:
+        try:
+            with urllib.request.urlopen(req,timeout=3):raise RuntimeError("site not paused")
+        except urllib.error.HTTPError as e:
+            if e.code==503:
+                require(e.headers.get("X-CDNS-Maintenance")==slug and e.headers.get("Retry-After")=="60","manutenção exata não comprovada")
+                break
+            require(e.code==502 and time.monotonic()<deadline,"manutenção exata não comprovada")
+            time.sleep(.25)
     source,_,_=fixture_source(slug)
     def scoped_source(*a,**kw):
         kw.pop("pending_restore",None);kw.pop("recovering_restore",None);return source(*a,**kw)

@@ -85,9 +85,19 @@ def main():
             child=subprocess.run(args,stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=265)
             require(child.returncode!=0 and launcher.child_stopped(),"forced child exit not proven")
     require(pending(root=REQUESTS) and read_record(REQUESTS/(job+".json"))["phase"]=="running","pending protected receipt missing")
-    try:urllib.request.urlopen(req,timeout=8)
-    except urllib.error.HTTPError as e:require(e.code==503 and e.headers.get("X-CDNS-Maintenance")==slug,"exact maintenance not proved")
-    else:raise RuntimeError("site not paused after forced exit")
+    # The child already proved the exact 503 before exiting. A stale
+    # graceful Nginx worker can still briefly return 502 while FPM is down.
+    # Require eventual exact managed 503; never accept 502 as proof.
+    deadline=time.monotonic()+8
+    while True:
+        try:
+            with urllib.request.urlopen(req,timeout=3):raise RuntimeError("site not paused")
+        except urllib.error.HTTPError as e:
+            if e.code==503:
+                require(e.headers.get("X-CDNS-Maintenance")==slug and e.headers.get("Retry-After")=="60","exact maintenance not proved")
+                break
+            require(e.code==502 and time.monotonic()<deadline,"exact maintenance not proved")
+            time.sleep(.25)
     path.unlink();replacement=request();require(replacement!=old,"replacement not distinct")
     source,_,_=fixture_source(slug)
     with exclusive(BASE/"dispatch.lock") as acquired:

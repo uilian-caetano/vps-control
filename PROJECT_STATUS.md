@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Regressões dos diagnósticos e convergência do ensaio — build 000293
+
+292 recusada por assert PHP legado do texto genérico de indisponibilidade (jobs 163654169405 e 163654193961). Também ocorreu 502 transitório no primeiro probe parental do ensaio após a saída forçada do filho de backup ativo no job163654193975; o outro ensaio systemd passou. 293 exige a nova mensagem específica do agente indisponível mantendo ausência de ações. Nos dois ensaios descartáveis de interrupção, admite 502 apenas como transitório por até 8 s e ainda exige 503 gerenciado exato com identificação e Retry-After antes da recuperação. Nenhum resultado genérico é aceito como prova, nenhum código ou privilégio de produção mudado. VPS 291 preservada.
+
 ## Diagnóstico seguro de disponibilidade dos backups — build 000292
 
 291 SHA ab68a153ec702ed29b957e80fb8060d78343ab9a aprovada nos cinco fluxos CI; instalada automaticamente 20h37 BRT. Navegador autenticado confirmou logo CDNS, visão geral com gráficos, Componentes, Backups, Segurança, Configurações e navegação separada. Healthz/login291 com logo e teste HTTPS200. RAM 376/963 MiB, swap 1/954 MiB. Observado na VPS: SFTP por senha pacote instalado mas gate indisponível/revisão; Python inventário preparado, pacote ausente (plano APT recusado); painel backup de site não distingue worker indisponível de revisão. 292 projeta e apresenta apenas razões fechadas e validadas do worker e agente, incluindo estado ausente, desatualizado, versão, preparo parcial e históricos inconclusivos. Sem leitura de chaves, caminhos privados ou exceções no painel. Nenhum gate de mutação relaxado, nenhuma operação real iniciada. CI pendente.
