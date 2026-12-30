@@ -40,6 +40,7 @@ def write_snapshot(source,output,identity,*,guard,sqlite_copies):
             def walk(parent,name,parts):
                 nonlocal total,dirs
                 path='/'.join(parts)
+                require(guard() is True,'snapshot deixou de ser comprovado')
                 require(len(parts)<=16,'profundidade de snapshot excedida')
                 node=os.stat(name,dir_fd=parent,follow_symlinks=False)
                 mode=stat.S_IMODE(node.st_mode)
@@ -68,6 +69,7 @@ def write_snapshot(source,output,identity,*,guard,sqlite_copies):
                         count=0;h=hashlib.sha256()
                         with z.open(info_for(path),'w') as out:
                             while True:
+                                require(guard() is True,'snapshot deixou de ser comprovado')
                                 part=os.read(fd,64*1024)
                                 if not part:break
                                 if count==0:

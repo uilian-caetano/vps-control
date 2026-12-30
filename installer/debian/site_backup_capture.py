@@ -129,6 +129,7 @@ def capture(source,target,identity,*,guard,max_bytes,derived_venv=None):
                         target_fd=os.open(name,WRITE,0o600,dir_fd=out)
                         with os.fdopen(target_fd,'wb') as output:
                             while True:
+                                require(guard() is True,'fronteira de captura perdeu prova')
                                 chunk=os.read(fd,65536)
                                 if not chunk:break
                                 count+=len(chunk);require(count<=i.st_size,'arquivo de origem mudou')
