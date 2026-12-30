@@ -429,6 +429,20 @@ final class SiteDataJobs
         return ['status'=>$value,'result'=>in_array($value,['done','failed'],true)?$result:null];
     }
 
+    public static function firewallInfo(): array
+    {
+        $unknown=['status'=>'unavailable','checked_at'=>null];
+        try{
+            $v=self::request('firewall.info',[]);
+            $keys=array_keys($v);sort($keys);
+            if($keys!==['checked_at','status']||!in_array($v['status'],['unavailable','stale','review','not-configured'],true)
+                ||($v['checked_at']!==null&&(!is_int($v['checked_at'])||$v['checked_at']<1||$v['checked_at']>time()+30))
+                ||($v['checked_at']===null&&$v['status']!=='unavailable'))return $unknown;
+            if($v['checked_at']!==null&&time()-$v['checked_at']>420)$v['status']='stale';
+            return $v;
+        }catch(\Throwable){return $unknown;}
+    }
+
     public static function backupProof(string $job,array $session): string
     {
         return hash_hmac('sha256','backup-status:'.$job,$session['csrf_token']);
@@ -452,6 +466,57 @@ final class SiteDataJobs
             ||!is_string($proof)||!hash_equals(self::backupProof($job,$session),$proof))throw new \DomainException();
         $reply=self::request('hosting.status',['id'=>$job]);$status=$reply['status']??null;
         if($status==='done'&&self::validBackupStatus($reply['backup_status']??null))return ['status'=>'done','backup'=>$reply['backup_status']];
+        return ['status'=>in_array($status,['queued','running','review'],true)?$status:'unknown'];
+    }
+
+    public static function mariaProof(string $job,array $session): string
+    {
+        return hash_hmac('sha256','mariadb:'.$job,$session['csrf_token']);
+    }
+
+    public static function validMariaPlan(mixed $plan): bool
+    {
+        if(!is_array($plan)||!is_string($plan['approval']??null)||!preg_match('/\A[a-f0-9]{64}\z/D',$plan['approval']))return false;
+        $keys=array_keys($plan);sort($keys);
+        if(($plan['scope']??null)==='host'){
+            return $keys===['approval','component','memory_mib','scope','socket']&&$plan['component']==='mariadb'
+                &&$plan['memory_mib']===350&&$plan['socket']==='/run/vps-control-mariadb/mariadb.sock';
+        }
+        if($keys!==['approval','authentication','database','fingerprint','scope','site','user']||$plan['scope']!=='tenant'
+            ||!is_string($plan['site'])||!preg_match('/\A[a-z][a-z0-9-]{1,18}[a-z0-9]\z/D',$plan['site'])
+            ||!is_string($plan['fingerprint'])||!preg_match('/\A[a-f0-9]{64}\z/D',$plan['fingerprint']))return false;
+        return $plan['database']==='vps-'.$plan['site']&&$plan['user']==='vps-site-'.$plan['site']&&$plan['authentication']==='unix_socket';
+    }
+
+    public static function mariaTenantPlanParams(\PDO $db,mixed $slug): array
+    {
+        if(!is_string($slug))throw new \DomainException();
+        $site=SiteInventory::publicationTarget($db,$slug);
+        if($site['state']!=='active'||(int)$site['local_only']!==0)throw new \DomainException('Site público ativo obrigatório.');
+        return ['action'=>'mariadb-tenant-plan','slug'=>$slug,'fingerprint'=>$site['fingerprint']];
+    }
+
+    public static function mariaApplyParams(?\PDO $db,string $scope,mixed $plan,mixed $approval,mixed $snapshot,mixed $confirm): array
+    {
+        if(!self::validMariaPlan($plan)||$plan['scope']!==$scope||!is_string($approval)||!hash_equals($plan['approval'],$approval)
+            ||$snapshot!=='yes'||$confirm!=='yes')throw new \DomainException();
+        if($scope==='host')return ['action'=>'mariadb-host-apply','approval'=>$approval,'snapshot'=>true];
+        if($scope!=='tenant'||$db===null)throw new \DomainException();
+        $params=self::mariaTenantPlanParams($db,$plan['site']);
+        if(!hash_equals($params['fingerprint'],$plan['fingerprint']))throw new \DomainException('Site alterado; verifique o plano novamente.');
+        return array_replace($params,['action'=>'mariadb-tenant-apply','approval'=>$approval,'snapshot'=>true]);
+    }
+
+    public static function mariaStatus(mixed $job,mixed $proof,array $session): array
+    {
+        if(!is_string($job)||!preg_match('/\A[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\z/D',$job)
+            ||!is_string($proof)||!hash_equals(self::mariaProof($job,$session),$proof))throw new \DomainException();
+        $reply=self::request('hosting.status',['id'=>$job]);$status=$reply['status']??null;$result=$reply['mariadb_result']??null;
+        if($status==='done'&&self::validMariaPlan($reply['mariadb_plan']??null))return ['status'=>'done','plan'=>$reply['mariadb_plan']];
+        if($status==='done'&&in_array($result,['host-active','not-active'],true))return ['status'=>'done','result'=>$result];
+        if($status==='done'&&$result==='tenant-created'&&is_string($reply['mariadb_site']??null)
+            &&preg_match('/\A[a-z][a-z0-9-]{1,18}[a-z0-9]\z/D',$reply['mariadb_site']))return ['status'=>'done','result'=>$result,'site'=>$reply['mariadb_site']];
+        if($status==='failed'&&in_array($result,['capacity','not-ready','review','exists','busy','blocked','window','stale','unavailable'],true))return ['status'=>'failed','result'=>$result];
         return ['status'=>in_array($status,['queued','running','review'],true)?$status:'unknown'];
     }
 

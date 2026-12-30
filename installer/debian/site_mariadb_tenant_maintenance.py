@@ -9,6 +9,7 @@ import hashlib,json,os,pwd,re,subprocess
 from pathlib import Path
 from contextlib import closing
 from site_mariadb_runtime import ROOT,HOST,TENANTS,verified_host,verify_managed,all_objects,_rows,ENV
+from site_mariadb_deadline import timeout as bounded_timeout,guard as budget_guard
 from site_mariadb_contract import tenant_queries,verify_tenant
 from site_mariadb_inventory import tenant_record,expected_sets,verify_inventory,digest
 from site_optional_database_plan import MariaDBPlan,MARIADB_MEMORY,MARIADB_SOCKET
@@ -64,13 +65,14 @@ def create_transaction(runtime,target,value,job,approved,*,confirmed=False,snaps
     plan=MariaDBPlan(target.site)
     try:
         for index in range(3):
+            budget_guard()
             require(prove_objects(value,index,runtime) and runtime.protected(value) is True,
                     'fronteira MariaDB mudou')
-            advance(('database-pending','user-pending','grant-pending')[index])
+            budget_guard();advance(('database-pending','user-pending','grant-pending')[index])
             require(runtime.ddl(plan,index) is True,'DDL MariaDB não comprovado')
             require(prove_objects(value,index+1,runtime),'DDL MariaDB divergente')
         require(runtime.tenant_proof(plan) is True and runtime.protected(value) is True,'tenant MariaDB não comprovado')
-        advance('committing')
+        budget_guard();advance('committing')
         require(runtime.commit(value['target']) is True and runtime.complete(value) is True,
                 'registro tenant MariaDB divergente')
         advance('done')
@@ -87,11 +89,12 @@ def ddl(plan,index,*,runner=subprocess.run):
     statement=plan.sql()[index]
     result=runner(['/usr/bin/mariadb','--no-defaults','--protocol=socket','--socket='+MARIADB_SOCKET,
                    '--user=root','--batch','--skip-column-names','--execute',statement],
-                  check=True,capture_output=True,text=True,timeout=15,env=ENV)
+                  check=True,capture_output=True,text=True,timeout=bounded_timeout(15),env=ENV)
     require(not result.stdout.strip() and not result.stderr.strip(),'DDL MariaDB inconclusivo')
     return True
 
 def inventory():
+    budget_guard()
     import bind_site_inventory as inv
     inv.safe_database(inv.DATABASE)
     with closing(inv.connect(inv.DATABASE,True)) as db:

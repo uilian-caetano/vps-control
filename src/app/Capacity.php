@@ -163,7 +163,9 @@ final class Capacity
                 $name==='mysql'||$name==='email'=>'Compatível com ressalvas',
                 $name==='certbot'||($profile!=='Lite' && $name==='mariadb')=>'Recomendado',
                 default=>'Compatível'};
-            $catalog[$name]=['classe'=>$status,'ocupada'=>(bool)$busy,'ram'=>$r,'disco'=>$d,'porta'=>$port,'dependencias'=>$deps];
+            // An existing TCP listener remains a hard collision, but CDNS MariaDB/Redis do not expose that port.
+            $displayPort=in_array($name,['mariadb','redis'],true)?0:$port;
+            $catalog[$name]=['classe'=>$status,'ocupada'=>(bool)$busy,'ram'=>$r,'disco'=>$d,'porta'=>$displayPort,'dependencias'=>$deps];
             if ($mode===4 && in_array($name,$choices,true)) $add($name);
             if (!$essential && ($mode===5 || ($mode===3 && $status==='Recomendado'))) {
                 $reason=match(true) {
@@ -183,7 +185,7 @@ final class Capacity
             if ($name==='mariadb' && $i['ram']<1800 && isset($selected[$name])) $blocked[]='MariaDB requer pelo menos 1800 MiB de RAM total';
             if ($busy && isset($selected[$name])) $blocked[]=$name.' requer revisão da porta '.$port;
         }
-        if (isset($selected['mysql'],$selected['mariadb'])) $blocked[]='Escolha apenas um banco na porta 3306';
+        if (isset($selected['mysql'],$selected['mariadb'])) $blocked[]='Escolha apenas um banco MariaDB ou MySQL';
         if ($ram>$budget || $space>$disk) $blocked[]='Margem insuficiente após reserva de segurança';
         return ['recomendacoes'=>self::suggestions($i,$budget-$ram),'inventario'=>$i,'perfil'=>$profile,'reservaMiB'=>$reserve,'componentes'=>$catalog,
             'selecao'=>array_keys($selected),'excluidos'=>$excluded,'ramEstimada'=>$ram,'discoEstimado'=>$space,

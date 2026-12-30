@@ -40,6 +40,22 @@ class Tests(unittest.TestCase):
         self.assertEqual(result,{'files':0,'total_bytes':0})
         self.assertTrue((self.target/'public/empty/sub').is_dir())
         self.assertEqual((self.target/'public/empty/sub').stat().st_mode&0o777,0o700)
+    def test_exact_inode_capacity_and_cancel(self):
+        i=self.target.stat()
+        with self.assertRaises(TransactionError):
+            stage(self.archive(),self.target,self.identity,guard=lambda:True,expected_inode=(i.st_dev,i.st_ino+1))
+        self.assertFalse(list(self.target.iterdir()))
+        with self.assertRaises(TransactionError):
+            stage(self.archive(),self.target,self.identity,guard=lambda:True,max_bytes=1)
+        self.assertFalse(list(self.target.iterdir()))
+        counter=[0]
+        def gate():
+            counter[0]+=1
+            return counter[0]<4
+        with self.assertRaises(TransactionError):
+            stage(self.archive(),self.target,self.identity,guard=gate,expected_inode=(i.st_dev,i.st_ino))
+        self.assertFalse((self.target/'public/index.php').exists())
+
     def test_sqlite_quick_check(self):
         (self.source/'data').mkdir(mode=0o700)
         live=self.base/'live.sqlite3'

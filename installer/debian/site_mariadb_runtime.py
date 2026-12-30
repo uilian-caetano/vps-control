@@ -6,6 +6,7 @@ Caller must establish maintenance locks and trusted inventory identity.
 import os,pwd,grp,re,stat,subprocess
 from pathlib import Path
 from site_specs import SiteSpec
+from site_mariadb_deadline import timeout as bounded_timeout,guard as budget_guard
 from site_optional_database_plan import MariaDBPlan,MARIADB_MEMORY,MARIADB_SOCKET
 from site_mariadb_contract import CONFIG,DROP_IN,SERVICE,host_config,service_drop_in,host_queries,tenant_queries,verify_host,verify_tenant
 from site_mariadb_inventory import baseline,tenant_record,verify_inventory
@@ -33,7 +34,7 @@ def _rows(query):
                          and query.startswith(('SELECT ','SHOW CREATE USER ','SHOW GRANTS FOR ')),'consulta MariaDB invalida')
     cmd=['/usr/bin/mariadb','--no-defaults','--protocol=socket','--socket='+MARIADB_SOCKET,'--user=root',
          '--batch','--skip-column-names','--execute',query]
-    result=subprocess.run(cmd,check=True,capture_output=True,text=True,timeout=10,env=ENV)
+    result=subprocess.run(cmd,check=True,capture_output=True,text=True,timeout=bounded_timeout(10),env=ENV)
     require(len(result.stdout.encode('utf-8'))<=MAX_OUTPUT,'prova MariaDB extensa')
     return [tuple(line.split('\t')) for line in result.stdout.splitlines()]
 
@@ -42,7 +43,7 @@ UNIT_PROPERTIES=('LoadState','ActiveState','UnitFileState','FragmentPath','DropI
 
 def _unit():
     result=subprocess.run(['/usr/bin/systemctl','show',*[f'--property={p}' for p in UNIT_PROPERTIES],SERVICE],
-                         check=True,capture_output=True,text=True,timeout=10,env=ENV)
+                         check=True,capture_output=True,text=True,timeout=bounded_timeout(10),env=ENV)
     require(len(result.stdout)<=16384,'unidade MariaDB extensa')
     pairs=[line.split('=',1) for line in result.stdout.splitlines() if '=' in line];values=dict(pairs)
     require(len(pairs)==len(values) and set(values)==set(UNIT_PROPERTIES),'unidade MariaDB inconclusiva')
@@ -79,6 +80,7 @@ def all_objects(query=_rows):
     return [row[0] for row in schemas],accounts
 
 def verified_host(*,query=_rows,unit=_unit,ports=no_public_database_ports,socket_check=verify_socket,file_check=check_file):
+    budget_guard()
     # Plan config does not depend on customer identity.
     plan=MariaDBPlan(SiteSpec('dbproof','dbproof.example.net'))
     file_check(Path(CONFIG),host_config(plan).encode('ascii'));file_check(Path(DROP_IN),service_drop_in().encode('ascii'))
@@ -95,6 +97,7 @@ def verify_managed(db,*,host=HOST,tenants=TENANTS,query=_rows,host_proof=verifie
     files=sorted(tenants.iterdir());require(len(files)<=100,'inventario MariaDB extenso')
     records=[]
     for path in files:
+        budget_guard()
         require(path.name.endswith('.json') and SLUG.fullmatch(path.stem),'registro MariaDB desconhecido')
         slug=path.stem;target,state,_=snapshot(db,slug)
         require(state=='active' and not target.site.local,'site MariaDB nao ativo')

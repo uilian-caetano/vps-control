@@ -1,4 +1,5 @@
 """Reversible code-only maintenance of a managed panel on Debian 13."""
+import grp
 import hashlib
 import json
 import os
@@ -67,7 +68,7 @@ def stage(source, dest):
              "agent/src/metrics_history.py", "agent/src/local_health.py", "agent/src/python_worker.py",
              "agent/src/component_worker.py", "installer/debian/prepare_host.py",
              "agent/src/site_data_worker.py", "agent/src/hosting_worker.py", "agent/src/server.py", "installer/debian/site_files.py", "installer/debian/site_sqlite.py",
-             "installer/debian/site_specs.py", "installer/debian/site_python.py", "installer/debian/site_python_publication.py", "installer/debian/site_python_runtime.py", "installer/debian/site_python_qa_smoke.py", "installer/debian/site_python_ready.py", "installer/debian/site_python_http_transaction.py", "installer/debian/site_python_starter.py", "installer/debian/site_python_bundle.py", "installer/debian/site_python_intake.py", "installer/debian/site_python_stage.py", "installer/debian/site_python_code_swap.py", "installer/debian/site_python_deploy_transaction.py", "installer/debian/site_python_candidate_cli.py", "installer/debian/site_python_deploy_runtime.py", "installer/debian/site_python_inline_deploy.py", "installer/debian/site_optional_database_plan.py", "installer/debian/site_server_timezone.py", "installer/debian/site_timezone_maintenance.py", "installer/debian/site_optional_database_inventory.py", "installer/debian/site_redis_lifecycle.py", "installer/debian/site_redis_maintenance.py", "installer/debian/site_redis_qa_smoke.py", "installer/debian/site_redis_ready.py", "installer/debian/site_mariadb_contract.py", "installer/debian/site_mariadb_inventory.py", "installer/debian/site_mariadb_runtime.py", "installer/debian/site_mariadb_prepared.py", "installer/debian/site_mariadb_host_transaction.py", "installer/debian/site_mariadb_activation_assets.py", "installer/debian/site_mariadb_vendor.py", "installer/debian/site_mariadb_tenant_maintenance.py", "installer/debian/site_mariadb_host_maintenance.py", "installer/debian/site_optional_database_budget.py", "installer/debian/site_optional_database_host_inventory.py", "installer/debian/site_panel_backup_status.py", "installer/debian/site_backup_manifest.py", "installer/debian/site_backup_writer.py", "installer/debian/site_backup_capture.py", "installer/debian/site_backup_stream_worker.py", "installer/debian/site_backup_child.py", "installer/debian/site_backup_pipeline.py", "installer/debian/site_backup_verify_worker.py", "installer/debian/site_backup_maintenance.py", "installer/debian/site_backup_cleanup_worker.py", "installer/debian/site_backup_quiescence.py", "installer/debian/site_backup_transaction.py", "installer/debian/site_backup_keyring.py", "installer/debian/site_backup_restore_stage.py", "installer/debian/site_firewall_plan.py", "installer/debian/site_firewall_inventory.py", "installer/debian/site_firewall_transaction.py", "installer/debian/site_firewall_ownership.py", "installer/debian/activate_python_http.py", "installer/debian/activate_python_tls.py", "installer/debian/python_dependency_plan.py", "installer/debian/site_dependency_maintenance.py", "installer/debian/component_review.py", "installer/debian/prepare_python_site.py", "installer/debian/deploy_python.py", "installer/debian/site_accounts.py", "installer/debian/provision_site_account.py",
+             "installer/debian/site_specs.py", "installer/debian/site_python.py", "installer/debian/site_python_publication.py", "installer/debian/site_python_runtime.py", "installer/debian/site_python_qa_smoke.py", "installer/debian/site_python_ready.py", "installer/debian/site_python_http_transaction.py", "installer/debian/site_python_starter.py", "installer/debian/site_python_bundle.py", "installer/debian/site_python_intake.py", "installer/debian/site_python_stage.py", "installer/debian/site_python_code_swap.py", "installer/debian/site_python_deploy_transaction.py", "installer/debian/site_python_candidate_cli.py", "installer/debian/site_python_deploy_runtime.py", "installer/debian/site_python_inline_deploy.py", "installer/debian/site_optional_database_plan.py", "installer/debian/site_server_timezone.py", "installer/debian/site_timezone_maintenance.py", "installer/debian/site_optional_database_inventory.py", "installer/debian/site_redis_lifecycle.py", "installer/debian/site_redis_maintenance.py", "installer/debian/site_redis_qa_smoke.py", "installer/debian/site_redis_ready.py", "installer/debian/site_mariadb_contract.py", "installer/debian/site_mariadb_inventory.py", "installer/debian/site_mariadb_runtime.py", "installer/debian/site_mariadb_deadline.py", "installer/debian/site_mariadb_prepared.py", "installer/debian/site_mariadb_host_transaction.py", "installer/debian/site_mariadb_activation_assets.py", "installer/debian/site_mariadb_vendor.py", "installer/debian/site_mariadb_tenant_maintenance.py", "installer/debian/site_mariadb_host_maintenance.py", "installer/debian/site_optional_database_budget.py", "installer/debian/site_optional_database_host_inventory.py", "installer/debian/site_panel_backup_status.py", "installer/debian/site_backup_manifest.py", "installer/debian/site_backup_writer.py", "installer/debian/site_backup_capture.py", "installer/debian/site_backup_stream_worker.py", "installer/debian/site_backup_child.py", "installer/debian/site_backup_pipeline.py", "installer/debian/site_backup_verify_worker.py", "installer/debian/site_backup_maintenance.py", "installer/debian/site_backup_cleanup_worker.py", "installer/debian/site_backup_quiescence.py", "installer/debian/site_backup_transaction.py", "installer/debian/site_backup_keyring.py", "installer/debian/site_backup_restore_stage.py", "installer/debian/site_backup_restore_worker.py", "installer/debian/site_backup_restore_pipeline.py", "installer/debian/site_backup_restore_transaction.py", "installer/debian/site_firewall_plan.py", "installer/debian/site_firewall_inventory.py", "installer/debian/site_firewall_status.py", "installer/debian/site_firewall_protection.py", "installer/templates/vps-control-firewall-status.service", "installer/templates/vps-control-firewall-status.timer", "installer/debian/site_firewall_transaction.py", "installer/debian/site_firewall_ownership.py", "installer/debian/activate_python_http.py", "installer/debian/activate_python_tls.py", "installer/debian/python_dependency_plan.py", "installer/debian/site_dependency_maintenance.py", "installer/debian/component_review.py", "installer/debian/prepare_python_site.py", "installer/debian/deploy_python.py", "installer/debian/site_accounts.py", "installer/debian/provision_site_account.py",
              "installer/debian/bind_site_inventory.py", "installer/debian/activate_hosting_site.py", "installer/debian/hosting_runtime.py",
              "installer/templates/vps-control-hosting-worker.service", "installer/templates/vps-control-hosting-worker.timer",
              "installer/templates/vps-control-site-data-worker.service",
@@ -120,6 +121,7 @@ def reinstall(panel, app, units, expected):
     require(record(saved, sources) == expected, "backup divergente")
     require(not any(os.path.lexists(p) for p in [app, *units]), "destinos ocupados")
     require(not panel.listeners(), "porta ocupada")
+    if set(panel.FIREWALL_STATUS_UNITS)&{unit.name for unit in units}:compatible_firewall_status_state()
     restored = []
     saved.rename(app)
     try:
@@ -139,6 +141,35 @@ def reinstall(panel, app, units, expected):
         raise
     return app
 
+
+FIREWALL_STATUS_STATE=Path("/var/lib/vps-control-firewall-status")
+
+
+def compatible_firewall_status_state():
+    # A rollback/uninstall can preserve a known status projection. Permit
+    # reactivation only if it is the exact harmless projection with correct
+    # directory ownership. Never let systemd reown unknown content.
+    path=FIREWALL_STATUS_STATE
+    if not os.path.lexists(path):return
+    info=path.lstat()
+    require(path.resolve()==path and stat.S_ISDIR(info.st_mode) and info.st_uid==0
+            and stat.S_IMODE(info.st_mode)==0o750,"estado firewall pré-existente exige revisão")
+    try:gid=grp.getgrnam("vps-control-agent").gr_gid
+    except KeyError:raise RuntimeError("grupo de firewall ausente") from None
+    require(info.st_gid==gid,"grupo de estado firewall divergente")
+    entries=list(path.iterdir())
+    require(len(entries)<=1 and all(p.name=="status.json" for p in entries),"estado firewall pré-existente exige revisão")
+    if entries:
+        fd=os.open(entries[0],os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK|os.O_CLOEXEC)
+        try:
+            f=os.fstat(fd)
+            require(stat.S_ISREG(f.st_mode) and f.st_uid==0 and f.st_gid==gid and f.st_nlink==1
+                    and stat.S_IMODE(f.st_mode)==0o640 and 0<f.st_size<=256,"projeção anterior firewall divergente")
+            value=json.loads(os.read(fd,257))
+            require(type(value) is dict and set(value)=={"status","checked_at"} and
+                    value["status"] in ("not-configured","review","unavailable") and type(value["checked_at"]) is int
+                    and value["checked_at"]>0,"projeção anterior firewall divergente")
+        finally:os.close(fd)
 
 UID_WORKERS = ("vps-control-hosting-worker.service", "vps-control-site-data-worker.service")
 UID_CAP = b"AmbientCapabilities=CAP_SETUID\n"
@@ -224,6 +255,8 @@ def transition(action, panel):
     original_names = tuple(panel.UNITS)
     next_names = original_names
     hosting = tuple(panel.HOSTING_UNITS)
+    firewall = tuple(panel.FIREWALL_STATUS_UNITS)
+    allowed_pairs=(set(),set(hosting),set(firewall),set(hosting)|set(firewall))
     to_add, to_remove, to_replace = [], [], []
     if action == "rollback":
         marker = history / "rollback.json"
@@ -238,7 +271,7 @@ def transition(action, panel):
         require(target["current"] == before, "a versão ativa mudou")
         prior_names = set(expected["units"])
         removed_names = set(original_names) - prior_names
-        require(prior_names <= set(original_names) and removed_names in (set(), set(hosting)),
+        require(prior_names <= set(original_names) and removed_names in allowed_pairs,
                 "conjunto anterior de unidades divergente")
         next_names = tuple(name for name in original_names if name in prior_names)
         prior_units = []
@@ -267,10 +300,12 @@ def transition(action, panel):
         else:
             require(build(candidate) > build(app), "atualização exige build superior")
             require(tree(candidate / "database") == tree(app / "database"), "migração exige revisão separada")
-            missing = set(hosting) - set(original_names)
-            require(not missing or missing == set(hosting), "par de hospedagem incompleto")
+            missing = (set(hosting)|set(firewall)) - set(original_names)
+            require(missing in allowed_pairs, "par de serviço/timer incompleto")
+            if set(firewall)&missing:
+                compatible_firewall_status_state()
             if missing:
-                to_add = [panel.UNIT_DIR / name for name in hosting]
+                to_add = [panel.UNIT_DIR / name for name in (*hosting,*firewall) if name in missing]
                 for unit in to_add:
                     require(not os.path.lexists(unit), "unidade de hospedagem existente")
                     fragment = panel.systemctl("show", "-p", "LoadState", "--value", unit.name,
@@ -278,7 +313,7 @@ def transition(action, panel):
                     require(fragment.stdout.strip() == "not-found", "unidade externa ou carregada")
                 templates = [candidate / "installer/templates" / unit.name for unit in to_add]
                 panel.run("/usr/bin/systemd-analyze", "verify", *templates)
-                next_names = original_names + hosting
+                next_names = original_names + tuple(name for name in (*hosting,*firewall) if name in missing)
             for name in UID_WORKERS:
                 if name not in original_names:
                     continue
@@ -290,6 +325,7 @@ def transition(action, panel):
                         "alteração de unidade não autorizada")
                 panel.run("/usr/bin/systemd-analyze", "verify", source)
                 to_replace.append((unit, source))
+    if action!="uninstall" and set(firewall)&set(next_names):compatible_firewall_status_state()
     publish_manifest(backup / "previous.json", before)
     saved = backup / "app"
     removed, added = [], []
@@ -297,6 +333,8 @@ def transition(action, panel):
     try:
         panel.stop_panel()
         require(record(app, units) == before, "arquivos mudaram durante a operação")
+        if action!="uninstall" and set(firewall)&set(next_names):
+            compatible_firewall_status_state()
         app.rename(saved)
         if action == "uninstall":
             for unit in units:

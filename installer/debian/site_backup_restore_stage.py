@@ -29,17 +29,18 @@ def descend(parent,name,uid):
         os.close(child);raise
     return child
 
-def stage(source,target,identity,*,guard):
+def stage(source,target,identity,*,guard,expected_inode=None,max_bytes=None):
     uid=identity.get('uid') if type(identity) is dict else None
     require(type(uid) is int and uid>0 and os.geteuid()==uid and callable(guard) and guard() is True,
             'restauração exige fronteira UID comprovada')
     # The complete verified stream must be immutable to unrelated tenants.
     # No writing to candidate before the full manifest proof.
     summary=verify_archive(source,identity)
-    require(guard() is True,'fronteira de restauração perdeu prova')
+    require(guard() is True and (max_bytes is None or type(max_bytes) is int and 0<=summary["total_bytes"]<=max_bytes),'fronteira ou capacidade de restauração perdeu prova')
     root=os.open(target,DIR)
     try:
-        owned_dir(root,uid)
+        info=owned_dir(root,uid)
+        require(expected_inode is None or (info.st_dev,info.st_ino)==expected_inode,'candidato de restauração mudou')
         require(os.listdir(root)==[],'candidato de restauração não vazio')
         bounded_zip(source)
         with zipfile.ZipFile(source,'r') as archive:
@@ -48,6 +49,7 @@ def stage(source,target,identity,*,guard):
             record=json.loads(raw,object_pairs_hook=unique)
             require(record==manifest(identity,record['files'],directories=record.get('directories')),'manifesto divergente')
             for path in record.get('directories',[]):
+                require(guard() is True,'fronteira de restauração perdeu prova')
                 parent=root;fds=[]
                 try:
                     for part in path.split('/'):
@@ -56,6 +58,7 @@ def stage(source,target,identity,*,guard):
                 finally:
                     for child in reversed(fds):os.close(child)
             for row in record['files']:
+                require(guard() is True,'fronteira de restauração perdeu prova')
                 parts=row['path'].split('/')
                 parent=root;fds=[]
                 try:
@@ -66,6 +69,7 @@ def stage(source,target,identity,*,guard):
                     count=0;h=hashlib.sha256()
                     with os.fdopen(fd,'wb') as out,archive.open(row['path'],'r') as inp:
                         while True:
+                            require(guard() is True,'fronteira de restauração perdeu prova')
                             chunk=inp.read(65536)
                             if not chunk:break
                             count+=len(chunk)
@@ -89,6 +93,7 @@ def stage(source,target,identity,*,guard):
                 finally:
                     for child in reversed(fds):os.close(child)
         require(guard() is True,'fronteira de restauração perdeu prova')
+        require(expected_inode is None or (os.fstat(root).st_dev,os.fstat(root).st_ino)==expected_inode,'candidato mudou')
         os.fsync(root)
         return summary
     finally:os.close(root)

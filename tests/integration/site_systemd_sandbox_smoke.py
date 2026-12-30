@@ -1,0 +1,113 @@
+"""Real systemd fixture in an isolated, network-none disposable Debian container.
+Never run on a host, a customer's data or a connected VPS.
+The disposable test verifies specific service boundaries, not the full panel.
+"""
+import json,os,pwd,shutil,stat,subprocess,sys,time
+from pathlib import Path
+BASE=Path(__file__).resolve().parents[2]
+APP=Path("/opt/vps-control-panel")
+ENV={"PATH":"/usr/sbin:/usr/bin:/sbin:/bin","LC_ALL":"C.UTF-8","HOME":"/nonexistent"}
+
+def require(ok,message):
+    if not ok:raise RuntimeError(message)
+
+def run(*args,timeout=30,success=True):
+    proc=subprocess.run(args,check=False,capture_output=True,text=True,timeout=timeout,env=ENV)
+    if success is not None:require((proc.returncode==0)==success,"fixture command rejected: "+Path(args[0]).name+" "+proc.stderr[:180])
+    return proc
+
+def fixed(path,data,mode=0o644):
+    require(not os.path.lexists(path),"fixture path occupied")
+    path.parent.mkdir(parents=True,exist_ok=True,mode=0o755)
+    with path.open("x") as out:out.write(data)
+    path.chmod(mode)
+
+def ensure_disposable():
+    require(os.environ.get("VPS_CONTROL_CI_DISPOSABLE")=="1" and os.geteuid()==0 and Path("/.dockerenv").exists()
+            and Path("/proc/1/comm").read_text().strip()=="systemd","disposable systemd container required")
+    require({p.name for p in Path("/sys/class/net").iterdir()}=={"lo"},"network-none fixture required")
+    require(not os.path.lexists(APP),"installed panel exists; never use a real VPS")
+
+def copy_code():
+    path=APP/"installer/debian";path.mkdir(parents=True,mode=0o755)
+    for src in (BASE/"installer/debian").glob("*.py"):
+        require(src.is_file() and not src.is_symlink(),"fixture code link refused")
+        dest=path/src.name;shutil.copyfile(src,dest);dest.chmod(0o644)
+    (APP/"agent/src").mkdir(parents=True,mode=0o755)
+    shutil.copyfile(BASE/"agent/src/server.py",APP/"agent/src/server.py")
+
+def firewall():
+    from site_firewall_inventory import listing
+    from site_firewall_plan import TABLE
+    unit="vps-control-firewall-status.service"
+    timer="vps-control-firewall-status.timer"
+    for name in (unit,timer):
+        fixed(Path("/etc/systemd/system")/name,(BASE/"installer/templates"/name).read_text())
+    require(not listing(run("/usr/sbin/nft","-j","-n","list","tables").stdout),"fixture already has CDNS firewall table")
+    run("/usr/bin/systemd-analyze","verify","/etc/systemd/system/"+unit,"/etc/systemd/system/"+timer)
+    run("/usr/bin/systemctl","daemon-reload")
+    state=Path("/var/lib/vps-control-firewall-status/status.json")
+    def observed(expected):
+        run("/usr/bin/systemctl","start",unit)
+        info=state.lstat();group=pwd.getpwnam("vps-control-agent").pw_gid
+        require(stat.S_ISREG(info.st_mode) and info.st_uid==0 and info.st_gid==group and stat.S_IMODE(info.st_mode)==0o640,"status projection ownership")
+        value=json.loads(state.read_text());require(value["status"]==expected,"status fixture mismatch")
+        # Exact same protocol projection as the agent, under the agent UID.
+        probe="import sys;sys.path.insert(0,'/opt/vps-control-panel/agent/src');from server import firewall_info;print(firewall_info()['status'])"
+        require(run("/usr/sbin/runuser","-u","vps-control-agent","--","/usr/bin/python3","-I","-B","-c",probe).stdout.strip()==expected,
+                "agent status unavailable")
+    observed("not-configured")
+    # Only an empty table in network-none container. No actual packet rules.
+    run("/usr/sbin/nft","create","table","inet","fixture_unrelated")
+    try:
+        observed("not-configured")
+        run("/usr/sbin/nft","create","table","inet",TABLE)
+        try:observed("review")
+        finally:run("/usr/sbin/nft","delete","table","inet",TABLE)
+        observed("not-configured")
+        require("fixture_unrelated" in run("/usr/sbin/nft","list","tables").stdout,"unrelated fixture altered")
+    finally:run("/usr/sbin/nft","delete","table","inet","fixture_unrelated")
+    print("OK real dedicated root firewall status service, agent UID projection, unowned-table refusal and unrelated sentinel preserved.",flush=True)
+
+def maria():
+    from site_mariadb_contract import SERVICE,CONFIG,DROP_IN,host_config,service_drop_in,tenant_queries,verify_tenant
+    from site_mariadb_runtime import verified_host,_rows
+    from site_optional_database_inventory import STOCK,unit
+    from site_optional_database_plan import MariaDBPlan,MARIADB_SOCKET
+    from site_mariadb_tenant_maintenance import ddl
+    from site_specs import SiteSpec
+    for name in STOCK:
+        row=unit(name);require(row["ActiveState"]=="inactive" and row["LoadState"] in ("not-found","masked"),"stock DB service active/unmasked")
+    a=MariaDBPlan(SiteSpec("systemda","systemda.example.net"));b=MariaDBPlan(SiteSpec("systemdb","systemdb.example.net"))
+    for plan in (a,b):
+        run("/usr/sbin/useradd","--system","--no-create-home","--shell","/usr/sbin/nologin",plan.user)
+    fixed(Path(CONFIG),host_config(a));fixed(Path(DROP_IN),service_drop_in())
+    run("/usr/bin/systemd-analyze","verify",DROP_IN);run("/usr/bin/systemctl","daemon-reload")
+    run("/usr/bin/systemctl","enable",SERVICE)
+    try:
+        run("/usr/bin/systemctl","start",SERVICE)
+        deadline=time.monotonic()+30
+        while time.monotonic()<deadline:
+            try:
+                if verified_host():break
+            except (OSError,RuntimeError,ValueError,subprocess.SubprocessError):pass
+            time.sleep(.5)
+        else:raise RuntimeError("dedicated MariaDB systemd proof failed")
+        for plan in (a,b):
+            for step in range(3):require(ddl(plan,step),"fixture DDL unproved")
+            require(verify_tenant(plan,[_rows(query) for query in tenant_queries(plan)]),"tenant grant proof failed")
+            base=["/usr/sbin/runuser","-u",plan.user,"--","/usr/bin/mariadb","--no-defaults","--protocol=socket","--socket="+MARIADB_SOCKET,"--user="+plan.user,"--batch","--skip-column-names"]
+            run(*base,"--database="+plan.database,"--execute=SELECT 1;")
+            other=b if plan==a else a
+            run(*base,"--database="+other.database,"--execute=SELECT 1;",success=False)
+        require(verified_host(),"dedicated host proof changed")
+        print("OK real systemd MariaDB exact dedicated unit, effective options/socket, two Unix-authenticated tenants, cross-access denied, no public listener.",flush=True)
+    finally:
+        # Disposable container only. Preserve fixture data until container exits.
+        run("/usr/bin/systemctl","stop",SERVICE,timeout=70)
+
+def main():
+    ensure_disposable();copy_code()
+    sys.path.insert(0,str(APP/"installer/debian"))
+    firewall();maria()
+if __name__=="__main__":main()

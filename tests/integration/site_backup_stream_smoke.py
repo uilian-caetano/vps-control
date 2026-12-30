@@ -6,6 +6,7 @@ BASE=Path(__file__).resolve().parents[2]
 sys.path.insert(0,str(BASE/'installer/debian'))
 from site_backup_keyring import CIPHER,Keyring,cipher_account
 from site_backup_pipeline import capture as pipeline_capture
+from site_backup_restore_pipeline import staged_restore
 from site_backup_transaction import backup as transaction_backup,plan as backup_plan,digest as backup_digest
 import site_backup_maintenance as maintenance
 from site_backup_quiescence import process_start,require_only_uid_process
@@ -167,6 +168,48 @@ def smoke():
                         require(published.is_file() and hashlib.sha256(published.read_bytes()).hexdigest()==result['cipher_sha256']
                                 and maintenance.read_record(history/success/'transaction.json')['phase']=='done'
                                 and not any(ROOT.iterdir()),'journaled backup not published')
+                        # Restore ONLY a private candidate from the actual
+                        # authenticated artifact; no live site path is changed.
+                        restore_job=uuid.uuid4().hex
+                        restore_parent=ROOT/restore_job;restore_parent.mkdir(mode=0o711);restore_parent.chmod(0o711)
+                        restored=restore_parent/'snapshot';restored.mkdir(mode=0o700);os.chown(restored,*site_ids)
+                        reader=os.open(published,os.O_RDONLY|os.O_NOFOLLOW|os.O_CLOEXEC)
+                        try:
+                            proof=staged_restore(identity,restore_job,65536,site_ids=site_ids,ring=ring,keyid=keyid,
+                                  boundary=boundary,cipher_fd=reader,expected=result,app=app)
+                            require(proof=={'files':result['files'],'total_bytes':result['bytes'],'manifest_sha256':result['manifest_sha256']},
+                                    'restored candidate receipt differs')
+                            probe=launch(site_ids,[],['/usr/bin/python3','-I','-B','-c',
+                                'import hashlib,sys;from pathlib import Path;print(hashlib.sha256(Path(sys.argv[1]).read_bytes()).hexdigest())',
+                                restored/'public/stream-fixture.txt'],stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL)
+                            try:
+                                output,_=probe.communicate(timeout=10)
+                                require(probe.returncode==0 and output.decode().strip()==hashlib.sha256(payload).hexdigest(),'restored UID data invalid')
+                            finally:stop(probe)
+                            require_only_uid_process(site.pw_uid)
+                            require(source.is_file() and source.stat().st_size==len(payload),'live fixture changed')
+                        finally:
+                            os.close(reader);shutil.rmtree(restore_parent)
+                        # Deliberately modified ciphertext must be refused
+                        # before nonroot stage has written anything.
+                        corrupt=base/'corrupt.fixture';corrupt.write_bytes(published.read_bytes()+b'!');corrupt.chmod(0o600)
+                        bad_job=uuid.uuid4().hex;bad_parent=ROOT/bad_job;bad_parent.mkdir(mode=0o711);bad_parent.chmod(0o711)
+                        bad_stage=bad_parent/'snapshot';bad_stage.mkdir(mode=0o700);os.chown(bad_stage,*site_ids)
+                        reader=os.open(corrupt,os.O_RDONLY|os.O_NOFOLLOW|os.O_CLOEXEC)
+                        try:
+                            try:staged_restore(identity,bad_job,65536,site_ids=site_ids,ring=ring,keyid=keyid,boundary=boundary,cipher_fd=reader,expected=result,app=app)
+                            except RuntimeError:pass
+                            else:raise RuntimeError('tampered restore accepted')
+                            require(not any(bad_stage.iterdir()),'tampered archive modified candidate')
+                        finally:os.close(reader)
+                        reader=os.open(published,os.O_RDONLY|os.O_NOFOLLOW|os.O_CLOEXEC)
+                        try:
+                            try:staged_restore(identity,bad_job,65536,site_ids=site_ids,ring=ring,keyid=keyid,boundary=boundary,cipher_fd=reader,expected={**result,'manifest_sha256':'0'*64},app=app)
+                            except RuntimeError:pass
+                            else:raise RuntimeError('incorrect manifest receipt accepted')
+                            require(not any(bad_stage.iterdir()),'manifest mismatch modified candidate')
+                        finally:os.close(reader);shutil.rmtree(bad_parent)
+                        print('OK authenticated encrypted backup restored to private site UID candidate, tamper/manifest mismatch rejected, live site unchanged.',flush=True)
                         # Deliberately collide with an unrelated existing archive:
                         # no overwrite, no plaintext stage, candidate preserved.
                         failed=uuid.uuid4().hex

@@ -497,6 +497,30 @@ function authRequest(string $path, string $method): void
             } finally {unset($_POST['public_key'],$_POST['sftp_password'],$_POST['sftp_password_confirm']);}
             return;
         }
+        if(($_POST['operation']??null)==='mariadb.tenant'){
+            try{
+                require_once __DIR__.'/../app/Capacity.php';
+                require_once __DIR__.'/../app/ComponentJobs.php';
+                if(\VpsControl\Capacity::inventory()['ram']<1800)throw new DomainException('Perfil Lite incompatível com MariaDB. Use SQLite.');
+                $action=$_POST['action']??null;
+                if($action==='mariadb-tenant-plan')$params=\VpsControl\SiteDataJobs::mariaTenantPlanParams($connection,$_POST['slug']??null);
+                elseif($action==='mariadb-tenant-apply'){
+                    $overview=\VpsControl\ComponentJobs::overview();
+                    if(($overview['available']??false)!==true||$overview['blocked']||$overview['pending_age']!==null)throw new DomainException('Conclua a revisão administrativa.');
+                    $v=\VpsControl\SiteDataJobs::mariaStatus($_POST['plan_job']??null,$_POST['plan_proof']??null,$session);
+                    $params=\VpsControl\SiteDataJobs::mariaApplyParams($connection,'tenant',$v['plan']??null,$_POST['approval']??null,$_POST['snapshot']??null,$_POST['confirm']??null);
+                    if(temporarilyLimited($limits->factor($session['username'],$origin,$now,(int)$session['administrator_id'])))return;
+                    $code=$_POST['code']??null;
+                    if(!is_string($code)||!preg_match('/\A[0-9]{6}\z/D',$code)||!$mfa->authorizeComponent($session,$code,$now)){
+                        sitesPage($connection,$session,'TOTP inválido ou reutilizado.',401);return;
+                    }
+                }else throw new DomainException();
+                $job=\VpsControl\SiteDataJobs::hostingSubmit($params);
+                error_log('VPS Control: MariaDB administrator='.(int)$session['administrator_id'].' job='.$job.' action='.$action);
+                redirectTo('/sites?tab=sqlite&maria_job='.$job.'&maria_proof='.\VpsControl\SiteDataJobs::mariaProof($job,$session).'#maria-tenant');
+            }catch(Throwable $error){sitesPage($connection,$session,\VpsControl\SiteDataJobs::userError($error,'Operação MariaDB recusada ou indisponível.'),409);}
+            return;
+        }
         if(($_POST['operation']??null)==='redis.site'){
             try {
                 require_once __DIR__.'/../app/ComponentJobs.php';
@@ -676,6 +700,14 @@ function authRequest(string $path, string $method): void
         return;
     }
 
+    if($path==='/admin'&&$method==='GET'&&isset($_GET['maria_status'])){
+        require_once __DIR__.'/../app/SiteDataJobs.php';
+        header('Content-Type: application/json; charset=UTF-8');header('Cache-Control: no-store');
+        try{$v=\VpsControl\SiteDataJobs::mariaStatus($_GET['maria_status'],$_GET['proof']??null,$session);echo json_encode(['status'=>$v['status']],JSON_THROW_ON_ERROR);}
+        catch(Throwable){http_response_code(400);echo '{"status":"unknown"}';}
+        return;
+    }
+
     if ($path==='/admin' && $method==='GET' && isset($_GET['backup_status'])) {
         require_once __DIR__.'/../app/SiteDataJobs.php';
         header('Content-Type: application/json; charset=UTF-8');header('Cache-Control: no-store');
@@ -715,6 +747,28 @@ function authRequest(string $path, string $method): void
     if ($path==='/admin' && $method==='POST') {
         require_once __DIR__.'/../app/ComponentJobs.php';
         $operation=$_POST['operation']??null;
+        if(in_array($operation,['mariadb.host-status','mariadb.host-plan','mariadb.host-apply'],true)){
+            require_once __DIR__.'/../app/SiteDataJobs.php';
+            require_once __DIR__.'/../app/Capacity.php';
+            try{
+                if(\VpsControl\Capacity::inventory()['ram']<1800)throw new DomainException('Perfil Lite incompatível com MariaDB.');
+                if($operation==='mariadb.host-status')$params=['action'=>'mariadb-host-status'];
+                elseif($operation==='mariadb.host-plan')$params=['action'=>'mariadb-host-plan'];
+                else{
+                    $overview=\VpsControl\ComponentJobs::overview();
+                    if(($overview['available']??false)!==true||$overview['blocked']||$overview['pending_age']!==null)throw new DomainException();
+                    $v=\VpsControl\SiteDataJobs::mariaStatus($_POST['plan_job']??null,$_POST['plan_proof']??null,$session);
+                    $params=\VpsControl\SiteDataJobs::mariaApplyParams(null,'host',$v['plan']??null,$_POST['approval']??null,$_POST['snapshot']??null,$_POST['confirm']??null);
+                    if(temporarilyLimited($limits->factor($session['username'],$origin,$now,(int)$session['administrator_id'])))return;
+                    $code=$_POST['code']??null;
+                    if(!is_string($code)||!preg_match('/\A[0-9]{6}\z/D',$code)||!$mfa->authorizeComponent($session,$code,$now)){redirectTo('/admin?maria_error=totp#mariadb');return;}
+                }
+                $job=\VpsControl\SiteDataJobs::hostingSubmit($params);
+                error_log('VPS Control: MariaDB administrator='.(int)$session['administrator_id'].' job='.$job.' action='.$params['action']);
+                redirectTo('/admin?maria_job='.$job.'&proof='.\VpsControl\SiteDataJobs::mariaProof($job,$session).'#mariadb');
+            }catch(Throwable){redirectTo('/admin?maria_error=1#mariadb');}
+            return;
+        }
         if($operation==='backup.status'){
             require_once __DIR__.'/../app/SiteDataJobs.php';
             try {$job=\VpsControl\SiteDataJobs::hostingSubmit(['action'=>'backup-status']);

@@ -351,6 +351,16 @@ class ConnectionTests(unittest.TestCase):
                 worker.join(2)
                 self.assertFalse(worker.is_alive())
 
+    def test_firewall_status_read_only_connection(self):
+        request=PING|{"operation":"firewall.info"}
+        with patch.object(server,"firewall_info",return_value={"status":"not-configured","checked_at":100}) as probe:
+            answer=json.loads(self.exchange(wire(request)))
+            self.assertTrue(answer["ok"]);self.assertEqual(answer["result"],{"status":"not-configured","checked_at":100})
+            probe.assert_called_once()
+            bad=json.loads(self.exchange(wire(request|{"params":{"command":"nft flush ruleset"}})))
+            self.assertEqual(bad["error"],{"code":"invalid_request"})
+            probe.assert_called_once()
+
     def test_authorized_peer_receives_one_line_then_eof(self):
         expected = json.dumps(PONG, separators=(",", ":")).encode("utf-8") + b"\n"
         self.assertEqual(self.exchange(wire() + wire()), expected)

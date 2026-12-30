@@ -8,6 +8,7 @@ A current AND rollback release with this boundary is required before use.
 import os,re,stat,subprocess,time
 from pathlib import Path
 from site_hosting_transaction import require,directory,journal,sync_directory
+from site_mariadb_deadline import timeout as bounded_timeout,guard as budget_guard,begin_rollback
 from site_hosting_tls_transaction import read_record
 from site_mariadb_host_transaction import CONFIG,DROP_IN,candidate,digest,activate
 from site_mariadb_activation_assets import system_assets
@@ -48,10 +49,11 @@ def command(action):
               'stop':('/usr/bin/systemctl','stop',SERVICE),
               'verify':('/usr/bin/systemd-analyze','verify',UNIT_PATH)}
     require(action in commands,'ação MariaDB desconhecida')
-    subprocess.run(commands[action],check=True,capture_output=True,text=True,timeout=75,env=ENV)
+    subprocess.run(commands[action],check=True,capture_output=True,text=True,timeout=bounded_timeout(30 if action in ("start","stop") else 15),env=ENV)
     return True
 
 def read_material(pair):
+    budget_guard()
     require(type(pair) is dict and pair['active']>pair['rollback']>=MINIMUM,'duas releases MariaDB compatíveis obrigatórias')
     # Capacity first, before package inspection or any path preparation.
     total=total_memory()//1024
@@ -66,7 +68,7 @@ def read_material(pair):
     state={'release':digest({'pair':pair,'receipt':original,'vendor':vendor}),'total':total,
            'available':available_memory()//1024,'pressure':pressure(),'hosting_reserved':64*workers+sum(limits),
            'redis_sites':optional.redis_sites,'fresh':True,'protected':digest(service_proof())}
-    candidate(state)
+    candidate(state);budget_guard()
     return state,vendor
 
 def history(job,*,create=False):
@@ -96,9 +98,11 @@ class Runtime:
     def record(self,row,*,initial):
         journal(self.folder/'transaction.json',row,initial=initial)
     def prepare(self,config,unit_body):
+        budget_guard()
         require((config,unit_body)==(CONFIG,DROP_IN),'plano de arquivos MariaDB divergente')
         state,vendor=read_material(self.pair)
         require(candidate(state)==candidate(self.original) and vendor==self.vendor,'plano MariaDB mudou antes do preparo')
+        budget_guard()
         return self.assets.prepare(fresh_verified=True)
     def candidate_proof(self):
         return (self.assets.prove_prepared() is True and verify_prepared() is True
@@ -109,14 +113,15 @@ class Runtime:
     def start_configured(self):
         require(self.candidate_proof() and links() is None,'serviço MariaDB não preparado')
         require(command('verify') and command('reload') and verify_unit(_unit(),active=False),'unidade MariaDB não comprovada')
-        self.service_record('enable-pending',initial=True);self.enable_attempted=True
+        budget_guard();self.service_record('enable-pending',initial=True);self.enable_attempted=True
         require(command('enable'),'enable MariaDB falhou')
         self.link=links();require(self.link is not None,'enable MariaDB não comprovado')
         self.service_record('start-pending')
         require(self.candidate_proof() and verify_unit(_unit(),active=False) and links()==self.link,'candidato MariaDB mudou')
-        self.start_attempted=True;require(command('start'),'MariaDB não iniciou')
-        deadline=time.monotonic()+30
+        budget_guard();self.start_attempted=True;require(command('start'),'MariaDB não iniciou')
+        deadline=time.monotonic()+bounded_timeout(30)
         while time.monotonic()<deadline:
+            budget_guard()
             try:
                 if self.host_proof() is True:
                     self.service_record('started');return True
@@ -128,10 +133,12 @@ class Runtime:
     def objects(self):return all_objects()
     def protected(self,expected):return no_public_database_ports() is True and digest(service_proof())==expected
     def commit(self,marker):
-        return self.assets.commit_host(marker,proved=self.host_proof())
+        budget_guard();proof=self.host_proof();budget_guard()
+        return self.assets.commit_host(marker,proved=proof)
     def reservation(self):
         return hosting_capacity_inventory(read_ips())[2].total
     def stop_and_mask(self):
+        begin_rollback()
         # Dedicated service only; stock masks never touched. If start wasn't
         # attempted, prove it wasn't independently started before cleanup.
         if not self.start_attempted:
@@ -151,6 +158,7 @@ class Runtime:
         else:require(links() is None,'vínculo não registrado')
         return unit(SERVICE)['ActiveState']=='inactive'
     def remove_exact_candidate(self,config,unit_body,marker):
+        budget_guard()
         require((config,unit_body)==(CONFIG,DROP_IN),'rollback fora do escopo')
         if os.path.lexists(self.folder/'assets.json'):
             self.assets.rollback(service_stopped=True,expected_marker=marker)

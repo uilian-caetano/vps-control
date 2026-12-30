@@ -25,9 +25,14 @@ def validate(values,protected):
     if len(ips)!=len(set(ips)):raise ValueError('IP duplicado')
     safe=set()
     for item in protected:
-        try:safe.add(ipaddress.ip_address(item))
+        try:
+            if not isinstance(item,str) or item!=item.strip() or '%' in item:raise ValueError()
+            # Only the trusted root adapter supplies protected IPs/CIDRs; this
+            # never broadens the permitted address being blocked.
+            network=ipaddress.ip_network(item,strict=True)
+            safe.add(network)
         except (ValueError,TypeError):raise ValueError('origem administrativa nao comprovada') from None
-    if not safe or any(ip in safe for ip in ips):raise ValueError('endereco protegido ou origem administrativa ausente')
+    if not safe or any(ip in network for ip in ips for network in safe):raise ValueError('endereco protegido ou origem administrativa ausente')
     return tuple(str(v) for v in sorted(ips,key=lambda x:(x.version,int(x))))
 
 def render(values,protected):

@@ -21,6 +21,8 @@ $live=array_replace($i,['portas'=>[18443,3306]]);
 $extra=Capacity::additions($live,['python','python']);
 checkCapacity($extra['selecao']===['python'] && $extra['ramEstimada']===192 && $extra['discoEstimado']===350 && !$extra['bloqueios']);
 checkCapacity(Capacity::additions($live,['mariadb'])['bloqueios']);
+checkCapacity(Capacity::additions($live,['mariadb'])['componentes']['mariadb']['porta']===0);
+checkCapacity(Capacity::plan($i)['componentes']['redis']['porta']===0);
 checkCapacity(count($extra['recomendacoes'])===1);
 foreach ([['painel'],['php-fpm'],[['python']],['unknown']] as $bad) {
     try { Capacity::additions($live,$bad); checkCapacity(false); } catch (InvalidArgumentException) {}

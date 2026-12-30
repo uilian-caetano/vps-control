@@ -22,7 +22,7 @@ ENV = {"PATH": "/usr/sbin:/usr/bin:/sbin:/bin", "LC_ALL": "C.UTF-8"}
 
 
 def command(params):
-    if not validate_hosting(params) or params["action"] in {"publish","remove","remove-resume","schema-plan","schema-apply","python-deploy","timezone-plan","timezone-apply","redis-status","redis-smoke","redis-plan","redis-apply","backup-status"}:
+    if not validate_hosting(params) or params["action"] in {"publish","remove","remove-resume","schema-plan","schema-apply","python-deploy","timezone-plan","timezone-apply","redis-status","redis-smoke","redis-plan","redis-apply","backup-status","mariadb-host-status","mariadb-host-plan","mariadb-host-apply","mariadb-tenant-plan","mariadb-tenant-apply"}:
         raise ValueError("invalid single-stage hosting request")
     base = ROOT / "installer/debian"
     if params["action"] in ("dns-zone-configure","dns-zone-enable"):
@@ -245,6 +245,69 @@ def execute_redis_site(params,job):
     return {"status":"review"}
 
 
+def execute_mariadb(params,job):
+    actions={"mariadb-host-status","mariadb-host-plan","mariadb-host-apply","mariadb-tenant-plan","mariadb-tenant-apply"}
+    if not validate_hosting(params) or params["action"] not in actions or not JOB_ID.fullmatch(job):
+        raise ValueError("invalid MariaDB request")
+    sys.path.insert(0,str(ROOT/"installer/debian"))
+    import re
+    from hosting_runtime import total_memory
+    from site_optional_database_plan import MARIADB_SOCKET,MARIADB_MEMORY
+    # Refuse Lite before querying packages or importing root mutators.
+    if total_memory()//1024<1800:return {"status":"failed","mariadb_result":"capacity"}
+    from site_mariadb_deadline import budget
+    with budget():return execute_mariadb_bounded(params,job,MARIADB_SOCKET,MARIADB_MEMORY)
+
+def execute_mariadb_bounded(params,job,MARIADB_SOCKET,MARIADB_MEMORY):
+    import re
+    action=params["action"];host=action.startswith("mariadb-host-");planning=action.endswith("-plan")
+    if action=="mariadb-host-status":
+        from site_redis_maintenance import locked
+        from site_optional_database_host_inventory import prove_stock
+        from site_mariadb_tenant_maintenance import inventory
+        def status(pair):
+            if not prove_stock():return {"status":"done","mariadb_result":"not-active"}
+            inventory()
+            return {"status":"done","mariadb_result":"host-active"}
+        try:return locked(job,status)
+        except (OSError,ValueError,RuntimeError,subprocess.SubprocessError):return {"status":"review"}
+    if host:from site_mariadb_host_maintenance import plan,apply
+    else:from site_mariadb_tenant_maintenance import plan,apply
+    args=[job] if host else [params["slug"],params["fingerprint"],job]
+    if planning:
+        try:value=plan(*args)
+        except (OSError,ValueError,RuntimeError,subprocess.SubprocessError) as error:
+            fixed={"perfil Lite incompatível com MariaDB":"capacity","perfil ou memoria insuficiente para MariaDB":"capacity",
+                   "insufficient memory headroom":"capacity","preparo original MariaDB não comprovado":"not-ready",
+                   "host MariaDB não comprovado":"not-ready","host MariaDB existente exige revisão":"review",
+                   "tenant MariaDB existente":"exists","outra operacao pendente":"busy"}.get(str(error),"unavailable")
+            return {"status":"failed","mariadb_result":fixed}
+        if not isinstance(value,dict) or not isinstance(value.get("approval"),str) or not re.fullmatch(r"[a-f0-9]{64}",value["approval"]):
+            return {"status":"failed","mariadb_result":"unavailable"}
+        if host and set(value)=={"component","memory_mib","socket","approval"} and value["component"]=="mariadb" and value["memory_mib"]==MARIADB_MEMORY and value["socket"]==MARIADB_SOCKET:
+            return {"status":"done","mariadb_plan":{"scope":"host",**value}}
+        if (not host and set(value)=={"site","database","user","authentication","approval"}
+                and value["site"]==params["slug"] and value["database"]=="vps-"+params["slug"] and value["user"]=="vps-site-"+params["slug"]
+                and value["authentication"]=="unix_socket"):
+            return {"status":"done","mariadb_plan":{"scope":"tenant","fingerprint":params["fingerprint"],**value}}
+        return {"status":"failed","mariadb_result":"unavailable"}
+    try:value=apply(*args,params["approval"],confirm=True,snapshot=params["snapshot"])
+    except RuntimeError as error:
+        fixed={"plano MariaDB mudou":"stale","outra operacao pendente":"busy","manutencao anterior exige revisao":"blocked",
+               "perfil Lite incompatível com MariaDB":"capacity","perfil ou memoria insuficiente para MariaDB":"capacity",
+               "insufficient memory headroom":"capacity","preparo original MariaDB não comprovado":"not-ready",
+               "aguarde proxima atualizacao QA antes do ensaio":"window"}.get(str(error))
+        if fixed:return {"status":"failed","mariadb_result":fixed}
+        raise
+    if host and isinstance(value,dict) and set(value)=={"version","status","baseline"} and value["version"]==1 and value["status"]=="active":
+        # Baseline and raw SQL objects remain root private.
+        return {"status":"done","mariadb_result":"host-active"}
+    if (not host and isinstance(value,dict) and value.get("slug")==params["slug"] and value.get("database")=="vps-"+params["slug"]
+            and value.get("user")=="vps-site-"+params["slug"]):
+        return {"status":"done","mariadb_result":"tenant-created","mariadb_site":params["slug"]}
+    return {"status":"review"}
+
+
 def execute_backup_status(params,job):
     if params!={"action":"backup-status"} or not JOB_ID.fullmatch(job):raise ValueError("invalid backup status request")
     sys.path.insert(0,str(ROOT/"installer/debian"))
@@ -343,6 +406,8 @@ def process(path, uid):
             publish(result,{"status":"running","action":"python-deploy"});value=execute_python_deploy(params,job)
         elif params["action"]=="backup-status":
             publish(result,{"status":"running"});value=execute_backup_status(params,job)
+        elif params["action"] in {"mariadb-host-status","mariadb-host-plan","mariadb-host-apply","mariadb-tenant-plan","mariadb-tenant-apply"}:
+            publish(result,{"status":"running"});value=execute_mariadb(params,job)
         elif params["action"] in {"redis-plan","redis-apply"}:
             publish(result,{"status":"running"});value=execute_redis_site(params,job)
         elif params["action"] in {"redis-status","redis-smoke"}:

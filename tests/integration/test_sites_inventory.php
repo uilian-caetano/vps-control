@@ -246,6 +246,19 @@ try {
     try {\VpsControl\SiteDataJobs::redisApplyParams($db,array_replace($rdPlan,['fingerprint'=>str_repeat('c',64)]),$rdPlan['approval'],'yes','yes');throw new RuntimeException('Fingerprint Redis alterado aceito.');}catch(DomainException){}
     try {\VpsControl\SiteDataJobs::redisApplyParams($db,$rdPlan,$rdPlan['approval'],'no','yes');throw new RuntimeException('Snapshot Redis ausente aceito.');}catch(DomainException){}
 
+    $maParams=\VpsControl\SiteDataJobs::mariaTenantPlanParams($db,'cloudflare-test');
+    $maPlan=['scope'=>'tenant','site'=>'cloudflare-test','fingerprint'=>$maParams['fingerprint'],
+        'database'=>'vps-cloudflare-test','user'=>'vps-site-cloudflare-test','authentication'=>'unix_socket','approval'=>str_repeat('c',64)];
+    ensure(\VpsControl\SiteDataJobs::validMariaPlan($maPlan),'Plano MariaDB inválido.');
+    ensure(\VpsControl\SiteDataJobs::mariaApplyParams($db,'tenant',$maPlan,$maPlan['approval'],'yes','yes')===array_replace($maParams,['action'=>'mariadb-tenant-apply','approval'=>$maPlan['approval'],'snapshot'=>true]),'Plano MariaDB alterado.');
+    $maHost=['scope'=>'host','component'=>'mariadb','memory_mib'=>350,'socket'=>'/run/vps-control-mariadb/mariadb.sock','approval'=>str_repeat('d',64)];
+    ensure(\VpsControl\SiteDataJobs::mariaApplyParams(null,'host',$maHost,$maHost['approval'],'yes','yes')===['action'=>'mariadb-host-apply','approval'=>$maHost['approval'],'snapshot'=>true],'Plano host inválido.');
+    ensure(!\VpsControl\SiteDataJobs::validMariaPlan(array_replace($maPlan,['user'=>'root'])),'Usuário MariaDB inadequado aceito.');
+    ensure(!\VpsControl\SiteDataJobs::validMariaPlan(array_replace($maHost,['socket'=>'/tmp/outro.sock'])),'Socket arbitrário aceito.');
+    try {\VpsControl\SiteDataJobs::mariaApplyParams($db,'tenant',array_replace($maPlan,['fingerprint'=>str_repeat('e',64)]),$maPlan['approval'],'yes','yes');throw new RuntimeException('Fingerprint MariaDB alterado aceito.');}catch(DomainException){}
+    try {\VpsControl\SiteDataJobs::mariaApplyParams(null,'host',$maPlan,$maPlan['approval'],'yes','yes');throw new RuntimeException('Plano de tenant em host aceito.');}catch(DomainException){}
+    try {\VpsControl\SiteDataJobs::mariaApplyParams($db,'tenant',$maPlan,$maPlan['approval'],'no','yes');throw new RuntimeException('Snapshot MariaDB ausente aceito.');}catch(DomainException){}
+
     ensure(\VpsControl\SiteDataJobs::hostingParams($db,['slug'=>'cloudflare-test','action'=>'tls-enable'])===
         ['slug'=>'cloudflare-test','action'=>'tls-enable'], 'TLS nao validado.');
     ob_start();

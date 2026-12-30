@@ -32,7 +32,7 @@ main a:not([aria-current]){color:#174a78}main a:visited:not([aria-current]){colo
 <a href="/admin?range=<?= $key ?>"<?= $range === $key ? ' aria-current="page"' : '' ?>><?= $label ?></a>
 <?php endforeach ?>
 </nav></div>
-<section aria-label="Ferramentas de hospedagem"><h2>Gerenciar hospedagem</h2><div class="tools"><a href="/sites?tab=domains">Domínios e subdomínios</a><a href="/sites?tab=files">Arquivos e SQLite</a><a href="/sites">PHP, HTML e aplicações</a><a href="#componentes">Componentes</a><a href="#seguranca">Segurança</a><a href="/sites?tab=updates">Atualizações</a></div></section><div id="error" role="status"></div>
+<section aria-label="Ferramentas de hospedagem"><h2>Gerenciar hospedagem</h2><div class="tools"><a href="/sites?tab=domains">Domínios e subdomínios</a><a href="/sites?tab=files">Arquivos e SQLite</a><a href="/sites">PHP, HTML e aplicações</a><a href="#componentes">Componentes</a><a href="#firewall">Firewall</a><a href="#seguranca">Segurança</a><a href="/sites?tab=updates">Atualizações</a></div></section><div id="error" role="status"></div>
 <div id="metrics"><?php dashboardContent($range); ?></div>
 <details id="componentes"<?= (isset($_GET['simular']) || isset($_GET['component_job']) || isset($_GET['maintenance_job']) || isset($_GET['maintenance_error'])) ? ' open' : '' ?>><summary>Servidor · Recomendações</summary>
 <?php
@@ -63,7 +63,7 @@ try {
 <input type="checkbox" name="modulos[]" value="<?= htmlspecialchars($component) ?>"<?= in_array($component,$capacity['selecao'],true)?' checked':'' ?>>
 <?php endif ?><b><?= htmlspecialchars($component) ?></b></label> · <?= $states[$component] ?> · <?= $item['classe'] ?><br>
 <?= $item['ram'] ?> MiB de RAM · <?= $item['disco'] ?> MiB de disco
-<?= $item['porta'] ? ' · Porta '.$item['porta'] : '' ?>
+<?= in_array($component,['mariadb','redis'],true)?' · Socket Unix privado':($item['porta'] ? ' · Porta '.$item['porta'] : '') ?>
 <?= $item['dependencias'] ? ' · Requer '.implode(', ',$item['dependencias']) : '' ?></p>
 <?php endforeach ?>
 <button>Simular seleção</button>
@@ -211,6 +211,37 @@ if ($maintenanceJob!==null):
 </form>
 <?php endif ?>
 </details>
+<details id="mariadb"<?= isset($_GET['maria_job'])||isset($_GET['maria_error'])?' open':'' ?>><summary>MariaDB · Banco SQL opcional</summary>
+<p>Serviço compartilhado isolado por socket Unix, reserva de 350 MiB. Requer no mínimo 1800 MiB de RAM total, margem disponível, pacotes preparados e fila administrativa liberada. Não abre a porta 3306.</p>
+<?php
+require_once __DIR__.'/../app/SiteDataJobs.php';
+$maJob=$_GET['maria_job']??null;$maProof=$_GET['proof']??null;$maState=['status'=>'unknown'];
+if($maJob!==null){try{$maState=\VpsControl\SiteDataJobs::mariaStatus($maJob,$maProof,$session);}catch(Throwable){}}
+$maBusy=in_array($maState['status'],['queued','running'],true);$maPlan=$maState['plan']??null;
+$maResult=$maState['result']??null;$maLite=$capacity['inventario']['ram']<1800;
+$maMessages=['capacity'=>'Memória insuficiente. Use SQLite.','not-ready'=>'Prepare os pacotes e confira a homologação.','review'=>'Revisão necessária; não repita a operação.',
+    'exists'=>'Recurso existente; requer conferência.','busy'=>'Outra operação em andamento.','blocked'=>'Conclua a revisão administrativa.',
+    'window'=>'Aguarde a atualização QA.','stale'=>'Plano alterado; verifique novamente.','unavailable'=>'Diagnóstico ou plano indisponível.',
+    'host-active'=>'Host MariaDB ativo e verificado localmente.','not-active'=>'Nenhum host MariaDB gerenciado ativo.'];
+if(isset($_GET['maria_error'])): ?><p role="status"><?= $_GET['maria_error']==='totp'?'TOTP inválido ou reutilizado.':'Operação MariaDB recusada.' ?></p><?php endif ?>
+<?php if($maBusy): ?><p role="status" id="maria-state" data-job="<?= html($maJob) ?>" data-proof="<?= html($maProof) ?>"><?= $maState['status']==='queued'?'Na fila':'Em execução' ?></p>
+<?php elseif($maResult!==null&&isset($maMessages[$maResult])): ?><p role="status"><?= html($maMessages[$maResult]) ?></p>
+<?php elseif($maState['status']==='review'): ?><p role="status">Revisão administrativa necessária; não repita a operação. Dados preservados.</p>
+<?php elseif($maJob!==null&&$maPlan===null): ?><p role="status">Resultado indisponível.</p><?php endif ?>
+<?php if($maLite): ?><p class="warn">Perfil Lite incompatível com MariaDB. SQLite permanece disponível e recomendado.</p>
+<?php elseif(!$maBusy): ?>
+<?php if(is_array($maPlan)&&$maPlan['scope']==='host'): $maOverview=\VpsControl\ComponentJobs::overview();$maCanApply=($maOverview['available']??false)===true&&!$maOverview['blocked']&&$maOverview['pending_age']===null; ?>
+<p>Plano: ativar somente o serviço MariaDB dedicado, mantendo serviço do fornecedor mascarado; reserva <?= $maPlan['memory_mib'] ?> MiB.</p>
+<?php if($maCanApply): ?><form method="post" action="/admin"><input type="hidden" name="csrf" value="<?= $token ?>"><input type="hidden" name="operation" value="mariadb.host-apply">
+<input type="hidden" name="plan_job" value="<?= html($maJob) ?>"><input type="hidden" name="plan_proof" value="<?= html($maProof) ?>"><input type="hidden" name="approval" value="<?= html($maPlan['approval']) ?>">
+<p><label><input type="checkbox" required name="snapshot" value="yes"> Possuo snapshot de recuperação do servidor.</label></p>
+<p><label><input type="checkbox" required name="confirm" value="yes"> Confirmo ativar o serviço MariaDB dedicado recém-preparado, sem abrir acesso TCP.</label></p>
+<p><label>Código TOTP <input required name="code" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" autocomplete="one-time-code"></label></p><button>Ativar MariaDB</button></form>
+<?php else: ?><p>Conclua a revisão administrativa antes de confirmar.</p><?php endif ?><?php endif ?>
+<form method="post" action="/admin"><input type="hidden" name="csrf" value="<?= $token ?>"><input type="hidden" name="operation" value="mariadb.host-status"><button>Verificar host (somente leitura)</button></form>
+<form method="post" action="/admin"><input type="hidden" name="csrf" value="<?= $token ?>"><input type="hidden" name="operation" value="mariadb.host-plan"><button>Verificar plano de ativação</button></form>
+<p><a href="/sites?tab=sqlite#maria-tenant">Bancos MariaDB por site</a></p><?php endif ?>
+</details>
 <details id="backups"<?= isset($_GET['backup_job'])||isset($_GET['backup_error'])?' open':'' ?>><summary>Backups do painel</summary>
 <p>O serviço diário cria uma cópia criptografada do banco do painel, restaura uma cópia separada para conferir integridade e conserva até sete arquivos. Este diagnóstico não lê o conteúdo dos backups, nem restaura ou altera dados; backup de sites e destino externo são etapas separadas.</p>
 <?php
@@ -309,6 +340,21 @@ $tzLabels=['unavailable'=>'Não foi possível verificar o fuso. Nenhuma mudança
 <input type="hidden" name="csrf" value="<?= $token ?>"><input type="hidden" name="operation" value="timezone.plan"><button>Verificar fuso (somente leitura)</button>
 </form><?php endif ?>
 </details>
+<details id="firewall"<?= isset($_GET['firewall'])?' open':'' ?>><summary>Firewall · Proteção dos sites</summary>
+<?php
+require_once __DIR__.'/../app/SiteDataJobs.php';
+$fw=\VpsControl\SiteDataJobs::firewallInfo();
+$fwLabels=['not-configured'=>'Nenhuma tabela de bloqueio gerenciada pelo CDNS foi encontrada.',
+    'review'=>'Tabela ou registro de gerenciamento encontrado; a propriedade exige revisão.',
+    'stale'=>'Diagnóstico desatualizado; não é possível confirmar o estado atual.',
+    'unavailable'=>'Diagnóstico do firewall indisponível.'];
+?>
+<p role="status" class="<?= $fw['status']==='not-configured'?'meta':'warn' ?>"><?= html($fwLabels[$fw['status']]) ?></p>
+<p>Esta leitura verifica somente a futura tabela de bloqueio de IPs diretos dos sites nas portas 80 e 443. Endereços de visitantes atrás do proxy Cloudflare precisam de proteção na própria Cloudflare; bloquear um IP do proxy pode interromper vários visitantes. Não informa nem altera as regras do provedor, de terceiros, SSH ou acesso administrativo na porta 8443.</p>
+<?php if($fw['checked_at']!==null): ?><p class="meta">Última consulta: <?= html(date('d/m/Y H:i:s',$fw['checked_at'])) ?></p><?php endif ?>
+<p>Bloquear ou desbloquear IPs ainda depende da homologação do executor dedicado e da confirmação administrativa.</p>
+<p><a href="/admin?firewall=1#firewall">Atualizar visualização</a></p>
+</details>
 <details id="seguranca"><summary>Segurança da conta</summary>
 <form method="post" action="/sessions/revoke-others"><input type="hidden" name="csrf" value="<?= $token ?>"><button>Encerrar outras sessões</button></form>
 <form method="post" action="/recovery/codes"><input type="hidden" name="csrf" value="<?= $token ?>">
@@ -384,6 +430,19 @@ async function backupPoll(){
     setTimeout(backupPoll,3000);
 }
 setTimeout(backupPoll,3000);
+async function mariaPoll(){
+    const node=document.getElementById('maria-state');if(!node)return;
+    try {
+        const url='/admin?maria_status='+encodeURIComponent(node.dataset.job)+'&proof='+encodeURIComponent(node.dataset.proof);
+        const response=await fetch(url,{redirect:'manual',cache:'no-store'});
+        if(response.type==='opaqueredirect'){location.replace('/login');return;}
+        if(!response.ok)throw Error();const value=await response.json();
+        if(['done','failed','review','unknown'].includes(value.status)){location.reload();return;}
+        node.textContent=value.status==='queued'?'Na fila':'Em execução';
+    }catch{node.textContent='Diagnóstico temporariamente indisponível.';}
+    setTimeout(mariaPoll,3000);
+}
+setTimeout(mariaPoll,3000);
 function openSection(){const section=document.getElementById(location.hash.slice(1));if(section instanceof HTMLDetailsElement){section.open=true;section.scrollIntoView();}}
 window.addEventListener('hashchange',openSection);openSection();
 </script></body></html>

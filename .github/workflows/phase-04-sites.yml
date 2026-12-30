@@ -11,6 +11,8 @@ on:
       - "tests/integration/site_sftp_password_smoke.py"
       - "tests/integration/site_dependency_smoke.py"
       - "tests/integration/site_optional_database_smoke.py"
+      - "tests/integration/site_systemd_sandbox_smoke.py"
+      - "tests/integration/Dockerfile.systemd-qa"
       - "tests/integration/site_firewall_inventory_smoke.py"
       - "tests/integration/site_backup_stream_smoke.py"
       - "tests/integration/site_backup_process_smoke.py"
@@ -50,6 +52,8 @@ on:
       - "tests/integration/site_sftp_password_smoke.py"
       - "tests/integration/site_dependency_smoke.py"
       - "tests/integration/site_optional_database_smoke.py"
+      - "tests/integration/site_systemd_sandbox_smoke.py"
+      - "tests/integration/Dockerfile.systemd-qa"
       - "tests/integration/site_firewall_inventory_smoke.py"
       - "tests/integration/site_backup_stream_smoke.py"
       - "tests/integration/site_backup_process_smoke.py"
@@ -183,3 +187,33 @@ jobs:
           sudo apt-get update --error-on=any
           sudo apt-get install -y --no-install-recommends nftables
           sudo unshare --net env GITHUB_ACTIONS=true VPS_CONTROL_CI_DISPOSABLE=1 python3 -I -B tests/integration/site_firewall_inventory_smoke.py
+
+
+  systemd-isolation:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+      - name: Construir fixture Debian 13 isolada
+        run: docker build -f tests/integration/Dockerfile.systemd-qa -t cdns-systemd-qa:fixture tests/integration
+      - name: Executar prova real de unidades systemd em container descartável
+        run: |
+          docker run -d --name cdns-systemd-qa --privileged --network none --cgroupns=private --memory=2g --tmpfs /run --tmpfs /run/lock --tmpfs /tmp --mount type=bind,src="$GITHUB_WORKSPACE",dst=/repo,readonly cdns-systemd-qa:fixture
+          ready=0
+          for attempt in $(seq 1 60); do
+            state=$(docker exec cdns-systemd-qa systemctl is-system-running 2>/dev/null || true)
+            case "$state" in running|degraded) ready=1; break;; esac
+            sleep 1
+          done
+          test "$ready" -eq 1
+          docker exec -e VPS_CONTROL_CI_DISPOSABLE=1 cdns-systemd-qa python3 -I -B /repo/tests/integration/site_systemd_sandbox_smoke.py
+      - name: Diagnóstico do container de teste
+        if: failure()
+        run: |
+          docker logs --tail 80 cdns-systemd-qa || true
+          docker exec cdns-systemd-qa journalctl --no-pager -n 80 -u vps-control-firewall-status.service -u vps-control-mariadb.service || true
+      - name: Retirar somente o container descartável
+        if: always()
+        run: docker rm -f cdns-systemd-qa || true

@@ -208,6 +208,40 @@ $rdEligible=array_filter($sites,static fn($s)=>$s['state']==='active'&&(int)$s['
 <label>Site <select name="slug" required><?php foreach($rdEligible as $s): ?><option value="<?= html($s['slug']) ?>"><?= html($s['primary_domain']) ?></option><?php endforeach ?></select></label>
 <label>Operação <select name="cache_action"><option value="activate">Ativar cache</option><option value="deactivate">Desativar cache</option></select></label><button>Verificar plano (somente leitura)</button>
 </form>
+<?php endif ?></article>
+<article id="maria-tenant"<?= isset($_GET['maria_job'])?' data-live-panel="sqlite"':'' ?>><h2>MariaDB · Banco persistente por site</h2>
+<p class="muted">A partir de um <a href="/admin#mariadb">host MariaDB dedicado e homologado</a>, cada site público ativo pode ter um banco exclusivo acessível somente pelo seu usuário Unix. Sem senha compartilhada ou porta externa. SQLite continua disponível. Remover um site com MariaDB exige backup e retirada do banco separadamente.</p>
+<?php
+require_once __DIR__.'/../app/Capacity.php';
+require_once __DIR__.'/../app/ComponentJobs.php';
+$maLite=\VpsControl\Capacity::inventory()['ram']<1800;$maJob=$_GET['maria_job']??null;$maProof=$_GET['maria_proof']??null;$maState=['status'=>'unknown'];
+if($maJob!==null){try{$maState=\VpsControl\SiteDataJobs::mariaStatus($maJob,$maProof,$session);}catch(Throwable){}}
+$maBusy=in_array($maState['status'],['queued','running'],true);$maPlan=$maState['plan']??null;$maResult=$maState['result']??null;
+$maEligible=array_filter($sites,static fn($s)=>$s['state']==='active'&&(int)$s['local_only']===0);
+$maLabels=['capacity'=>'Perfil Lite incompatível com MariaDB.','not-ready'=>'Host MariaDB não homologado.','review'=>'Revisão necessária; não repita.',
+    'exists'=>'Já existe um banco para o site; verifique o inventário.','busy'=>'Outra operação em andamento.','blocked'=>'Conclua a revisão administrativa.',
+    'window'=>'Aguarde a atualização QA.','stale'=>'Plano alterado; verifique novamente.','unavailable'=>'Plano indisponível.',
+    'tenant-created'=>'Banco dedicado criado e verificado localmente.'];
+?>
+<span hidden data-live-pending="<?= $maBusy?'1':'0' ?>"></span>
+<?php if($maBusy): ?><p role="status" data-live-notice><?= $maState['status']==='queued'?'Na fila':'Em execução' ?>. O resultado será atualizado automaticamente.</p>
+<?php elseif($maResult!==null&&isset($maLabels[$maResult])): ?><p role="status"><?= html($maLabels[$maResult]) ?></p>
+<?php if($maResult==='tenant-created'): ?><p>Banco <code><?= html('vps-'.$maState['site']) ?></code> · Usuário <code><?= html('vps-site-'.$maState['site']) ?></code> · Socket <code>/run/vps-control-mariadb/mariadb.sock</code> · autenticação Unix. A conexão é feita pelo processo do próprio site.</p><?php endif ?>
+<?php elseif($maState['status']==='review'): ?><p role="status">Revisão administrativa necessária; não repita. Dados persistentes preservados.</p>
+<?php elseif($maJob!==null&&$maPlan===null): ?><p role="status">Resultado indisponível.</p><?php endif ?>
+<?php if($maLite): ?><p>Esta VPS é perfil Lite (MariaDB exige 1800 MiB). Use SQLite.</p>
+<?php elseif(!$maBusy): ?>
+<?php if(is_array($maPlan)&&$maPlan['scope']==='tenant'): $maOverview=\VpsControl\ComponentJobs::overview();$maCanApply=($maOverview['available']??false)===true&&!$maOverview['blocked']&&$maOverview['pending_age']===null; ?>
+<p>Plano: criar banco <b><?= html($maPlan['database']) ?></b> para <b><?= html($maPlan['site']) ?></b>, acesso pelo usuário Unix <code><?= html($maPlan['user']) ?></code>.</p>
+<?php if($maCanApply): ?><form method="post" action="/sites?tab=sqlite">
+<input type="hidden" name="csrf" value="<?= $token ?>"><input type="hidden" name="operation" value="mariadb.tenant"><input type="hidden" name="action" value="mariadb-tenant-apply">
+<input type="hidden" name="plan_job" value="<?= html($maJob) ?>"><input type="hidden" name="plan_proof" value="<?= html($maProof) ?>"><input type="hidden" name="approval" value="<?= html($maPlan['approval']) ?>">
+<label><input type="checkbox" required name="snapshot" value="yes"> Possuo snapshot de recuperação.</label>
+<label><input type="checkbox" required name="confirm" value="yes"> Confirmo criar somente este banco persistente e sua conta isolada.</label>
+<label>Código TOTP <input required name="code" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" autocomplete="one-time-code"></label><button>Criar banco MariaDB</button></form>
+<?php else: ?><p>Conclua a revisão administrativa antes de confirmar.</p><?php endif ?><?php endif ?>
+<?php if($maEligible): ?><form method="post" action="/sites?tab=sqlite"><input type="hidden" name="csrf" value="<?= $token ?>"><input type="hidden" name="operation" value="mariadb.tenant"><input type="hidden" name="action" value="mariadb-tenant-plan">
+<label>Site <select name="slug" required><?php foreach($maEligible as $s): ?><option value="<?= html($s['slug']) ?>"><?= html($s['primary_domain']) ?></option><?php endforeach ?></select></label><button>Verificar plano de banco (somente leitura)</button></form><?php endif ?>
 <?php endif ?></article><?php endif ?>
 
 <?php elseif($tab==='sftp'): ?>
