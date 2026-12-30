@@ -197,6 +197,15 @@ class ProtocolTests(unittest.TestCase):
         self.assertEqual(server.parse_request(wire(request|{"params":{"id":"../secret"}})),(REQUEST_ID,"invalid_request"))
 
 
+    def test_redis_site_contract(self):
+        request=PING|{"operation":"hosting.submit"}
+        params={"action":"redis-plan","slug":"sample","fingerprint":"a"*64,"operation":"activate"}
+        self.assertEqual(server.parse_request(wire(request|{"params":params})),(REQUEST_ID,"hosting_submit"))
+        apply=params|{"action":"redis-apply","approval":"b"*64,"snapshot":True}
+        self.assertEqual(server.parse_request(wire(request|{"params":apply})),(REQUEST_ID,"hosting_submit"))
+        for bad in (params|{"slug":"../sample"},params|{"operation":"flush"},params|{"socket":"/tmp/sock"},apply|{"snapshot":False},apply|{"approval":"bad"}):
+            self.assertEqual(server.parse_request(wire(request|{"params":bad})),(REQUEST_ID,"invalid_request"))
+
     def test_redis_smoke_contract(self):
         request=PING|{"operation":"hosting.submit"}
         for params in ({"action":"redis-status"},{"action":"redis-smoke","snapshot":True}):

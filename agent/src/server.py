@@ -423,6 +423,13 @@ def validate_hosting(params):
             or not re.fullmatch(r"[a-z][a-z0-9-]{1,18}[a-z0-9]",params["slug"])
             or not isinstance(params.get("action"),str)):
         return False
+    if params["action"] in {"redis-plan","redis-apply"}:
+        keys={"action","slug","fingerprint","operation"}
+        if params["action"]=="redis-apply":keys|={"approval","snapshot"}
+        return (set(params)==keys and isinstance(params["operation"],str) and params["operation"] in {"activate","deactivate"}
+                and isinstance(params["fingerprint"],str) and re.fullmatch(r"[a-f0-9]{64}",params["fingerprint"]) is not None
+                and (params["action"]=="redis-plan" or (params["snapshot"] is True
+                     and isinstance(params["approval"],str) and re.fullmatch(r"[a-f0-9]{64}",params["approval"]) is not None)))
     if params["action"]=="python-deploy":
         if (set(params)!={"action","slug","fingerprint","source","source_sha","snapshot"}
                 or params["snapshot"] is not True
@@ -608,7 +615,7 @@ def queue_site_job(request_id, params, results, suffix, limit):
         raise OSError("site data worker unavailable")
     with COMPONENT_LOCK:
         if os.path.lexists(QA_RESULTS/"auto-running"):raise OSError("QA automatic update pending")
-        if suffix in ("qa","sftp") or (suffix=="hosting" and params.get("action") in {"schema-plan","schema-apply","python-deploy","timezone-plan","timezone-apply","redis-status","redis-smoke"}):
+        if suffix in ("qa","sftp") or (suffix=="hosting" and params.get("action") in {"schema-plan","schema-apply","python-deploy","timezone-plan","timezone-apply","redis-status","redis-smoke","redis-plan","redis-apply"}):
             if any(any(COMPONENT_QUEUE.glob(pattern)) for pattern in ("*.hosting-request","*.data-request","*.component-request","*.request","*.qa-request","*.sftp-request")):raise OSError("operations pending")
         elif any(COMPONENT_QUEUE.glob("*.qa-request")) or any(COMPONENT_QUEUE.glob("*.sftp-request")):raise OSError("QA/SFTP update pending")
         target=COMPONENT_QUEUE/(request_id+"."+suffix+"-request")

@@ -171,6 +171,45 @@ if (isset($_GET['qa_job'])) {
 <label>Novo endereço <input name="domain" required maxlength="253" placeholder="www.exemplo.com.br"></label><button>Vincular endereço</button></form><?php endif ?></article>
 <?php elseif($tab==='files'||$tab==='sqlite'): ?>
 <article><?= siteDataPanel($database,$session,$tab) ?></article>
+<?php if($tab==='sqlite'): ?>
+<article id="redis-site"<?= isset($_GET['redis_site_job'])?' data-live-panel="sqlite"':'' ?>><h2>Redis · Cache opcional por site</h2>
+<p class="muted">Cache volátil de 32 MiB; reserva de serviço 64 MiB. Socket Unix privado, sem TCP ou senha compartilhada. Não substitui o SQLite. Desativar perde somente o conteúdo do cache, não os bancos ou arquivos do site. A ativação depende de <a href="/admin#redis-qa">homologação local</a> e memória livre.</p>
+<?php
+$rdJob=$_GET['redis_site_job']??null;$rdProof=$_GET['redis_proof']??null;$rdStatus=['status'=>'unknown'];
+if($rdJob!==null){try{$rdStatus=\VpsControl\SiteDataJobs::redisStatus($rdJob,$rdProof,$session);}catch(Throwable){}}
+$rdBusy=in_array($rdStatus['status'],['queued','running'],true);$rdPlan=$rdStatus['plan']??null;$rdResult=$rdStatus['result']??null;
+$rdLabels=['not-ready'=>'Redis ainda não homologado.','capacity'=>'Capacidade insuficiente; mantenha SQLite.','busy'=>'Outra operação em andamento.',
+    'blocked'=>'Conclua a revisão administrativa.','window'=>'Aguarde a próxima atualização QA.','stale'=>'O plano mudou; verifique novamente.',
+    'unavailable'=>'Plano indisponível. Verifique homologação, estado do cache e capacidade.','activated'=>'Cache Redis ativado e verificado.','deactivated'=>'Cache Redis retirado e verificado.'];
+$rdEligible=array_filter($sites,static fn($s)=>$s['state']==='active'&&(int)$s['local_only']===0);
+?>
+<span hidden data-live-pending="<?= $rdBusy?'1':'0' ?>"></span>
+<?php if($rdBusy): ?><p role="status" data-live-notice><?= $rdStatus['status']==='queued'?'Na fila':'Em execução' ?>. O resultado será atualizado automaticamente.</p>
+<?php elseif(isset($rdLabels[$rdResult??''])): ?><p role="status"><?= html($rdLabels[$rdResult]) ?></p>
+<?php if($rdResult==='activated'): ?><p>Socket para o próprio processo do site: <code><?= html('/run/vps-redis-'.$rdStatus['site'].'/redis.sock') ?></code></p><?php endif ?>
+<?php elseif($rdStatus['status']==='review'): ?><p role="status">Revisão necessária; não repita a operação. O histórico foi preservado.</p>
+<?php elseif($rdJob!==null&&$rdPlan===null): ?><p role="status">Resultado indisponível.</p><?php endif ?>
+<?php if(is_array($rdPlan)): ?>
+<?php require_once __DIR__.'/../app/ComponentJobs.php';$rdOverview=\VpsControl\ComponentJobs::overview();$rdCanApply=($rdOverview['available']??false)===true&&!$rdOverview['blocked']&&$rdOverview['pending_age']===null; ?>
+
+<p>Plano: <b><?= $rdPlan['action']==='activate'?'Ativar':'Desativar' ?> cache</b> · Site <b><?= html($rdPlan['site']) ?></b> · Reserva <?= $rdPlan['memory_mib'] ?> MiB · Volátil.</p>
+<?php if($rdCanApply): ?>
+<form method="post" action="/sites?tab=sqlite">
+<input type="hidden" name="csrf" value="<?= $token ?>"><input type="hidden" name="operation" value="redis.site"><input type="hidden" name="action" value="redis-apply">
+<input type="hidden" name="plan_job" value="<?= html($rdJob) ?>"><input type="hidden" name="plan_proof" value="<?= html($rdProof) ?>"><input type="hidden" name="approval" value="<?= html($rdPlan['approval']) ?>">
+<label><input type="checkbox" name="snapshot" value="yes" required> Possuo snapshot de recuperação.</label>
+<label><input type="checkbox" name="confirm" value="yes" required> Confirmo <?= $rdPlan['action']==='activate'?'ativar somente o cache Redis desse site':'desativar o cache Redis e perder seu conteúdo volátil' ?>.</label>
+<label>Código TOTP <input name="code" inputmode="numeric" required maxlength="6" pattern="[0-9]{6}" autocomplete="one-time-code"></label><button>Confirmar plano</button>
+</form>
+<?php else: ?><p>Resolva a revisão administrativa ou aguarde a fila antes de confirmar.</p><?php endif ?>
+<?php endif ?>
+<?php if(!$rdBusy&&$rdEligible): ?>
+<form method="post" action="/sites?tab=sqlite"><input type="hidden" name="csrf" value="<?= $token ?>"><input type="hidden" name="operation" value="redis.site"><input type="hidden" name="action" value="redis-plan">
+<label>Site <select name="slug" required><?php foreach($rdEligible as $s): ?><option value="<?= html($s['slug']) ?>"><?= html($s['primary_domain']) ?></option><?php endforeach ?></select></label>
+<label>Operação <select name="cache_action"><option value="activate">Ativar cache</option><option value="deactivate">Desativar cache</option></select></label><button>Verificar plano (somente leitura)</button>
+</form>
+<?php endif ?></article><?php endif ?>
+
 <?php elseif($tab==='sftp'): ?>
 <article id="sftp" data-live-panel="sftp"><h2>Acesso SFTP aos sites</h2>
 <p class="muted">Cada conta tem acesso apenas à pasta pública do próprio site, sem terminal SSH. Esta versão de homologação usa exclusivamente o endereço local 127.0.0.1:2222; ainda não aceita acesso externo.</p>

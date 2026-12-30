@@ -434,13 +434,44 @@ final class SiteDataJobs
         return hash_hmac('sha256','redis:'.$job,$session['csrf_token']);
     }
 
+    public static function validRedisPlan(mixed $plan): bool
+    {
+        if(!is_array($plan))return false;$keys=array_keys($plan);sort($keys);
+        return $keys===['action','approval','fingerprint','memory_mib','site','volatile']
+            &&in_array($plan['action'],['activate','deactivate'],true)&&is_string($plan['site'])
+            &&preg_match('/\A[a-z][a-z0-9-]{1,18}[a-z0-9]\z/D',$plan['site'])===1
+            &&is_string($plan['fingerprint'])&&preg_match('/\A[a-f0-9]{64}\z/D',$plan['fingerprint'])===1
+            &&$plan['memory_mib']===64&&$plan['volatile']===true
+            &&is_string($plan['approval'])&&preg_match('/\A[a-f0-9]{64}\z/D',$plan['approval'])===1;
+    }
+
+    public static function redisPlanParams(\PDO $db,mixed $slug,mixed $action): array
+    {
+        if(!is_string($slug)||!in_array($action,['activate','deactivate'],true))throw new \DomainException();
+        $site=SiteInventory::publicationTarget($db,$slug);
+        if($site['state']!=='active'||(int)$site['local_only']!==0)throw new \DomainException('Site público ativo obrigatório.');
+        return ['action'=>'redis-plan','slug'=>$slug,'fingerprint'=>$site['fingerprint'],'operation'=>$action];
+    }
+
+    public static function redisApplyParams(\PDO $db,mixed $plan,mixed $approval,mixed $snapshot,mixed $confirm): array
+    {
+        if(!self::validRedisPlan($plan)||!is_string($approval)||!hash_equals($plan['approval'],$approval)
+            ||$snapshot!=='yes'||$confirm!=='yes')throw new \DomainException();
+        $params=self::redisPlanParams($db,$plan['site'],$plan['action']);
+        if(!hash_equals($params['fingerprint'],$plan['fingerprint']))throw new \DomainException('Site alterado; verifique o plano novamente.');
+        return array_replace($params,['action'=>'redis-apply','approval'=>$approval,'snapshot'=>true]);
+    }
+
     public static function redisStatus(mixed $job,mixed $proof,array $session): array
     {
         if (!is_string($job)||!preg_match('/\A[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\z/D',$job)
             ||!is_string($proof)||!hash_equals(self::redisProof($job,$session),$proof)) throw new \DomainException();
         $reply=self::request('hosting.status',['id'=>$job]);$status=$reply['status']??null;$result=$reply['redis_result']??null;
+        if($status==='done'&&self::validRedisPlan($reply['redis_plan']??null))return ['status'=>'done','plan'=>$reply['redis_plan']];
+        if($status==='done'&&in_array($result,['activated','deactivated'],true)&&is_string($reply['redis_site']??null)
+            &&preg_match('/\A[a-z][a-z0-9-]{1,18}[a-z0-9]\z/D',$reply['redis_site'])===1)return ['status'=>'done','result'=>$result,'site'=>$reply['redis_site']];
         if ($status==='done'&&in_array($result,['ready','not-ready'],true)) return ['status'=>'done','result'=>$result];
-        if ($status==='failed'&&in_array($result,['window','busy','blocked','capacity'],true)) return ['status'=>'failed','result'=>$result];
+        if ($status==='failed'&&in_array($result,['window','busy','blocked','capacity','stale','not-ready','unavailable'],true)) return ['status'=>'failed','result'=>$result];
         return ['status'=>in_array($status,['queued','running','review'],true)?$status:'unknown'];
     }
 

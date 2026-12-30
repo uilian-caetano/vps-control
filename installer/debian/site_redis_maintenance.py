@@ -60,7 +60,7 @@ def material(slug,fingerprint,action,pair,*,runtime=None):
     return result,target,identity
 
 def projection(value):
-    return {'action':value['action'],'site':value['site']['slug'],'memory_mib':REDIS_MEMORY,
+    return {'action':value['action'],'site':value['site']['slug'],'fingerprint':value['fingerprint'],'memory_mib':REDIS_MEMORY,
             'volatile':True,'approval':digest(value)}
 
 def locked(job,fn,*,mutating=False):

@@ -14,9 +14,9 @@ class RedisMaintenanceTests(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             capacity(0,[],0,available=lambda:900*1024,total=lambda:2048*1024,read_pressure=lambda:12)
     def test_project_no_private_fields(self):
-        value={'action':'activate','site':{'slug':'sample','uid':1001},'services':{'private':'data'},'optional_mib':64}
+        value={'action':'activate','fingerprint':'a'*64,'site':{'slug':'sample','uid':1001},'services':{'private':'data'},'optional_mib':64}
         result=projection(value)
-        self.assertEqual(set(result),{'action','site','memory_mib','volatile','approval'});self.assertEqual(result['memory_mib'],64)
+        self.assertEqual(set(result),{'action','site','fingerprint','memory_mib','volatile','approval'});self.assertEqual(result['memory_mib'],64)
         self.assertNotIn('uid',result)
 
 if __name__=='__main__':unittest.main()

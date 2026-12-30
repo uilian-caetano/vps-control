@@ -1,5 +1,11 @@
 # Estado do projeto
 
+## Cache Redis opcional por site - build 000216
+
+215 SHA 4ab3cf101ae9044cf46492fbbb02a2a650256f57, quatro PR e quatro push CI success, ativa 30/12 00h38, login HTTPS, healthz e teste HTTPS 200. Nenhum cache executado.
+
+216 integra plano e confirmacao por site publico ativo no painel de bancos: acao fixa ativar/desativar, fingerprint do inventario e digest exato, HMAC/TOTP/snapshot, gate real e capacidade, fila exclusiva; sem comandos livres ou TCP. Desativar exige confirmacao de perda do conteudo volatil, nunca arquivos/banco do site. Status e socket exibidos somente apos prova exata. Redis permanece opcional e depende de pacote e ensaio real; SQLite padrao. MariaDB: contrato de host e tenant em preparacao, sem ativacao em 1GB.
+
 ## Homologação local Redis pelo painel - build 000215
 
 214 SHA 0d2ac7ae6ad3315d8a35c64409200219e6b0f8e5, quatro PR e tres push CI success, ativa em 30/12 00h24 login HTTPS, healthz e teste HTTPS 200. Busca anterior 00h09 ainda nao encontrara versao aprovada; proxima busca 00h23 instalou sem intervencao.

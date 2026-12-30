@@ -232,6 +232,14 @@ try {
         throw new RuntimeException('TLS aceitou site reservado.');
     } catch (DomainException) {}
     $db->exec("UPDATE sites SET state='active' WHERE slug='cloudflare-test'");
+    $rdParams=\VpsControl\SiteDataJobs::redisPlanParams($db,'cloudflare-test','activate');
+    $rdPlan=['action'=>'activate','site'=>'cloudflare-test','fingerprint'=>$rdParams['fingerprint'],'memory_mib'=>64,'volatile'=>true,'approval'=>str_repeat('b',64)];
+    ensure(\VpsControl\SiteDataJobs::validRedisPlan($rdPlan),'Plano Redis inválido.');
+    ensure(\VpsControl\SiteDataJobs::redisApplyParams($db,$rdPlan,$rdPlan['approval'],'yes','yes')===array_replace($rdParams,['action'=>'redis-apply','approval'=>$rdPlan['approval'],'snapshot'=>true]),'Confirmação Redis divergente.');
+    ensure(!\VpsControl\SiteDataJobs::validRedisPlan(array_replace($rdPlan,['volatile'=>false])),'Cache persistente aceito.');
+    try {\VpsControl\SiteDataJobs::redisApplyParams($db,array_replace($rdPlan,['fingerprint'=>str_repeat('c',64)]),$rdPlan['approval'],'yes','yes');throw new RuntimeException('Fingerprint Redis alterado aceito.');}catch(DomainException){}
+    try {\VpsControl\SiteDataJobs::redisApplyParams($db,$rdPlan,$rdPlan['approval'],'no','yes');throw new RuntimeException('Snapshot Redis ausente aceito.');}catch(DomainException){}
+
     ensure(\VpsControl\SiteDataJobs::hostingParams($db,['slug'=>'cloudflare-test','action'=>'tls-enable'])===
         ['slug'=>'cloudflare-test','action'=>'tls-enable'], 'TLS nao validado.');
     ob_start();

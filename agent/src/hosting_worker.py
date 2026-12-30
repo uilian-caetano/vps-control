@@ -22,7 +22,7 @@ ENV = {"PATH": "/usr/sbin:/usr/bin:/sbin:/bin", "LC_ALL": "C.UTF-8"}
 
 
 def command(params):
-    if not validate_hosting(params) or params["action"] in {"publish","remove","remove-resume","schema-plan","schema-apply","python-deploy","timezone-plan","timezone-apply","redis-status","redis-smoke"}:
+    if not validate_hosting(params) or params["action"] in {"publish","remove","remove-resume","schema-plan","schema-apply","python-deploy","timezone-plan","timezone-apply","redis-status","redis-smoke","redis-plan","redis-apply"}:
         raise ValueError("invalid single-stage hosting request")
     base = ROOT / "installer/debian"
     if params["action"] in ("dns-zone-configure","dns-zone-enable"):
@@ -212,6 +212,39 @@ def execute_redis_smoke(params,job):
             else {"status":"review"})
 
 
+def execute_redis_site(params,job):
+    if not validate_hosting(params) or params["action"] not in {"redis-plan","redis-apply"} or not JOB_ID.fullmatch(job):
+        raise ValueError("invalid Redis site request")
+    sys.path.insert(0,str(ROOT/"installer/debian"))
+    from site_redis_maintenance import plan,apply
+    import re
+    if params["action"]=="redis-plan":
+        try:value=plan(params["slug"],params["fingerprint"],params["operation"],job)
+        except (OSError,ValueError,RuntimeError,subprocess.SubprocessError) as error:
+            fixed={"Redis ainda nao homologado":"not-ready","memoria insuficiente para cache Redis":"capacity",
+                   "insufficient memory headroom":"capacity","outra operacao pendente":"busy"}.get(str(error),"unavailable")
+            return {"status":"failed","redis_result":fixed}
+        if (isinstance(value,dict) and set(value)=={"action","site","fingerprint","memory_mib","volatile","approval"}
+                and value["action"]==params["operation"] and value["site"]==params["slug"]
+                and value["fingerprint"]==params["fingerprint"] and value["memory_mib"]==64
+                and value["volatile"] is True and isinstance(value["approval"],str) and re.fullmatch(r"[a-f0-9]{64}",value["approval"])):
+            return {"status":"done","redis_plan":value}
+        return {"status":"failed","redis_result":"unavailable"}
+    try:value=apply(params["slug"],params["fingerprint"],params["operation"],job,params["approval"],
+                    confirm=True,snapshot=params["snapshot"])
+    except RuntimeError as error:
+        fixed={"plano Redis mudou":"stale","Redis ainda nao homologado":"not-ready","memoria insuficiente para cache Redis":"capacity",
+               "insufficient memory headroom":"capacity","outra operacao pendente":"busy","manutencao anterior exige revisao":"blocked",
+               "aguarde proxima atualizacao QA antes do ensaio":"window"}.get(str(error))
+        if fixed:return {"status":"failed","redis_result":fixed}
+        raise
+    if params["operation"]=="activate" and value=={"status":"done","socket":"/run/vps-redis-"+params["slug"]+"/redis.sock"}:
+        return {"status":"done","redis_result":"activated","redis_site":params["slug"]}
+    if params["operation"]=="deactivate" and value=={"status":"done"}:
+        return {"status":"done","redis_result":"deactivated","redis_site":params["slug"]}
+    return {"status":"review"}
+
+
 def continuation_value(params,stage):
     return {"status":"running","stage":stage,"continuation":True,"slug":params["slug"],
             "fingerprint":params["fingerprint"],"retry":params["retry"]}
@@ -294,6 +327,8 @@ def process(path, uid):
         elif params["action"]=="python-deploy":
             # Never persist the source in group-readable results.
             publish(result,{"status":"running","action":"python-deploy"});value=execute_python_deploy(params,job)
+        elif params["action"] in {"redis-plan","redis-apply"}:
+            publish(result,{"status":"running"});value=execute_redis_site(params,job)
         elif params["action"] in {"redis-status","redis-smoke"}:
             publish(result,{"status":"running"});value=execute_redis_smoke(params,job)
         elif params["action"] in {"timezone-plan","timezone-apply"}:

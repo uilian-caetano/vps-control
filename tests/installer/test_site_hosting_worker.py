@@ -27,6 +27,21 @@ class HostingWorkerTests(unittest.TestCase):
             self.assertEqual(worker.execute_python_deploy(params,job),{"status":"failed","python_result":"window"})
         with self.assertRaises(ValueError):worker.command(params)
 
+    def test_redis_site_plan_apply_fixed(self):
+        job="4a1be4bf-8a33-4511-82fa-e9b6ce567193"
+        sys.path.insert(0,str(Path(__file__).resolve().parents[2]/"installer/debian"))
+        params={"action":"redis-plan","slug":"sample","fingerprint":"a"*64,"operation":"activate"}
+        value={"action":"activate","site":"sample","fingerprint":"a"*64,"memory_mib":64,"volatile":True,"approval":"b"*64}
+        with patch("site_redis_maintenance.plan",return_value=value) as call:
+            self.assertEqual(worker.execute_redis_site(params,job),{"status":"done","redis_plan":value})
+            call.assert_called_once_with("sample","a"*64,"activate",job)
+        apply=params|{"action":"redis-apply","approval":"b"*64,"snapshot":True}
+        with patch("site_redis_maintenance.apply",return_value={"status":"done","socket":"/run/vps-redis-sample/redis.sock"}) as call:
+            self.assertEqual(worker.execute_redis_site(apply,job),{"status":"done","redis_result":"activated","redis_site":"sample"})
+            call.assert_called_once_with("sample","a"*64,"activate",job,"b"*64,confirm=True,snapshot=True)
+        with patch("site_redis_maintenance.apply",return_value={"status":"done","socket":"/tmp/unknown"}):
+            self.assertEqual(worker.execute_redis_site(apply,job),{"status":"review"})
+
     def test_redis_smoke_fixed_gate(self):
         job="4a1be4bf-8a33-4511-82fa-e9b6ce567193"
         sys.path.insert(0,str(Path(__file__).resolve().parents[2]/"installer/debian"))
