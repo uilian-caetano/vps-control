@@ -1,5 +1,11 @@
 # Estado do projeto
 
+## Ingresso privado e staging Python sem ativacao - build 000206
+
+205 SHA 15d95b6a4279c55cc97f2c98c83b96b3b18b162a, CI quatro PR e duas push success, 205 ativa confirmada 21h54 por login/healthz/teste HTTPS 200 e painel autenticado. Componentes mostra somente dois passos da revisao, instalacao e homologacao bloqueadas, pacotes ausentes. Diagnostico somente leitura novo concluido 21h55: historico e estado atual comprovam falha antes de alterar recursos; liberacao depende de confirmacao pessoal real do mantenedor. Aba Atualizacoes confirma agenda a cada 15 min, escolha diaria com horario Brasilia e TOTP; nao alterada. Mantenedor avisado; testes pessoais amanha. 204 nunca instalada por CI reprovada.
+
+206 inclui parser ZIP Python restrito (4 MiB compactado, 8 MiB descompactado, 100 entradas, caminhos/tipos/hash deterministico, sem dependencias pip, links, traversal ou arquivo de ambiente), ingresso privado fixo com ID/hash/TTL, O_NOFOLLOW e verificacao estrita UID/GID/mode/inode antes/depois; staging somente sob UID dedicado em app/.deploy-ID com wrapper de probe do inventario e pacote uploaded_app. Nao altera main:app ativo, venv, data, DNS, TLS, unidades ou sites; nao executa codigo enviado. Sem formulario, worker deploy ou diretorio de ingresso provisionado ainda. Testes sinteticos POSIX (inclusive drop UID em CI root) verificam candidato, recusa e preservacao de codigo/venv. Proximo: provisao privada e fluxo de upload/deploy confirmado/rollback sob locks, mantendo gate real. Ver docs/decisions/PYTHON_BUNDLE_DRAFT.md.
+
 ## Regressao de renderizacao segura na CI - build 000205
 
 204 SHA c2cfc130d3624df30ff80398f8a9cd256d3a081e reprovada no CI Debian Fase04 antes de qualquer publicacao na VPS. Teste de inventario PHP exigia os formularios de preparacao e ensaio mesmo sem agente, comportamento propositalmente bloqueado em 204. Corrigida fixture: comprova que a tela sem agente mantém diagnostico/polling e omite controles mutaveis; regra compartilhada de controles testada com estado ausente, revisao, fila ocupada, pacotes ausentes e preparados. Nao relaxa seguranca. 205 substitui 204 rejeitada; par de agenda continua >=203, codigo da correcao e agenda preservados. 203 segue estabilizada; aguardar CI e instalacao 205. Draft upload Python passa a ser 206, ainda sem habilitar upload/deploy.
