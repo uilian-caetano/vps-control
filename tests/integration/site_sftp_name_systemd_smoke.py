@@ -137,7 +137,13 @@ def smoke():
               "ExecStart=/usr/sbin/sshd -D -e -f "+str(CONFIG/"sshd_config")+"\n",0o644)
         run("/usr/bin/systemctl","daemon-reload")
         with tempfile.TemporaryDirectory(prefix="cdns-short-login-") as directory:
-            tmp=Path(directory);key=tmp/"key";known=tmp/"known";askpass=tmp/"askpass"
+            tmp=Path(directory);key=tmp/"key";known=tmp/"known"
+            # /tmp is intentionally mounted noexec in the systemd fixture.
+            # Keep that protection and create the fixed client helper only
+            # in the root-private, fixture-owned executable /opt directory.
+            askpass=PROJECTION/"askpass"
+            print("Synthetic /tmp noexec="+str(bool(os.statvfs("/tmp").f_flag & os.ST_NOEXEC))+", fixed /opt client helper.",flush=True)
+            require(not os.statvfs(PROJECTION).f_flag & os.ST_NOEXEC,"diretório da fixture não executável")
             for file in (HOST,key):run("/usr/bin/ssh-keygen","-q","-t","ed25519","-N","","-f",str(file))
             fixed(Path(KEYS)/b.user,public_key(key.with_suffix(".pub").read_text().strip()),0o644)
             fixed(known,"[127.0.0.1]:"+str(PORT)+" "+public_key(HOST.with_suffix(".pub").read_text().strip()),0o600)

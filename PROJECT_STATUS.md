@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Corrige caminho de askpass no laboratório — build 000280
+
+279 recusada pelo job systemd 163571806663: UID/GID, grupos, sshd -T, identidade host e negociação SSH comprovados; cliente falhou antes de entregar a senha, erro literal ssh_askpass exec(/tmp/.../askpass): Permission denied. A recusa é consistente com noexec em /tmp; 280 registra a flag real do mount na fixture. 280 mantém /tmp protegido e usa apenas helper descartável fixo 0700 no diretório privado da fixture /opt, removido na limpeza. Não altera PAM, credenciais reais, regras de autenticação ou isolamento; CI pendente e build277 segue ativa.
+
 ## Diagnóstico do login curto SFTP em fixture — build 000279
 
 278 recusada pelos dois jobs systemd (163564088002/163564109961): projeção NSS, UID/GID, grupos e sshd -T passaram até o primeiro cliente SFTP senha retornar 255; diagnóstico original não preservou a causa. Demais fluxos aprovados. A VPS permanece em 277 (consulta automática 18h05 indisponível, reagendada 18h20; healthz/login277/teste HTTPS 200). 279 registra somente saída limitada do cliente sintético e journal da unidade exata com redação de segredos; não desativa PAM, não altera política, isolamento ou código de produção. CI pendente; 278 não instalada.
