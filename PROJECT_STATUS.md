@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Corrige fixtures de migração de logs — build 000276
+
+A 275 foi recusada na Fase04 e Fase02 push/PR antes da instalação. Fase02 job163540056639 prova falta de SITE_LOG_UNITS no mock de migração 074; a fixture EXDEV também usava mock sem esse par. 276 registra o par nas duas fixtures, verifica adição/remoção como unidades opcionais e amplia diagnóstico limitado somente do container sintético. Serviço de manutenção usa a identidade root/root padrão de unidade de sistema para preservar as capacidades de UID/GID estritamente limitadas; sem ampliar capabilities. CI pendente. A 274 permanece a última instalação confirmada. 17h12 diagnóstico somente de metadados: caetano ativo, Nginx habilitado, sem index.php ou index.html; 403 consistente com ausência de índice, não foi alterado conteúdo.
+
 ## Logs privados por site — build 000275
 
 274 SHA 317c194fb2e7961ba922650dce0bcd48f2f0d71f aprovada nos sete fluxos disparados, com prova real EXDEV em mounts distintos e rollback, artefato 18270333880. Instalação automática 17h04 BRT, transação done 268→274, conferida às 17h08:51 com serviços essenciais e timers ativos, zero falhas, worker backup ocioso com sucesso, healthz/login e teste HTTPS 200. A URL caetano respondeu 403; não é prova de publicação funcional e exige verificação separada. 275 integra pasta privada log por site, PHP sem exibição pública de erros, migração exata e recuperável, projeção limitada de erros Python, leitura no painel e retenção. Os logs não entram em backup/restauração. Testes locais e CI real descartável separados; não foi alterado conteúdo de site, senha SFTP, certificado ou firewall real nesta entrega. CI pendente e QA apenas. Próxima: homologar a build, investigar acesso 403 e continuar instalação/recursos e checklist final.

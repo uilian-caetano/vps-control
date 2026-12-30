@@ -35,7 +35,7 @@ def test(old, candidate):
         legacy=load_old_release(old)
         legacy.stage(old,app)
         original=release.tree(app)
-        added_names=(*panel.HOSTING_UNITS,*panel.FIREWALL_STATUS_UNITS,*panel.SITE_BACKUP_UNITS)
+        added_names=(*panel.HOSTING_UNITS,*panel.FIREWALL_STATUS_UNITS,*panel.SITE_BACKUP_UNITS,*panel.SITE_LOG_UNITS)
         old_names=tuple(n for n in panel.UNITS if n not in added_names)
         for name in old_names:
             template=old/"installer/templates"/name
@@ -55,7 +55,7 @@ def test(old, candidate):
             return {p:hashlib.sha256(p.read_bytes()).hexdigest() for p in (db,mfa)}
         before=state()
         fake=Mock(APP=app,CONFIG=config,UNIT_DIR=unit_dir,SOURCE=candidate,UNITS=old_names,
-                  HOSTING_UNITS=panel.HOSTING_UNITS,FIREWALL_STATUS_UNITS=panel.FIREWALL_STATUS_UNITS,SITE_BACKUP_UNITS=panel.SITE_BACKUP_UNITS,MONITORS=panel.MONITORS)
+                  HOSTING_UNITS=panel.HOSTING_UNITS,FIREWALL_STATUS_UNITS=panel.FIREWALL_STATUS_UNITS,SITE_BACKUP_UNITS=panel.SITE_BACKUP_UNITS,SITE_LOG_UNITS=panel.SITE_LOG_UNITS,MONITORS=panel.MONITORS)
         fake.listeners.return_value=[]
         fake.systemctl.return_value=Mock(stdout="not-found\n")
         backup=release.transition("update",fake)

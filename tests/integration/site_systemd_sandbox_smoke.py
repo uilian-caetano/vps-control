@@ -13,7 +13,7 @@ def require(ok,message):
 
 def run(*args,timeout=30,success=True):
     proc=subprocess.run(args,check=False,capture_output=True,text=True,timeout=timeout,env=ENV)
-    if success is not None:require((proc.returncode==0)==success,"fixture command rejected: "+Path(args[0]).name+" "+proc.stderr[:180])
+    if success is not None:require((proc.returncode==0)==success,"fixture command rejected: "+Path(args[0]).name+" "+proc.stderr[-1800:]+" "+proc.stdout[-800:])
     return proc
 
 def fixed(path,data,mode=0o644):
@@ -59,7 +59,7 @@ name="vps-control-hosting-worker.service"
 old=b"[Service]\\nTimeoutStartSec=210\\nNoNewPrivileges=yes\\n"
 unit=b/name;unit.write_bytes(old);unit.chmod(0o644)
 panel=Mock(APP=a/"app",CONFIG=a/"config",UNIT_DIR=b,UNITS=(name,),
-           HOSTING_UNITS=(),FIREWALL_STATUS_UNITS=(),SITE_BACKUP_UNITS=(),
+           HOSTING_UNITS=(),FIREWALL_STATUS_UNITS=(),SITE_BACKUP_UNITS=(),SITE_LOG_UNITS=(),
            MONITORS=("vps-control-hosting-worker",),SOURCE=a/"source")
 for folder,build in ((panel.APP,"000268"),(panel.SOURCE,"000274")):
     folder.mkdir();(folder/"BUILD").write_text(build)

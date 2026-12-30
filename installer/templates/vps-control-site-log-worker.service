@@ -2,8 +2,7 @@
 Description=VPS Control bounded per-site PHP log retention
 [Service]
 Type=oneshot
-User=root
-Group=vps-control-agent
+# System service defaults to root/root; the helper drops to each site UID.
 ExecStart=/usr/bin/python3 -I -B /opt/vps-control-panel/installer/debian/site_log_maintenance.py
 TimeoutStartSec=120
 UMask=0077
