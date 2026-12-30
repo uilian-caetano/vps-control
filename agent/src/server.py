@@ -417,6 +417,18 @@ def validate_hosting(params):
             or not re.fullmatch(r"[a-z][a-z0-9-]{1,18}[a-z0-9]",params["slug"])
             or not isinstance(params.get("action"),str)):
         return False
+    if params["action"]=="python-deploy":
+        if (set(params)!={"action","slug","fingerprint","source","source_sha","snapshot"}
+                or params["snapshot"] is not True
+                or not isinstance(params["fingerprint"],str) or not re.fullmatch(r"[a-f0-9]{64}",params["fingerprint"])
+                or not isinstance(params["source_sha"],str) or not re.fullmatch(r"[a-f0-9]{64}",params["source_sha"])
+                or not isinstance(params["source"],str) or not 0<len(params["source"])<=2732):
+            return False
+        try:
+            source=base64.b64decode(params["source"],validate=True)
+            source.decode("utf-8",errors="strict")
+            return 0<len(source)<=2048 and b"\0" not in source and hashlib.sha256(source).hexdigest()==params["source_sha"]
+        except (ValueError,binascii.Error):return False
     if params["action"] in {"remove","remove-resume"}:
         return (set(params)=={"slug","action","fingerprint","domain"}
                 and isinstance(params["fingerprint"],str) and re.fullmatch(r"[a-f0-9]{64}",params["fingerprint"]) is not None
@@ -577,6 +589,8 @@ def queue_site_data(request_id, params):
 def queue_hosting(request_id, params):
     if not validate_hosting(params):
         raise ValueError("invalid hosting request")
+    if params.get("action")=="python-deploy" and not python_readiness().get("available"):
+        raise OSError("Python not homologated")
     return queue_site_job(request_id, params, HOSTING_RESULTS, "hosting", 1)
 
 
@@ -588,7 +602,7 @@ def queue_site_job(request_id, params, results, suffix, limit):
         raise OSError("site data worker unavailable")
     with COMPONENT_LOCK:
         if os.path.lexists(QA_RESULTS/"auto-running"):raise OSError("QA automatic update pending")
-        if suffix in ("qa","sftp") or (suffix=="hosting" and params.get("action") in {"schema-plan","schema-apply"}):
+        if suffix in ("qa","sftp") or (suffix=="hosting" and params.get("action") in {"schema-plan","schema-apply","python-deploy"}):
             if any(any(COMPONENT_QUEUE.glob(pattern)) for pattern in ("*.hosting-request","*.data-request","*.component-request","*.request","*.qa-request","*.sftp-request")):raise OSError("operations pending")
         elif any(COMPONENT_QUEUE.glob("*.qa-request")) or any(COMPONENT_QUEUE.glob("*.sftp-request")):raise OSError("QA/SFTP update pending")
         target=COMPONENT_QUEUE/(request_id+"."+suffix+"-request")

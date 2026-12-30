@@ -9,7 +9,7 @@ $token=html($session['csrf_token']);
 $name=html($session['username']);
 $sites=SiteInventory::list($database);
 $pythonReady=in_array($tab,['sites','python'],true)&&\VpsControl\SiteDataJobs::pythonAvailable($database);
-$tlsStatus=$tab==='sites'?\VpsControl\SiteDataJobs::tlsStatus($database,$sites):[];
+$tlsStatus=in_array($tab,['sites','python'],true)?\VpsControl\SiteDataJobs::tlsStatus($database,$sites):[];
 $publicationStatus=$tab==='sites'?\VpsControl\SiteDataJobs::publicationStatus($database,$sites):[];
 $tabs=['sites'=>'Sites','domains'=>'Domínios','files'=>'Arquivos','sftp'=>'SFTP','sqlite'=>'Bancos de dados','python'=>'Python','cloudflare'=>'Cloudflare','updates'=>'Atualizações'];
 $states=['draft'=>'Rascunho','reserved'=>'Conta criada','active'=>'Publicado'];
@@ -232,7 +232,18 @@ if(isset($_GET['schema_job'])||isset($_GET['schema_proof'])) {
     } catch(Throwable) {echo '<p role="status">Consulta indisponível.</p>';}
 }
 ?>
-<span hidden data-live-pending="<?= $schemaBusy?'1':'0' ?>"></span>
+<?php $deployBusy=false;
+if (isset($_GET['deploy_job'])) {
+    try {$deploy=\VpsControl\SiteDataJobs::pythonDeploymentStatus($_GET['deploy_job'],$_GET['deploy_proof']??null,$session);$deployBusy=in_array($deploy['status'],['queued','running'],true);
+        $labels=['queued'=>'Publicação na fila','running'=>'Publicação em execução','done'=>'Aplicação publicada e HTTPS verificado','failed'=>'Falha no candidato; código anterior restaurado e verificado','review'=>'Revisão necessária; não repita','unknown'=>'Resultado indisponível'];
+        $text=$labels[$deploy['status']];
+        if ($deploy['result']==='window') $text='A atualização automática está próxima. Aguarde e confirme de novo com novo TOTP.';
+        elseif ($deploy['result']==='busy') $text='Outra operação está na fila. Aguarde antes de publicar.';
+        echo '<p role="status">'.html($text).'</p>';
+    } catch(Throwable) {echo '<p role="status">Consulta indisponível.</p>';}
+}
+?>
+<span hidden data-live-pending="<?= $schemaBusy||$deployBusy?'1':'0' ?>"></span>
 <?php if($version===5): ?>
 <h3>Preparar o inventário para Python</h3><p>Uma migração independente do atualizador preservará todos os domínios e sites PHP. O servidor fará um backup privado antes de modificar o banco. Não prossiga durante operações de publicação ou atualização.</p>
 <?php if(!$schemaBusy): ?>
@@ -244,7 +255,19 @@ if(isset($_GET['schema_job'])||isset($_GET['schema_proof'])) {
 <label><input type="checkbox" name="confirm" value="yes" required> Confirmo a migração do inventário de sites com backup privado.</label>
 <label>Código TOTP <input name="code" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" required autocomplete="one-time-code"></label><button>Confirmar migração</button></form>
 <?php endif; endif; elseif($version===6): ?><p><span class="badge active">Inventário preparado</span> Os sites PHP permanecem inalterados.</p>
-<?php if($pythonReady): ?><p><span class="badge active">Runtime homologado</span> Crie um domínio ou subdomínio em <a href="/sites?tab=sites">Sites</a> escolhendo WSGI ou ASGI. A aplicação inicial isolada e o HTTPS serão preparados automaticamente, conforme capacidade e DNS.</p><p class="muted">Esta etapa prepara uma aplicação inicial de teste. O envio e implantação de aplicações próprias ainda exige a etapa específica de publicação.</p>
+<?php if($pythonReady): ?><p><span class="badge active">Runtime homologado</span> Crie um domínio ou subdomínio em <a href="/sites?tab=sites">Sites</a> escolhendo WSGI ou ASGI. A aplicação inicial isolada e o HTTPS serão preparados automaticamente, conforme capacidade e DNS.</p><p class="muted">Publicação em código Python pequeno, com prova HTTPS e rollback de código. ZIP maior e dependências adicionais ainda estão em preparação.</p>
+<?php $eligible=array_values(array_filter($sites,static fn($s)=>$s['state']==='active'&&(int)$s['local_only']===0&&in_array($s['runtime'],['python-wsgi','python-asgi'],true)&&($tlsStatus[$s['slug']]['expires_at']??0)>time())); ?>
+<?php if(!$deployBusy&&$eligible): ?>
+<h3>Publicar aplicação Python própria</h3>
+<form method="post" enctype="multipart/form-data" action="/sites?tab=python" autocomplete="off">
+<input type="hidden" name="csrf" value="<?= $token ?>"><input type="hidden" name="operation" value="python.deploy">
+<label>Site Python <select name="slug" required><?php foreach($eligible as $site): ?><option value="<?= html($site['slug']) ?>"><?= html($site['primary_domain']) ?> (<?= html($site['runtime']) ?>)</option><?php endforeach ?></select></label>
+<label>Código da aplicação (UTF-8, até 2 KiB) <textarea name="source" required maxlength="2048" rows="10" spellcheck="false" placeholder="def app(environ, start_response): ..."></textarea></label>
+<p class="muted">Exporte a função ou objeto app conforme WSGI/ASGI. A rota / deve responder HTTP 200. Não inclua senhas, tokens ou chaves. Use VPS_SITE_DATA para dados persistentes. O rollback restaura o código, não alterações de dados que a aplicação fizer.</p>
+<label><input type="checkbox" name="snapshot" value="yes" required> Possuo snapshot de recuperação do servidor.</label>
+<label><input type="checkbox" name="confirm" value="yes" required> Confirmo publicar este código no site selecionado.</label>
+<label>Código TOTP <input name="code" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" required autocomplete="one-time-code"></label><button>Publicar código Python</button></form>
+<?php elseif(!$eligible): ?><p>Publique primeiro um site Python com certificado HTTPS válido.</p><?php endif ?>
 <?php else: ?><p>Prepare os pacotes e finalize o ensaio local em <a href="/admin#componentes">Componentes</a> para liberar o cadastro Python.</p><?php endif ?>
 <?php else: ?><p>Inventário exige revisão.</p><?php endif ?>
 </article>

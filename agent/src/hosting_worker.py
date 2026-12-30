@@ -1,4 +1,5 @@
 """Run one bounded hosting request using only fixed, root-owned CLIs."""
+import base64
 import fcntl
 import json
 import os
@@ -21,7 +22,7 @@ ENV = {"PATH": "/usr/sbin:/usr/bin:/sbin:/bin", "LC_ALL": "C.UTF-8"}
 
 
 def command(params):
-    if not validate_hosting(params) or params["action"] in {"publish","remove","remove-resume","schema-plan","schema-apply"}:
+    if not validate_hosting(params) or params["action"] in {"publish","remove","remove-resume","schema-plan","schema-apply","python-deploy"}:
         raise ValueError("invalid single-stage hosting request")
     base = ROOT / "installer/debian"
     if params["action"] in ("dns-zone-configure","dns-zone-enable"):
@@ -141,6 +142,29 @@ def execute_schema(params,job):
     return schema_result(json.loads(call.stdout),params["action"])
 
 
+def execute_python_deploy(params,job):
+    if not validate_hosting(params) or params["action"]!="python-deploy" or not JOB_ID.fullmatch(job):
+        raise ValueError("invalid Python deploy request")
+    sys.path.insert(0,str(ROOT/"installer/debian"))
+    from site_python_inline_deploy import deploy
+    raw=base64.b64decode(params["source"],validate=True)
+    try:
+        value=deploy(params["slug"],params["fingerprint"],job,raw,params["source_sha"],
+                     confirm=True,snapshot_confirmed=params["snapshot"])
+    except RuntimeError as error:
+        # These exact pre-stage refusals occur before any code is written.
+        fixed={"aguarde proxima atualizacao QA antes do ensaio":"window",
+               "outra operacao pendente":"busy"}.get(str(error))
+        if fixed is not None:return {"status":"failed","python_result":fixed}
+        raise
+    import re
+    if (isinstance(value,dict) and set(value)=={"status","code"} and value["status"]=="done"
+            and isinstance(value["code"],str) and re.fullmatch(r"[a-f0-9]{64}",value["code"])):
+        return {"status":"done","python_result":"deployed"}
+    if value=={"status":"rolled_back"}:return {"status":"failed","python_result":"rolled_back"}
+    return {"status":"review","python_result":"unknown"}
+
+
 def continuation_value(params,stage):
     return {"status":"running","stage":stage,"continuation":True,"slug":params["slug"],
             "fingerprint":params["fingerprint"],"retry":params["retry"]}
@@ -220,6 +244,9 @@ def process(path, uid):
             publish(result,{"status":"running",**params})
             publish_site_status(params,job,stage,"running")
             value=execute_removal(params,job)
+        elif params["action"]=="python-deploy":
+            # Never persist the source in group-readable results.
+            publish(result,{"status":"running","action":"python-deploy"});value=execute_python_deploy(params,job)
         elif params["action"] in {"schema-plan","schema-apply"}:
             publish(result,{"status":"running"});value=execute_schema(params,job)
         else:

@@ -118,7 +118,7 @@ function sitesPage(PDO $database, array $session, ?string $message = null, int $
     $operation=$_POST['operation']??null;
     if ($operation==='qa.submit'||isset($_GET['qa_job'])) $tab='updates';
     elseif ($operation==='sftp.submit'||isset($_GET['sftp_job'])) $tab='sftp';
-    elseif ($operation==='python.schema'||isset($_GET['schema_job'])) $tab='python';
+    elseif ($operation==='python.schema'||isset($_GET['schema_job'])||$operation==='python.deploy'||isset($_GET['deploy_job'])) $tab='python';
     elseif ($operation==='domain.add') $tab='domains';
     elseif ($operation==='python.activate'||$operation==='python.status') $tab='python';
     elseif ($operation==='data.submit') $tab=($_POST['kind']??null)==='sqlite'?'sqlite':'files';
@@ -494,6 +494,21 @@ function authRequest(string $path, string $method): void
             } catch (Throwable $error) {
                 sitesPage($connection,$session,\VpsControl\SiteDataJobs::userError($error,'Operação SFTP recusada. Confira o estado do serviço.'),409);
             } finally {unset($_POST['public_key'],$_POST['sftp_password'],$_POST['sftp_password_confirm']);}
+            return;
+        }
+        if (($_POST['operation']??null)==='python.deploy') {
+            try {
+                $params=\VpsControl\SiteDataJobs::pythonDeployParams($connection,$_POST);
+                if (temporarilyLimited($limits->factor($session['username'],$origin,$now,(int)$session['administrator_id']))) return;
+                $code=$_POST['code']??null;
+                if (!is_string($code)||!preg_match('/\A[0-9]{6}\z/D',$code)||!$mfa->authorizeComponent($session,$code,$now)) {
+                    sitesPage($connection,$session,'TOTP inválido ou reutilizado.',401);return;
+                }
+                $job=\VpsControl\SiteDataJobs::hostingSubmit($params);
+                error_log('VPS Control: Python code deployment administrator='.(int)$session['administrator_id'].' job='.$job.' slug='.$params['slug']);
+                redirectTo('/sites?tab=python&deploy_job='.$job.'&deploy_proof='.\VpsControl\SiteDataJobs::hostingProof($job,$session).'#python');
+            } catch (Throwable $error) {sitesPage($connection,$session,\VpsControl\SiteDataJobs::userError($error,'Publicação Python recusada ou indisponível.'),409);}
+            finally {unset($_POST['source']);}
             return;
         }
         if (($_POST['operation']??null)==='hosting.submit') {

@@ -172,6 +172,16 @@ class ProtocolTests(unittest.TestCase):
             with self.assertRaises(OSError):server.queue_sftp(REQUEST_ID,params)
             queue.assert_not_called()
 
+    def test_python_deploy_contract(self):
+        import base64,hashlib
+        raw=b"def app(environ, start_response): pass"
+        params={"action":"python-deploy","slug":"sample","fingerprint":"a"*64,"source":base64.b64encode(raw).decode(),
+                "source_sha":hashlib.sha256(raw).hexdigest(),"snapshot":True}
+        request=PING|{"operation":"hosting.submit"}
+        self.assertEqual(server.parse_request(wire(request|{"params":params})),(REQUEST_ID,"hosting_submit"))
+        for bad in (params|{"source_sha":"b"*64},params|{"source":"!"},params|{"snapshot":False},params|{"path":"/tmp/code.py"},params|{"fingerprint":"bad"}):
+            self.assertEqual(server.parse_request(wire(request|{"params":bad})),(REQUEST_ID,"invalid_request"))
+
     def test_hosting_contract(self):
         request=PING|{"operation":"hosting.submit","params":{"action":"reserve","slug":"sample"}}
         self.assertEqual(server.parse_request(wire(request)),(REQUEST_ID,"hosting_submit"))

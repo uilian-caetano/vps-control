@@ -12,6 +12,21 @@ import hosting_worker as worker
 
 
 class HostingWorkerTests(unittest.TestCase):
+    def test_inline_deploy_fixed_source_and_result(self):
+        import base64,hashlib
+        raw=b"app = None";job="4a1be4bf-8a33-4511-82fa-e9b6ce567193"
+        params={"action":"python-deploy","slug":"sample","fingerprint":"a"*64,"source":base64.b64encode(raw).decode(),
+                "source_sha":hashlib.sha256(raw).hexdigest(),"snapshot":True}
+        sys.path.insert(0,str(Path(__file__).resolve().parents[2]/"installer/debian"))
+        with patch("site_python_inline_deploy.deploy",return_value={"status":"done","code":"b"*64}) as call:
+            self.assertEqual(worker.execute_python_deploy(params,job),{"status":"done","python_result":"deployed"})
+            call.assert_called_once_with("sample","a"*64,job,raw,params["source_sha"],confirm=True,snapshot_confirmed=True)
+        with patch("site_python_inline_deploy.deploy",return_value={"status":"rolled_back"}):
+            self.assertEqual(worker.execute_python_deploy(params,job),{"status":"failed","python_result":"rolled_back"})
+        with patch("site_python_inline_deploy.deploy",side_effect=RuntimeError("aguarde proxima atualizacao QA antes do ensaio")):
+            self.assertEqual(worker.execute_python_deploy(params,job),{"status":"failed","python_result":"window"})
+        with self.assertRaises(ValueError):worker.command(params)
+
     def test_cli_fixed(self):
         args=worker.command({"action":"reserve","slug":"sample"})
         self.assertTrue(args[3].endswith("/bind_site_inventory.py"))

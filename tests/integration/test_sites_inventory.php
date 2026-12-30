@@ -94,6 +94,12 @@ try {
     $qa=\VpsControl\SiteDataJobs::qaEnvelope('github_pat_'.str_repeat('A',50),$testPublic);
     ensure($qa['action']==='configure'&&strlen($qa['ciphertext'])===512,'Envelope QA inválido.');
     $sha=str_repeat('a',40);
+    $pythonSite=['state'=>'active','runtime'=>'python-wsgi','local_only'=>0,'slug'=>'sample','fingerprint'=>str_repeat('a',64)];
+    $pythonPost=['source'=>'app = None','snapshot'=>'yes','confirm'=>'yes'];
+    $pyRequest=\VpsControl\SiteDataJobs::pythonSourceParams($pythonSite,$pythonPost);
+    ensure($pyRequest['action']==='python-deploy'&&$pyRequest['source']===base64_encode($pythonPost['source'])&&$pyRequest['source_sha']===hash('sha256',$pythonPost['source']),'Código Python divergente.');
+    try {\VpsControl\SiteDataJobs::pythonSourceParams(array_replace($pythonSite,['runtime'=>'php']),$pythonPost);throw new RuntimeException('Deploy Python em PHP aceito.');}catch(DomainException){}
+    try {\VpsControl\SiteDataJobs::pythonSourceParams($pythonSite,array_replace($pythonPost,['snapshot'=>'no']));throw new RuntimeException('Snapshot ausente aceito.');}catch(DomainException){}
     ensure(\VpsControl\SiteDataJobs::qaScheduleParams(['mode'=>'daily','time'=>'23:30','confirm'=>'yes'])===['action'=>'auto-schedule','mode'=>'daily','time'=>'23:30'],'Horario diario invalido.');
     ensure(\VpsControl\SiteDataJobs::qaScheduleParams(['mode'=>'interval','time'=>'23:30','confirm'=>'yes'])===['action'=>'auto-schedule','mode'=>'interval','time'=>null],'Intervalo invalido.');
     try {\VpsControl\SiteDataJobs::qaScheduleParams(['mode'=>'daily','time'=>'24:30','confirm'=>'yes']);throw new RuntimeException('Hora invalida aceita.');}catch(DomainException){}

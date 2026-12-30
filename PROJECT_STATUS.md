@@ -1,5 +1,11 @@
 # Estado do projeto
 
+## Publicacao inline Python pelo painel - build 000209
+
+208 SHA ad40c78e26220d53faa76fde339589d1075a7643, quatro PR e tres push CI success, 29/12 22h41 confirmada ativa por login HTTPS e healthz/teste HTTPS 200.
+
+209 integra formulario administrativo de codigo UTF-8 ate 2 KiB com TOTP e confirmacao de snapshot. Valida site WSGI/ASGI publico ativo, fingerprint e metadata HTTPS, gate real, SHA do codigo, fila e worker root protegido, sem ampliar limites de corpo/socket existentes. Codigo trafega apenas em fila privada e staging sob UID, nao em resultados/logs. Status vinculado ao pedido por HMAC e polling, falha com rollback exato e verificado de codigo ou revisao sem replay. Nenhum deploy real nem instalacao de pacote executado; gate permanece bloqueado ate homologacao pelo mantenedor. ZIP maior/dependencias futuras; MariaDB/Redis em planejamento isolado.
+
 ## Adaptador privado de deploy Python - build 000208
 
 207 SHA 55da5101937c548561fcede0611a6a5fb84d10f8: quatro PR e tres push CI success, 29/12 22h25 confirmada ativa por HTTPS login, healthz 200 e teste HTTPS 200.

@@ -397,6 +397,38 @@ final class SiteDataJobs
         return in_array($value,['queued','running','done','failed','review','unknown'],true)?$value:'unknown';
     }
 
+    public static function pythonSourceParams(array $site,array $post): array
+    {
+        $source=$post['source']??null;
+        if (($post['snapshot']??null)!=='yes'||($post['confirm']??null)!=='yes') throw new \DomainException('Confirme o snapshot de recuperação e a publicação.');
+        if (($site['state']??null)!=='active'||!in_array($site['runtime']??null,['python-wsgi','python-asgi'],true)
+            ||(int)($site['local_only']??1)!==0||!is_string($site['slug']??null)||!is_string($site['fingerprint']??null)
+            ||!preg_match('/\A[a-f0-9]{64}\z/D',$site['fingerprint'])) throw new \DomainException('Selecione um site Python público ativo.');
+        SiteInventory::slug($site['slug']);
+        if (!is_string($source)||strlen($source)<1||strlen($source)>2048||str_contains($source,"\0")||preg_match('//u',$source)!==1) throw new \DomainException('Envie código UTF-8 de até 2 KiB.');
+        return ['action'=>'python-deploy','slug'=>$site['slug'],'fingerprint'=>$site['fingerprint'],
+            'source'=>base64_encode($source),'source_sha'=>hash('sha256',$source),'snapshot'=>true];
+    }
+
+    public static function pythonDeployParams(\PDO $db,array $post): array
+    {
+        if (!self::pythonAvailable($db)||!is_string($post['slug']??null)) throw new \DomainException('Python ainda não homologado.');
+        $site=SiteInventory::publicationTarget($db,$post['slug']);$tls=self::tlsStatus($db,[$site]);
+        if (!isset($tls[$site['slug']])||$tls[$site['slug']]['expires_at']<=time()) throw new \DomainException('HTTPS válido obrigatório.');
+        return self::pythonSourceParams($site,$post);
+    }
+
+    public static function pythonDeploymentStatus(mixed $job,mixed $proof,array $session): array
+    {
+        if (!is_string($job)||!preg_match('/\A[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\z/D',$job)
+            ||!is_string($proof)||!hash_equals(self::hostingProof($job,$session),$proof)) throw new \DomainException();
+        $reply=self::request('hosting.status',['id'=>$job]);$value=$reply['status']??null;
+        if (!in_array($value,['queued','running','done','failed','review','unknown'],true)) $value='unknown';
+        $result=$reply['python_result']??null;
+        if (($value==='done'&&$result!=='deployed')||($value==='failed'&&!in_array($result,['rolled_back','window','busy'],true))) $value='review';
+        return ['status'=>$value,'result'=>in_array($value,['done','failed'],true)?$result:null];
+    }
+
     public static function hostingProof(string $job,array $session): string
     {
         return hash_hmac('sha256','hosting:'.$job,$session['csrf_token']);
