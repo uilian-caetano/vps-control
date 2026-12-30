@@ -71,7 +71,7 @@ def firewall():
 
 def maria():
     from site_mariadb_contract import SERVICE,CONFIG,DROP_IN,host_config,service_drop_in,tenant_queries,verify_tenant
-    from site_mariadb_runtime import verified_host,_rows
+    from site_mariadb_runtime import verified_host,_rows,UNIT_PROPERTIES
     from site_optional_database_inventory import STOCK,unit
     from site_optional_database_plan import MariaDBPlan,MARIADB_SOCKET
     from site_mariadb_tenant_maintenance import ddl
@@ -92,7 +92,14 @@ def maria():
                 if verified_host():break
             except (OSError,RuntimeError,ValueError,subprocess.SubprocessError) as error:last_reason=type(error).__name__+": "+str(error)[:160]
             time.sleep(.5)
-        else:raise RuntimeError("dedicated MariaDB systemd proof failed: "+last_reason)
+        else:
+            # Synthetic fixture only: display requested property names and
+            # presence; no environment contents or other private values.
+            probe=run("/usr/bin/systemctl","show","--all",*[f"--property={p}" for p in UNIT_PROPERTIES],SERVICE)
+            props=dict(line.split("=",1) for line in probe.stdout.splitlines() if "=" in line)
+            print("Fixture systemd property presence:",json.dumps({k:("empty" if not props[k] else "present") if k in props else "missing" for k in UNIT_PROPERTIES}),flush=True)
+            print("Fixture unit fields:",json.dumps({k:props.get(k) for k in ("LoadState","ActiveState","UnitFileState","FragmentPath","MemoryMax","TasksMax","RestrictAddressFamilies","Names","User","Group","MainPID","ExecStart")}),flush=True)
+            raise RuntimeError("dedicated MariaDB systemd proof failed: "+last_reason)
         for plan in (a,b):
             for step in range(3):require(ddl(plan,step),"fixture DDL unproved")
             require(verify_tenant(plan,[_rows(query) for query in tenant_queries(plan)]),"tenant grant proof failed")

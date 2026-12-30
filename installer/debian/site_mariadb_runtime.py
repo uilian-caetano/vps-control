@@ -42,10 +42,15 @@ UNIT_PROPERTIES=('LoadState','ActiveState','UnitFileState','FragmentPath','DropI
                  'RestrictAddressFamilies','Names','User','Group','ExecStart','Environment','EnvironmentFiles','MainPID')
 
 def _unit():
-    result=subprocess.run(['/usr/bin/systemctl','show',*[f'--property={p}' for p in UNIT_PROPERTIES],SERVICE],
+    result=subprocess.run(['/usr/bin/systemctl','show','--all',*[f'--property={p}' for p in UNIT_PROPERTIES],SERVICE],
                          check=True,capture_output=True,text=True,timeout=bounded_timeout(10),env=ENV)
     require(len(result.stdout)<=16384,'unidade MariaDB extensa')
-    pairs=[line.split('=',1) for line in result.stdout.splitlines() if '=' in line];values=dict(pairs)
+    lines=result.stdout.splitlines()
+    require(all('=' in line for line in lines),'unidade MariaDB inconclusiva')
+    pairs=[line.split('=',1) for line in lines];values=dict(pairs)
+    # --all is mandatory: systemctl otherwise suppresses empty values,
+    # including the absence of external drop-ins and environment files.
+    # Missing properties are still refused, never filled with defaults.
     require(len(pairs)==len(values) and set(values)==set(UNIT_PROPERTIES),'unidade MariaDB inconclusiva')
     return values
 

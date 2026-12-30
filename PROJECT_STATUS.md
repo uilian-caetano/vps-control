@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Prova exata das propriedades systemd MariaDB - build 000246
+
+245 SHA 76f67416ba680699c37583d30d261e28cc77db82 aprovou Fase02, Fase01, Fase03 e jobs Debian, bancos e firewall da Fase04. Fase04 systemd real (push52760577610/job163299994113) confirmou firewall, MariaDB iniciou e respondeu pelo socket privado, porta 0, desligamento limpo e pico 233,9 MiB; prova de propriedades incompleta recusou homologação. 246 inclui --all para exigir inclusive propriedades vazias (sem presumir ausência de drop-in ou ambiente), teste recusa omissões/duplicados e diagnóstico limitado em fixture; sem relaxar isolamento. SSH leitura 10h40:52 confirmou 243 ativa, quatro serviços ativos, zero falhas, atualização automática permanece habilitada e reagendada 10h53:32, check_failed antes de tentativa. 245 não instalada. CI integral pendente.
+
 ## Corrige prova systemd real MariaDB e migração legada - build 000245
 
 244 SHA f5fff366d50955b23cee4faf7db1fd63932c1cc7 recusada na Fase02 (push52759920910/job163297784531: fixture 000074 não incluiu FIREWALL_STATUS_UNITS) e Fase04 (push52759921009/job163297785814: serviço MariaDB herdou PID /run/mysqld/mysqld.pid, protegido somente leitura). Demais jobs Fase04 Debian/restauração, bancos descartáveis e firewall namespace passaram; status firewall real passou antes do MariaDB. Mantém isolamento: PID no runtime específico, prova PID/UID/GID e MainPID, sem ampliar escrita; fixture legada inclui os dois pares e verifica rollback. CI obrigatório, 244 não será instalada.
