@@ -1,5 +1,11 @@
 # Estado do projeto
 
+## Base de agenda diaria protegida e diagnostico real de revisao - build 000203
+
+202 SHA 68dfb0177aaf2aa2bee60545b13fca18863ce7a7, quatro PR e quatro push CI success, ativa confirmada 21h23 por login HTTPS, healthz 200, site teste HTTPS 200 e painel autenticado. Diagnostico real executado 21h24 em Componentes: historico e estado atual comprovam falha anterior a alteracao dos recursos, fila pode ser liberada sem instalar/remover pacotes. PAM e Python seguem ausentes. Mantenedor avisado; aguardar confirmacao pessoal de snapshot/TOTP, sem repetir instalacao. Exclusao de teste ainda pendente.
+
+203 prepara leitura estrita de agenda opcional em sidecar root:agent 0640, sem mudar schema de auto.json. Intervalo QA atual 15 min preservado; modo diario HH:MM em America/Sao_Paulo calcula proxima janela civil, janela de uma hora, nao instala se a janela foi perdida ou next_check diverge do horario, pausa em sidecar invalido. Exibe modo/horario e resultado da janela no painel. Nao grava sidecar ou muda agenda nesta build: proxima build com duas releases compativeis habilitara configuracao confirmada/TOTP. Validacao local automatizada; CI Debian/PHP e instalacao real ainda pendentes.
+
 ## Diagnostico de revisao administrativa e liberacao comprovada - build 000202
 
 201 SHA 27af9ca53dc44290e128699619b42ff9682c6d82, quatro PR e quatro push CI success; 201 ativa confirmada 21h07/08 login e healthz HTTPS 200, teste HTTPS 200. Mantenedor relatou 21h04 Revisao administrativa necessaria. Painel autenticado 21h08 confirmou PAM pacote ausente, Python pacote ausente, nenhum gate homologado, marcador global de manutencao anterior exige revisao; pedido na fila ha 5s observado (nao repetir). Causa especifica ainda nao comprovada, possivel falha antiga antes do APT.

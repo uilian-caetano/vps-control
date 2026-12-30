@@ -471,6 +471,10 @@ def queue_sftp(request_id,params):
 QA_RESULTS=Path("/var/lib/vps-control-qa-updater")
 
 
+def valid_qa_schedule(mode,slot):
+    return (mode=="interval" and slot is None) or (mode=="daily" and isinstance(slot,str) and re.fullmatch(r"(?:[01][0-9]|2[0-3]):[0-5][0-9]",slot) is not None)
+
+
 def validate_qa(params):
     if not isinstance(params,dict):return False
     if params.get("action") in ("check","auto-enable","auto-disable"):return set(params)=={"action"}
@@ -503,12 +507,20 @@ def qa_auto_info():
             if not protected(running) or running.read_bytes()!=b"qa-only\n":return {"auto":"unavailable"}
             if status=="waiting":status="checking"
         result={"auto":status,"auto_next_check":due}
+        schedule=QA_RESULTS/"auto-schedule.json"
+        if not os.path.lexists(schedule):
+            result.update({"auto_mode":"interval","auto_time":None})
+        elif protected(schedule):
+            v=json.loads(schedule.read_text())
+            if isinstance(v,dict) and set(v)=={"version","mode","time","timezone"} and type(v["version"]) is int and v["version"]==1 and v["timezone"]=="America/Sao_Paulo" and valid_qa_schedule(v["mode"],v["time"]):
+                result.update({"auto_mode":v["mode"],"auto_time":v["time"]})
+
         if isinstance(build,str) and re.fullmatch(r"[0-9]{6}",build):result["auto_build"]=build
         report=QA_RESULTS/"auto-health.json"
         if os.path.lexists(report) and protected(report):
             try:
                 r=json.loads(report.read_text())
-                if isinstance(r,dict) and set(r)=={"status","checked_at"} and r["status"] in ("done","blocked","current","check_failed","disk","busy") and type(r["checked_at"]) is int and r["checked_at"]>=0:
+                if isinstance(r,dict) and set(r)=={"status","checked_at"} and r["status"] in ("done","blocked","current","check_failed","disk","busy","outside_window") and type(r["checked_at"]) is int and r["checked_at"]>=0:
                     result.update({"auto_result":r["status"],"auto_checked_at":r["checked_at"]})
             except (OSError,ValueError,TypeError):pass
         return result

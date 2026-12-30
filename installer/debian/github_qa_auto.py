@@ -5,6 +5,7 @@ applying a verified artifact; enabling/disabling requires an explicit TOTP job.
 A crash or failed deployment never triggers an automatic replay.
 """
 from github_qa_policy import SHA, BUILD
+from github_qa_schedule import default as default_schedule,next_check
 
 INTERVAL = 15 * 60
 MIN_FREE_BYTES = 512 * 1024 * 1024
@@ -29,13 +30,13 @@ def default():
     return validate({"enabled": False, "status": "disabled", "next_check": 0, "last_sha": None, "last_build": None})
 
 
-def configure(state, enabled, now):
+def configure(state, enabled, now,*,schedule=None):
     state = validate(state)
     if type(enabled) is not bool or type(now) is not int or now < 0:
         raise ValueError("configuracao automatica invalida")
     if state["status"] == "installing":
         raise ValueError("instalacao requer revisao")
-    return validate({**state, "enabled": enabled, "status": "waiting" if enabled else "disabled", "next_check": now + INTERVAL if enabled else 0})
+    return validate({**state, "enabled": enabled, "status": "waiting" if enabled else "disabled", "next_check": next_check(default_schedule() if schedule is None else schedule,now) if enabled else 0})
 
 
 def due(state, now, free_bytes):
@@ -43,11 +44,11 @@ def due(state, now, free_bytes):
     return state["status"] == "waiting" and type(now) is int and now >= state["next_check"] and type(free_bytes) is int and free_bytes >= MIN_FREE_BYTES
 
 
-def defer(state, now):
+def defer(state, now,*,schedule=None):
     state = validate(state)
     if state["status"] != "waiting" or type(now) is not int or now < 0:
         raise ValueError("espera automatica invalida")
-    return validate({**state, "next_check": now + INTERVAL})
+    return validate({**state, "next_check": next_check(default_schedule() if schedule is None else schedule,now)})
 
 
 def begin(state, candidate, current_build, now):
@@ -60,11 +61,11 @@ def begin(state, candidate, current_build, now):
     return validate({**state, "status": "installing", "last_sha": sha, "last_build": build})
 
 
-def finish(state, success, now):
+def finish(state, success, now,*,schedule=None):
     state = validate(state)
     if state["status"] != "installing" or type(success) is not bool or type(now) is not int or now < 0:
         raise ValueError("resultado automatico invalido")
-    return validate({**state, "enabled": success, "status": "waiting" if success else "blocked", "next_check": now + INTERVAL if success else 0})
+    return validate({**state, "enabled": success, "status": "waiting" if success else "blocked", "next_check": next_check(default_schedule() if schedule is None else schedule,now) if success else 0})
 
 
 def pause(state):

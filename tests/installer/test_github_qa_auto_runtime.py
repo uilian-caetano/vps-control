@@ -2,8 +2,9 @@ import json,os,sys,tempfile,unittest
 from pathlib import Path
 from unittest.mock import Mock
 sys.path.insert(0,str(Path(__file__).resolve().parents[2]/"installer/debian"))
-from github_qa_auto_runtime import auto_tick,configure_runtime,read,marker,add_marker,save,install_dropin,report,REPORT_NAME,ENABLE_NAME,RUNNING_NAME,STATE_NAME
+from github_qa_auto_runtime import auto_tick,configure_runtime,read,marker,add_marker,save,install_dropin,report,REPORT_NAME,ENABLE_NAME,RUNNING_NAME,STATE_NAME,SCHEDULE_NAME
 from github_qa_auto import default,begin,INTERVAL,MIN_FREE_BYTES
+from github_qa_schedule import daily,next_check,WINDOW
 
 @unittest.skipUnless(os.name=='posix','POSIX protected state')
 class AutoRuntimeTests(unittest.TestCase):
@@ -40,6 +41,28 @@ class AutoRuntimeTests(unittest.TestCase):
         self.assertEqual(json.loads(file.read_text()),{'status':'disk','checked_at':100+INTERVAL});self.assertEqual(file.stat().st_mode&0o777,0o640)
         report(self.state,'busy',self.publish,now=100+2*INTERVAL);report(self.state,'busy',self.publish,now=100+2*INTERVAL+20)
         self.assertEqual(json.loads(file.read_text())['checked_at'],100+2*INTERVAL)
+    def test_daily_window_and_next_day(self):
+        schedule=daily('23:30')
+        self.publish(self.state/SCHEDULE_NAME,schedule)
+        s=self.enable();due=next_check(schedule,100)
+        self.assertEqual(s['next_check'],due)
+        self.assertEqual(self.tick(due-1),'waiting');self.latest.assert_not_called()
+        self.assertEqual(self.tick(due+WINDOW),'outside_window');self.latest.assert_not_called()
+        next_due=next_check(schedule,due+WINDOW)
+        self.assertEqual(read(self.state)['next_check'],next_due)
+        self.assertEqual(self.tick(next_due+60),'done');self.apply.assert_called_once()
+        self.assertEqual(read(self.state)['next_check'],next_check(schedule,next_due+60))
+    def test_daily_schedule_is_fail_closed(self):
+        self.enable();self.publish(self.state/SCHEDULE_NAME,daily('23:30'))
+        (self.state/SCHEDULE_NAME).chmod(0o666)
+        self.assertEqual(self.tick(),'blocked')
+        self.assertFalse(marker(self.state/ENABLE_NAME));self.latest.assert_not_called();self.apply.assert_not_called()
+        (self.state/SCHEDULE_NAME).chmod(0o640)
+        self.enable()
+        self.publish(self.state/SCHEDULE_NAME,{'mode':'cron','time':'* * * * *'})
+        self.assertEqual(self.tick(),'blocked')
+        self.assertFalse(marker(self.state/ENABLE_NAME))
+        self.latest.assert_not_called();self.apply.assert_not_called()
     def test_bad_state_or_dropin_refused(self):
         self.enable();(self.state/STATE_NAME).chmod(0o666)
         with self.assertRaises(RuntimeError):self.tick()
