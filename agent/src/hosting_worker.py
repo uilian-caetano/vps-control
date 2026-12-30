@@ -23,7 +23,7 @@ ENV = {"PATH": "/usr/sbin:/usr/bin:/sbin:/bin", "LC_ALL": "C.UTF-8"}
 
 
 def command(params):
-    if not validate_hosting(params) or params["action"] in {"publish","remove","remove-resume","schema-plan","schema-apply","python-deploy","timezone-plan","timezone-apply","redis-status","redis-smoke","redis-plan","redis-apply","backup-status","backup-active-plan","backup-active-apply","mariadb-host-status","mariadb-host-plan","mariadb-host-apply","mariadb-tenant-plan","mariadb-tenant-apply"}:
+    if not validate_hosting(params) or params["action"] in {"publish","remove","remove-resume","schema-plan","schema-apply","python-deploy","timezone-plan","timezone-apply","redis-status","redis-smoke","redis-plan","redis-apply","backup-status","backup-active-plan","backup-active-apply","backup-active-restore-plan","backup-active-restore-apply","mariadb-host-status","mariadb-host-plan","mariadb-host-apply","mariadb-tenant-plan","mariadb-tenant-apply"}:
         raise ValueError("invalid single-stage hosting request")
     base = ROOT / "installer/debian"
     if params["action"] in ("dns-zone-configure","dns-zone-enable"):

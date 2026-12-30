@@ -7,7 +7,8 @@ caller-selected command, device, cgroup, path or capability expansion.
 import os,re
 from pathlib import Path
 from site_backup_cgroup import ACTIVE_RESTORE_UNIT,prove,stage_identity,plan_policy
-from site_backup_active_unit import PROPERTIES,PATHS
+from site_backup_active_unit import PROPERTIES as ACTIVE_PROPERTIES,PATHS
+PROPERTIES=tuple("TimeoutStartSec=300" if p.startswith("TimeoutStartSec=") else p for p in ACTIVE_PROPERTIES)
 from site_backup_restore_unit import site_path
 from site_hosting_transaction import require
 

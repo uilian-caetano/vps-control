@@ -38,8 +38,16 @@ SHA=re.compile(r"[a-f0-9]{64}\Z")
 def material(params,pair):
     contract(params);slug=params["slug"]
     require(pair==compatible_pair(MINIMUM),"release de restauração divergente")
-    source=reserved_boundary(slug,params["fingerprint"],scoped_restore=True);ident=source["site"]
+    source=reserved_boundary(slug,params["fingerprint"],scoped_restore=True)
     policy,mount=prove_restore(slug)
+    return common_material(params,pair,source,policy,mount,RESTORE_UNIT)
+
+def common_material(params,pair,source,policy,mount,unit):
+    # The caller independently proves the exact reserved or active PHP
+    # publication and dedicated unit; this only validates archive and scope.
+    slug=params["slug"];ident=source["site"]
+    require(unit in (RESTORE_UNIT,"/system.slice/vps-control-site-active-restore-worker.service")
+            and policy["unit"]==unit,"unidade de restauração divergente")
     store=private_storage();_,selected=inspected(ident,HISTORY,ARCHIVES);archive_id=params["archive_id"]
     require(archive_id in selected,"cópia não pertence ao site")
     item=selected[archive_id];size=item["admitted_bytes"];ring=system_keyring(ident);key=ring.inspect(ident)
@@ -56,7 +64,7 @@ def material(params,pair):
         require(required<=names<=allowed,"escopos atuais ou restauração anterior exigem revisão")
         scopes={name:directory_identity(fd,name) for name in sorted(names)}
     finally:os.close(fd)
-    plain,_=limits(size);admit(size,plain,check_children({},unit=RESTORE_UNIT))
+    plain,_=limits(size);admit(size,plain,check_children({},unit=unit))
     workers,python,optional=hosting_capacity_inventory(read_ips())
     require(pressure()<1.0,"pressão de memória exige aguardar")
     admission(size,available_memory(),free(STAGE),free(ARCHIVES),workers=workers,python_mib=sum(python),optional_mib=optional.total)
@@ -73,20 +81,22 @@ def run(params,job):
         return locked(job,lambda pair:{"site":slug,"archive_id":archive_id,"approval":digest(material(params,pair)[0])})
     return locked(job,lambda pair:restore(params,job,pair),mutating=True)
 
-def restore(params,job,pair):
+def restore(params,job,pair,*,active=None):
     require(params["snapshot"] is True,"snapshot obrigatório")
-    state,mount,ring,source=material(params,pair)
+    state,mount,ring,source=material(params,pair) if active is None else active.material(params,pair)
+    unit=state["policy"]["unit"]
     require(digest(state)==params["approval"],"plano de restauração mudou")
     ident=state["site"];slug=ident["slug"];root=site_path(slug);compact=job.replace("-","")
     account=pwd.getpwnam("vps-site-"+slug);ids=(account.pw_uid,account.pw_gid)
     require(ids[0]==ident["uid"],"UID de restauração divergente")
     def confinement(children):
-        require(plan_policy(check_children(children,unit=RESTORE_UNIT),RESTORE_UNIT)==state["policy"]
+        require(plan_policy(check_children(children,unit=unit),unit)==state["policy"]
                 and stage_identity(empty=False)==mount,"isolamento da restauração mudou")
         return True
     def boundary(worker=None):
-        return (digest(reserved_boundary(slug,params["fingerprint"],worker=worker,scoped_restore=True))==state["source"]
-                and digest(service_proof())==state["protected"] and private_storage()==state["storage"]
+        source_ok=(digest(reserved_boundary(slug,params["fingerprint"],worker=worker,scoped_restore=True))==state["source"]
+                   if active is None else active.paused(state,worker))
+        return (source_ok and digest(service_proof())==state["protected"] and private_storage()==state["storage"]
                 and retained(root,ident,pending=compact)==state["retained"])
     if not os.path.lexists(RESTORATIONS):RESTORATIONS.mkdir(mode=0o700);sync_directory(STORE)
     exact_folder(RESTORATIONS,0o700)
@@ -129,7 +139,32 @@ def restore(params,job,pair):
             if r is not None:os.close(r)
             os.close(w);terminate(proc)
             if proc is not None:proc.stdout.close()
+    def original_scopes():
+        fd=os.open(root,DIR)
+        try:return {name:directory_identity(fd,name) for name in state["scopes"]}==state["scopes"]
+        finally:os.close(fd)
+    def on_created(wrapper_id,candidate_id):
+        journal(record/"candidate-created.json",{"wrapper":list(wrapper_id),"candidate":list(candidate_id)},initial=True)
+        return True
+    def protect_partial_candidate():
+        # A partial site-UID candidate must not become traversable when the
+        # original app resumes. Only the exact root-owned wrapper recorded
+        # immediately after creation is eligible for this metadata change.
+        wrapper=root/(".restore-"+compact);created=record/"candidate-created.json"
+        if not os.path.lexists(wrapper):return not os.path.lexists(created)
+        saved=read_record(created);require(type(saved) is dict and set(saved)=={"wrapper","candidate"},"candidato parcial incerto")
+        mode=stat.S_IMODE(wrapper.lstat().st_mode)
+        require(mode in (0o700,0o711) and list(exact_folder(wrapper,mode))==saved["wrapper"],"wrapper parcial divergente")
+        candidate=wrapper/"candidate";owner=candidate.lstat().st_uid
+        require(owner in (0,ids[0]) and list(exact_folder(candidate,0o700,owner))==saved["candidate"],
+                "candidato parcial divergente")
+        require(list(wrapper.iterdir())==[candidate],"wrapper parcial contém entradas inesperadas")
+        if mode==0o711:wrapper.chmod(0o700);sync_directory(wrapper);sync_directory(root)
+        return list(exact_folder(wrapper,0o700))==saved["wrapper"]
     try:
+        if active is not None:
+            active.prepare(record,compact,state)
+            require(active.pause(state) and original_scopes() and boundary(),"pausa de restauração não comprovada")
         parent.mkdir(mode=0o711);parent.chmod(0o711);parent_id=exact_folder(parent,0o711)
         snapshot.mkdir(mode=0o700);os.chown(snapshot,*ids);stage_id=exact_folder(snapshot,0o700,ids[0])
         fd=os.open(ARCHIVES/(params["archive_id"]+".enc"),os.O_RDONLY|os.O_NOFOLLOW|os.O_CLOEXEC)
@@ -140,7 +175,7 @@ def restore(params,job,pair):
                 boundary=boundary,cipher_fd=fd,expected=state["archive"],guard=confinement)
         finally:os.close(fd)
         wrapper,candidate,wrapper_before,candidate_id=materialize_authenticated(ident,compact,state["admitted"],recovered,
-                boundary=boundary,guard=confinement)
+                boundary=boundary,guard=confinement,**({"on_created":on_created} if active is not None else {}))
         journal(record/"candidate.json",{"wrapper":list(wrapper_before),"candidate":list(candidate_id)},initial=True)
         live=os.open(root,DIR);candidate_fd=os.open(candidate,DIR)
         scopes=promote(live,candidate_fd,ident,ids[1],grp.getgrnam("www-data").gr_gid,guard=lambda:boundary() and confinement({}))
@@ -161,17 +196,45 @@ def restore(params,job,pair):
             def verify_restored(self,_):return verify_live(scopes,recovered)
             def preserve_original(self,_,after):return self.observe()==after and self.protected(value)
         rt=Runtime()
+        if active is not None:
+            from site_backup_active_restore_scope import Swap
+            rt=Swap(value,live,candidate_fd,record,wrapper,candidate,wrapper_before,candidate_id,
+                    lambda:boundary(),lambda:confinement({}),lambda _:verify_live(scopes,recovered))
         try:result=apply(rt,compact,digest(plan(value)),confirmed=True,snapshot=True)
         except RuntimeError:
             final=read_record(record/"transaction.json")
             require(final["phase"]=="rolled_back" and rt.observe()==scopes and rt.protected(value),"restauração inconclusiva")
             result={"status":"rolled_back","site":slug,"originals_preserved":True}
         require(result["originals_preserved"] and result["site"]==slug and boundary(),"restauração não comprovada")
+        if active is not None:
+            after={name:{"original":pair["candidate"],"candidate":pair["original"]} for name,pair in scopes.items()}
+            if result["status"]=="done":
+                require(rt.observe()==after and rt.protected(value),"escopos restaurados divergentes")
+                try:
+                    require(active.resume(state) and rt.observe()==after and active.active(state),"publicação restaurada não comprovada")
+                except BaseException:
+                    # Reverse only if the exact maintenance boundary and
+                    # all restored inodes remain provable, never if partly
+                    # published or the state of the writer is unknown.
+                    require(active.paused(state) and rt.observe()==after and rt.protected(value),"retomada exige revisão")
+                    require(rt.reverse_committed(compact,after,scopes) and original_scopes(),"reversão ativa não comprovada")
+                    require(active.resume_original(state) and active.active(state),"publicação original não comprovada")
+                    result={"status":"rolled_back","site":slug,"originals_preserved":True}
+            else:
+                require(original_scopes() and active.resume_original(state) and active.active(state),"publicação original não comprovada")
         journal(marker,{**row,"phase":result["status"]})
         return {**result,"archive_id":params["archive_id"]}
     except BaseException:
         if parent_id is not None:
             try:cleanup()
+            except BaseException:pass
+        if active is not None and active.prepared:
+            # Never resume an ambiguous or partially swapped site. Proof of
+            # unchanged original inodes is independent of the journal labels.
+            try:
+                if original_scopes() and not active.active(state):
+                    require(protect_partial_candidate(),"candidato parcial exige revisão")
+                    require(active.resume_original(state) and active.active(state),"recuperação original falhou")
             except BaseException:pass
         journal(marker,{**row,"phase":"review"});raise
     finally:

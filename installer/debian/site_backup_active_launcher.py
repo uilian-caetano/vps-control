@@ -4,7 +4,7 @@ publication; never resume/copy/replay the backup job. Preserve review data.
 """
 import os,re,subprocess,fcntl,stat
 from pathlib import Path
-from site_backup_active_request import prepare,collect,contract
+from site_backup_active_request import prepare,collect,contract,RESTORE_ACTIONS
 from site_backup_active_unit import arguments,NAME
 from site_backup_active_locks import collect as collect_locks,prove
 from site_backup_active_boundary import material as source_material
@@ -20,17 +20,20 @@ from activate_hosting_site import syntax,reload_services
 ENV={"PATH":"/usr/sbin:/usr/bin:/sbin:/bin","LC_ALL":"C.UTF-8","HOME":"/nonexistent"}
 CGROUP=Path("/sys/fs/cgroup/system.slice")/NAME
 
-def child_stopped():
-    result=subprocess.run(["/usr/bin/systemctl","show","--all","-p","ActiveState","-p","LoadState","-p","MainPID",NAME],
+def child_stopped(*,name=NAME):
+    from site_backup_active_restore_unit import NAME as RESTORE_NAME
+    require(name in (NAME,RESTORE_NAME),"unidade ativa inválida")
+    cgroup=CGROUP if name==NAME else Path("/sys/fs/cgroup/system.slice")/name
+    result=subprocess.run(["/usr/bin/systemctl","show","--all","-p","ActiveState","-p","LoadState","-p","MainPID",name],
                           stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,timeout=10,env=ENV,text=True)
     values=dict(line.split("=",1) for line in result.stdout.splitlines() if "=" in line)
     loaded=(result.returncode==0 and set(values)=={"ActiveState","LoadState","MainPID"}
             and values["LoadState"]=="loaded" and values["ActiveState"] in ("inactive","failed") and values["MainPID"]=="0")
     collected=(values.get("LoadState")=="not-found" and values.get("ActiveState")=="inactive"
                and set(values)<={"ActiveState","LoadState","MainPID"} and values.get("MainPID","0")=="0"
-               and not os.path.lexists(CGROUP) and result.returncode in (0,1))
+               and not os.path.lexists(cgroup) and result.returncode in (0,1))
     require(loaded or collected,"worker de backup ativo ainda não comprovado inativo")
-    require(not os.path.lexists(CGROUP) or not (CGROUP/"cgroup.procs").read_text().strip(),"processo de backup ativo ainda existe")
+    require(not os.path.lexists(cgroup) or not (cgroup/"cgroup.procs").read_text().strip(),"processo de backup ativo ainda existe")
     return True
 
 def recovery_locked(job,action):
@@ -87,27 +90,45 @@ def recover(params,job,proof):
         return recover_config(http,http["maintenance"],paused,boundary=boundary,syntax=syntax,reload_services=reload_services,prove_active=healthy,parent_recovery=True)
     return recovery_locked(job,action)
 
+def selected_arguments(params,job):
+    if params["action"] in RESTORE_ACTIONS:
+        from site_backup_active_restore_unit import arguments as restore_arguments
+        return restore_arguments(params["slug"],job)
+    return arguments(params["slug"],job)
+
+def selected_stopped(params):
+    if params["action"] in RESTORE_ACTIONS:
+        from site_backup_active_restore_unit import NAME as restore_name
+        return child_stopped(name=restore_name)
+    return child_stopped()
+
+def selected_recover(params,job,proof):
+    if params["action"] in RESTORE_ACTIONS:
+        from site_backup_active_restore_recovery import recover as restore_recover
+        return restore_recover(params,job,proof,stopped=lambda:selected_stopped(params),recovery_locked=recovery_locked)
+    return recover(params,job,proof)
+
 def launch(params,job,queue,*,runner=subprocess.run):
     contract(params)
     with certbot_locks():
         proof=collect_locks()
         path,row=prepare(params,job,queue,proof)
         try:
-            proc=runner(arguments(params["slug"],job),stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,
-                        stderr=subprocess.DEVNULL,timeout=265,env=ENV,check=False)
+            proc=runner(selected_arguments(params,job),stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,
+                        stderr=subprocess.DEVNULL,timeout=325 if params["action"] in RESTORE_ACTIONS else 265,env=ENV,check=False)
             require(proc.returncode==0,"worker de backup ativo recusou operação")
             value=collect(path,row)
             require(prove(proof),"locks perdidos ao coletar backup")
             return value
         except (OSError,ValueError,RuntimeError,subprocess.SubprocessError) as exc:
-            if params["action"]=="backup-active-apply":
+            if params["action"].endswith("-apply"):
                 try:
-                    require(recover(params,job,proof),"site anterior não comprovado")
+                    require(selected_recover(params,job,proof),"site anterior não comprovado")
                     # Preserve actual backup transaction as review instead of
                     # pretending an interrupted archive was rolled back.
                     journal(path,{**row,"phase":"recovered"})
                 except BaseException:raise RuntimeError("backup ativo e recuperação exigem revisão") from exc
-            elif child_stopped():
+            elif selected_stopped(params):
                 current=read_record(path)
                 require(current.get("phase") in ("prepared","running","refused") and current.get("request")==row["request"]
                         and current.get("queue")==row["queue"] and current.get("native")==row["native"],"recibo de plano inconclusivo")
@@ -142,9 +163,9 @@ def recover_interrupted(job,queue=None):
     # No state change while another process might still own the site.
     with certbot_locks():
         current=read_record(path);require(current==row,"recibo ativo mudou")
-        proof=collect_locks();require(child_stopped(),"worker anterior ainda ativo")
-        if params["action"]=="backup-active-apply":
-            require(recover(params,job,proof),"recuperação anterior não comprovada")
-        updated={**row,"phase":"recovered" if params["action"]=="backup-active-apply" else "refused"}
+        proof=collect_locks();require(selected_stopped(params),"worker anterior ainda ativo")
+        if params["action"].endswith("-apply"):
+            require(selected_recover(params,job,proof),"recuperação anterior não comprovada")
+        updated={**row,"phase":"recovered" if params["action"].endswith("-apply") else "refused"}
         journal(path,updated)
     return {"status":"review"}

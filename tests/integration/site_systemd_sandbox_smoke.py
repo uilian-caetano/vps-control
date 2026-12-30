@@ -573,6 +573,27 @@ Environment=VPS_CONTROL_CI_DISPOSABLE=1
             "active publication or site files altered")
     print("OK disposable PHP active-site backup and native Certbot handoff.",flush=True)
 
+def active_restore_archive():
+    # Synthetic pre-restoration edit; the archive from the prior active
+    # backup is real, encrypted, and belongs to this fixture's site.
+    root=Path("/srv/vps-control/sites/activefixture")
+    index=root/"public/index.php";index.write_text("<?php echo 'changed after backup';")
+    with sqlite3.connect(root/"data/demo.sqlite3") as db:db.execute("UPDATE fixture SET x=77")
+    for name in ("site_backup_systemd_active_restore_runtime_smoke.py","site_backup_systemd_active_restore_dispatch_smoke.py"):
+        fixed(APP/"tests"/name,(BASE/"tests/integration"/name).read_text())
+    parent="vps-control-hosting-worker.service";child="vps-control-site-active-restore-worker.service"
+    path=Path("/etc/systemd/system")/parent;old=path.read_text()
+    require("site_backup_systemd_active_dispatch_smoke.py" in old,"parent sintético divergente")
+    path.write_text(old.replace("site_backup_systemd_active_dispatch_smoke.py","site_backup_systemd_active_restore_dispatch_smoke.py"))
+    run("/usr/bin/systemd-analyze","verify",str(path));run("/usr/bin/systemctl","daemon-reload")
+    try:run("/usr/bin/systemctl","start",parent,timeout=345)
+    finally:
+        for svc in (parent,child):print(run("/usr/bin/journalctl","--no-pager","-n","60","-u",svc,timeout=10,success=None).stdout,flush=True)
+        path.write_text(old);run("/usr/bin/systemctl","daemon-reload")
+    require(index.read_text()=="<?php echo 'active fixture';","arquivo autenticado não restaurado")
+    with sqlite3.connect(root/"data/demo.sqlite3") as db:require(db.execute("SELECT x FROM fixture").fetchone()==(11,),"SQLite autenticado não restaurado")
+    print("OK active archive restored original PHP and SQLite content.",flush=True)
+
 def active_restore_scope():
     # Reuse the already exercised synthetic active PHP site. The child is
     # restricted to its selected tree + managed publication configuration.
@@ -687,5 +708,5 @@ def main():
     if alias_result.returncode:
         print(alias_result.stderr[-8500:],file=sys.stderr,flush=True)
         raise RuntimeError("fixture de login curto SFTP recusada")
-    certbot_renewal_mode();maria();backup_cgroup();backup_transaction();backup_restore_scope();active_backup();active_restore_scope();backup_queue();sftp_recovery();sftp_alias_lifecycle();private_site_log()
+    certbot_renewal_mode();maria();backup_cgroup();backup_transaction();backup_restore_scope();active_backup();active_restore_archive();active_restore_scope();backup_queue();sftp_recovery();sftp_alias_lifecycle();private_site_log()
 if __name__=="__main__":main()

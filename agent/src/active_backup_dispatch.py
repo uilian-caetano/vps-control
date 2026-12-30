@@ -6,15 +6,20 @@ from site_data_worker import publish
 from server import validate_hosting,JOB_ID
 ROOT=Path(__file__).resolve().parents[2]
 sys.path.insert(0,str(ROOT/"installer/debian"))
-from site_backup_active_request import REQUESTS,result_contract,queue_proof,receipts
+from site_backup_active_request import REQUESTS,result_contract,queue_proof,receipts,RESTORE_ACTIONS
 from site_backup_active_launcher import launch,recover_interrupted
 from site_backup_setup import RETIRED
 from site_hosting_tls_transaction import read_record
 from site_backup_maintenance import exact_folder
-ACTIONS={"backup-active-plan","backup-active-apply"}
+ACTIONS={"backup-active-plan","backup-active-apply"}|RESTORE_ACTIONS
 
 def projection(params,value):
     result_contract(params,value)
+    if params["action"] in RESTORE_ACTIONS:
+        if params["action"].endswith("-plan"):
+            return {"status":"done","site_backup_active_restore_plan":{**value,"fingerprint":params["fingerprint"]}}
+        return {"status":"done","site_backup_result":"restored" if value["status"]=="done" else "restore-rolled-back",
+                "site_backup_site":params["slug"],"archive_id":value["archive_id"],"originals_preserved":True}
     if params["action"]=="backup-active-plan":
         return {"status":"done","site_backup_active_plan":{**value,"fingerprint":params["fingerprint"]}}
     return {"status":"done","site_backup_result":"created","site_backup_site":params["slug"],
@@ -51,7 +56,7 @@ def process(path,uid,result,parsed,*,runner=launch):
             # Leave the job and protected marker intact until independent
             # recovery proves the original publication. Never repeat capture.
             return "recovery-pending"
-        value={"status":"failed" if params["action"]=="backup-active-plan" else "review"}
+        value={"status":"failed" if params["action"].endswith("-plan") else "review"}
     finish(path,result,value,q,params=params)
     return "done"
 

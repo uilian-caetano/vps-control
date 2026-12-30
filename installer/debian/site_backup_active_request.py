@@ -13,9 +13,14 @@ from site_hosting_tls_transaction import read_record
 from site_publication_journal import JOB
 SHA=re.compile(r"[a-f0-9]{64}\Z")
 REQUESTS=STORE/"active-requests"
+RESTORE_ACTIONS={"backup-active-restore-plan","backup-active-restore-apply"}
+ACTIONS={"backup-active-plan","backup-active-apply"}|RESTORE_ACTIONS
 
 def contract(params):
-    require(type(params) is dict and params.get("action") in ("backup-active-plan","backup-active-apply"),"pedido ativo inválido")
+    require(type(params) is dict and params.get("action") in ACTIONS,"pedido ativo inválido")
+    if params["action"] in RESTORE_ACTIONS:
+        from site_backup_active_restore_runtime import contract as restore_contract
+        return restore_contract(params)
     apply=params["action"].endswith("-apply")
     keys={"action","slug","fingerprint","admitted_bytes"}|({"approval","snapshot","downtime"} if apply else set())
     require(set(params)==keys and type(params["fingerprint"]) is str and SHA.fullmatch(params["fingerprint"])
@@ -29,6 +34,17 @@ def contract(params):
 
 def result_contract(params,result):
     require(type(result) is dict,"resultado de backup ativo inválido")
+    if params["action"] in RESTORE_ACTIONS:
+        if params["action"].endswith("-plan"):
+            require(set(result)=={"site","archive_id","approval"} and result["site"]==params["slug"]
+                    and result["archive_id"]==params["archive_id"] and type(result["approval"]) is str
+                    and SHA.fullmatch(result["approval"]),"plano de restauração ativa divergente")
+        else:
+            require(set(result)=={"status","site","archive_id","originals_preserved"}
+                    and result["status"] in ("done","rolled_back") and result["site"]==params["slug"]
+                    and result["archive_id"]==params["archive_id"] and result["originals_preserved"] is True,
+                    "recibo de restauração ativa divergente")
+        return result
     if params["action"].endswith("-plan"):
         require(set(result)=={"site","admitted_bytes","approval"} and result["site"]==params["slug"]
                 and result["admitted_bytes"]==params["admitted_bytes"] and type(result["approval"]) is str

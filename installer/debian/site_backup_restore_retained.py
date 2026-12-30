@@ -14,7 +14,8 @@ from site_hosting_transaction import require
 RESTORATIONS=STORE/"restorations"
 NAME=re.compile(r"\.restore-([a-f0-9]{32})\Z")
 
-def retained(root,identity,*,history=RESTORATIONS,pending=None):
+def retained(root,identity,*,history=RESTORATIONS,pending=None,recovery_pending=False):
+    require(type(recovery_pending) is bool and (not recovery_pending or (pending is not None and os.geteuid()==0)),"recuperação retida inválida")
     root=Path(root);history=Path(history)
     expected={}
     if os.path.lexists(history):
@@ -27,7 +28,7 @@ def retained(root,identity,*,history=RESTORATIONS,pending=None):
                     and type(row["plan"].get("site")) is dict,"registro de restauração divergente")
             if row["plan"]["site"]!=identity:continue
             if entry.name==pending:
-                require(row.get("phase")=="preparing","restauração atual divergente");continue
+                require(row.get("phase") in (("preparing","review","done","rolled_back") if recovery_pending else ("preparing",)),"restauração atual divergente");continue
             require(row.get("phase") in ("done","rolled_back"),"restauração anterior exige revisão")
             assets=read_record(entry/"candidate.json");tx=read_record(entry/"transaction.json")
             require(set(assets)=={"wrapper","candidate"} and tx.get("job")==entry.name and tx.get("phase")==row["phase"]

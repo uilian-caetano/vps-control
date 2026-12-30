@@ -23,7 +23,7 @@ from activate_hosting_tls import lineage
 from site_backup_quiescence import require_only_uid_process
 FP=re.compile(r"[a-f0-9]{64}\Z")
 
-def material(slug,fingerprint,*,native_locks_proven,disabled_backup=None,recovery_backup=None,worker=None):
+def material(slug,fingerprint,*,native_locks_proven,disabled_backup=None,recovery_backup=None,worker=None,pending_restore=None,recovering_restore=False):
     require(os.geteuid()==0 and type(fingerprint) is str and FP.fullmatch(fingerprint)
             and callable(native_locks_proven) and native_locks_proven() is True,
             "fronteira de manutenção e renovação obrigatória")
@@ -37,7 +37,8 @@ def material(slug,fingerprint,*,native_locks_proven,disabled_backup=None,recover
     require(root.resolve()==root,"raiz de site não canônica")
     no_nested_mounts(root,Path("/proc/self/mountinfo").read_text())
     ident=site_identity(site,target.id,target.created_at,account["uid"],runtime="php")
-    previous=retained(root,ident)
+    require(pending_restore is None or (type(pending_restore) is str and re.fullmatch(r"[a-f0-9]{32}",pending_restore)), "job de restauração divergente")
+    previous=retained(root,ident,pending=pending_restore,recovery_pending=recovering_restore)
     from site_backup_active_maintenance import render
     ips=read_ips();tls_present=os.path.lexists(Path("/var/lib/vps-control-hosting")/("tls-"+slug+".json"))
     maintenance=render(slug,target.names,ips,tls_present)

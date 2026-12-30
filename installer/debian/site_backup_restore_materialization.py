@@ -11,10 +11,11 @@ from site_backup_stream_worker import ROOT,validate
 from site_backup_maintenance import exact_folder,free
 from site_hosting_transaction import require,sync_directory
 
-def materialize_authenticated(identity,job,admitted,recovered,*,boundary,guard,app=APP):
+def materialize_authenticated(identity,job,admitted,recovered,*,boundary,guard,app=APP,on_created=None):
     spec=validate(identity,job,admitted)
     user=pwd.getpwnam(spec.user);ids=(user.pw_uid,user.pw_gid)
     require(os.geteuid()==0 and ids[0]==identity["uid"] and callable(boundary) and callable(guard)
+            and (on_created is None or callable(on_created))
             and boundary(None) is True and guard({}) is True,"fronteira de materialização não comprovada")
     require(type(recovered) is dict and set(recovered)=={"files","total_bytes","manifest_sha256"}
             and type(recovered["total_bytes"]) is int and 0<=recovered["total_bytes"]<=admitted,
@@ -30,6 +31,9 @@ def materialize_authenticated(identity,job,admitted,recovered,*,boundary,guard,a
     candidate_id=exact_folder(candidate,0o700,ids[0])
     require(candidate_id[0]==root.lstat().st_dev,"candidato em outro filesystem")
     sync_directory(wrapper);sync_directory(root)
+    if on_created is not None:
+        require(on_created(wrapper_id,candidate_id) is True and exact_folder(wrapper,0o711)==wrapper_id
+                and exact_folder(candidate,0o700,ids[0])==candidate_id,"recibo inicial de materialização divergente")
     r,w=os.pipe();proc=None
     try:
         worker=trusted_entry(app,"installer/debian/site_backup_restore_materialize_worker.py")
