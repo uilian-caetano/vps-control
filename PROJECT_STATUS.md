@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Propagação recursiva privada da unidade sintética — build 000283
+
+282 recusada pelos jobs 163591789886 e 163591809362 da Fase04; evidência do push: systemd criou namespace separado, porém com ancestral de mount compartilhado e a proteção recusou antes do listener. 283 faz make-rprivate recursivo exclusivamente após comprovar container descartável, rede lo, cgroup exato e namespace de montagem distinto de PID 1; compara mountinfo do PID 1 antes/depois e recusa qualquer shared/master/propagate_from remanescente. As validações por inode/mount permanecem. Não altera host, acesso real, PAM ou privilégio do worker. QA permanece 281; CI pendente.
+
 ## Partida isolada do daemon SFTP — build 000282
 
 281 SHA 69b026d44665e43b4d98e88d4c9902b5917c23b9 aprovada nos sete fluxos disparados; jobs systemd 163579670768 e 163579699142 provaram identidades mínimas, senha/chave, revogação, isolamento e rollback real, SSH administrativo preservado. Instalação automática às 18h36 BRT confirmada no painel autenticado e healthz/login281/teste HTTPS 200. 282 integra geração pura de ativos a partir do registro canônico e testa partida no namespace privado de montagem, verificando ausência de propagação compartilhada, binds com flags somente leitura, correspondência exata dos inodes e credenciais projetadas em tmpfs; falha de startup sem projeção de senha deve recusar listener e preservar os hashes canônicos. Executor apenas da unidade sintética descartável sem rede externa. Sete novos testes puros; CI real pendente. Nenhum alias ou senha real foi alterado. Próximo: integrar registro de nomes por geração e recuperação transacional ao runtime real antes de liberar a interface.

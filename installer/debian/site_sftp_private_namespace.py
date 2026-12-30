@@ -59,8 +59,25 @@ def inode(path,mode=None):
             and (mode is None or stat.S_IMODE(info.st_mode)==mode),"arquivo de identidade inseguro")
     return (info.st_dev,info.st_ino,info.st_size)
 
+def isolate_fixture():
+    # PrivateMounts creates a distinct namespace but systemd can still
+    # make it a shared peer group (with upstream slave relationships).
+    # Detach propagation recursively *inside the already proven namespace*.
+    scope=fixture_scope()
+    host=Path("/proc/1/mountinfo").read_bytes()
+    require(fixture_scope()==scope,"namespace mudou antes de isolar")
+    subprocess.run(["/usr/bin/mount","--make-rprivate","/"],check=True,timeout=10,capture_output=True)
+    require(fixture_scope()==scope and Path("/proc/1/mountinfo").read_bytes()==host,
+            "namespace de PID 1 mudou")
+    for line in mountinfo().splitlines():
+        fields=line.split();require(len(fields)>=10 and "-" in fields,"mountinfo inválido")
+        require(not any(x.startswith(("shared:","master:","propagate_from:")) for x in fields[6:fields.index("-")]),
+                "propagação da fixture não isolada")
+    print("OK recursive private propagation inside fixture namespace; PID 1 unchanged.",flush=True)
+    return scope
+
 def bind_fixture():
-    scope=fixture_scope();directory(FIXTURE,private=True)
+    scope=isolate_fixture();directory(FIXTURE,private=True)
     require(FIXTURE.resolve()==FIXTURE,"diretório de identidade inválido")
     directory(VOLATILE,private=True);require(VOLATILE.resolve()==VOLATILE,"diretório volátil divergente")
     require(any(line.split()[4]=="/run" and " - tmpfs " in line for line in mountinfo().splitlines()),"credencial volátil fora de tmpfs")
