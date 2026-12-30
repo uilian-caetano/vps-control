@@ -1,10 +1,14 @@
-import io,os,sys,tempfile,unittest
+import io,os,subprocess,sys,tempfile,unittest
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[2]/'installer/debian'))
 from site_backup_stream_worker import gate,produce
 from site_backup_manifest import verify_archive
 from site_hosting_transaction import TransactionError
 class Tests(unittest.TestCase):
+    def test_isolated_entrypoint_fails_closed_without_import_error(self):
+        path=Path(__file__).resolve().parents[2]/"installer/debian/site_backup_stream_worker.py"
+        result=subprocess.run([sys.executable,"-I","-B",str(path)],capture_output=True,timeout=5)
+        self.assertEqual((result.returncode,result.stdout,result.stderr),(1,b"",b"Captura de backup recusada.\n"))
     def test_gate_closure_cancels(self):
         read,write=os.pipe()
         try:

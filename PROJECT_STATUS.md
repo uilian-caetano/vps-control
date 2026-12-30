@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Corrige execução isolada do produtor de backup - build 000239
+
+238 SHA 5c411606b9948c6cca7a1adbd63dba1d23478733 recusada no CI Fase04 PR/push (push52723537410/job163175021705): filho produtor falhou; reprodução local via python -I -B confirmou ModuleNotFoundError em módulo irmão. 237 permaneceu ativa às 06h55, healthz e site HTTPS 200. 239 resolve imports somente no caminho irmão instalado e adiciona recibo positivo de prontidão antes da autorização por pipe, para provar que o cancelamento não foi falha de inicialização. Teste direto da entrada -I -B e ensaio Debian revisados; nenhum relaxamento de segurança ou alteração em recursos da VPS.
+
 ## Processo produtor de backup isolado por UID - build 000238
 
 237 SHA f26179c99706d264dfb514cb925f65a0833de2d0, quatro PR e três push aprovados; ativa em 30/12 às 06h40 BRT (login Build 237, healthz e teste HTTPS 200). 238 acrescenta produtor fixo de captura e ZIP por UID de site reservado, handshake de autorização temporária por pipe, cancelamento por EOF, recibo limitado por descritor e verificação da guarda durante a escrita/cópia. CI descartável ensaia conta provisionada real: cancelamento sem saída, identidade PID/starttime, pipe direto para cifra com UID independente e chave privada por FD, envelope autenticado, verificação sem plaintext e manifesto em memfd selado por UID do site. Ainda sem coordenador root produtivo, quiescência real, autorização, publicação ou restauração final. Nenhum site/backup/firewall/pacote real alterado.

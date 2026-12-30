@@ -1,5 +1,5 @@
 """Actual disposable producer/cipher UID pipe and cancellation; never live QA."""
-import fcntl,hashlib,json,os,pwd,resource,shutil,subprocess,sys,tempfile,uuid
+import fcntl,hashlib,json,os,pwd,resource,select,shutil,subprocess,sys,tempfile,uuid
 from pathlib import Path
 BASE=Path(__file__).resolve().parents[2]
 sys.path.insert(0,str(BASE/'installer/debian'))
@@ -58,6 +58,7 @@ def smoke():
                     a=launch(site_ids,[gate_r,receipt_w],['/usr/bin/python3','-I','-B',worker,raw,job,'65536'],
                              stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL)
                     os.close(gate_r);gate_r=None;os.close(receipt_w);receipt_w=None
+                    require(select.select([receipt_r],[],[],10)[0] and os.read(receipt_r,6)==b"ready\n",'producer startup/readiness failed')
                     require_only_uid_process(site.pw_uid,(a.pid,process_start(Path('/proc')/str(a.pid))))
                     if not allow:
                         os.close(gate_w);gate_w=None

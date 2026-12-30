@@ -8,6 +8,8 @@ arbitrary source or destination from an API. No live invocation in this build.
 """
 import fcntl,json,os,pwd,re,stat,sys
 from pathlib import Path
+# Executed with -I -B; only the trusted installed sibling modules are resolved.
+sys.path.insert(0,str(Path(__file__).resolve().parent))
 from site_specs import SiteSpec
 from site_backup_manifest import site_identity,MAX_TOTAL
 from site_backup_capture import capture
@@ -59,6 +61,9 @@ def worker(identity,job,max_bytes,*,gate_fd=3,receipt_fd=4):
     parent=stage.parent.lstat()
     require(stage.parent.resolve()==stage.parent and stat.S_ISDIR(parent.st_mode) and parent.st_uid==0
             and stat.S_IMODE(parent.st_mode)==0o711,'diretório de trabalho não comprovado')
+    # Positive readiness on the private receipt channel distinguishes a
+    # cancelled gate from an import or startup failure.
+    require(os.write(receipt_fd,b"ready\n")==6,'recibo inicial interrompido')
     guard=gate(gate_fd)
     proof=produce(Path(target.root).parent,stage,sys.stdout.buffer,identity,guard=guard,max_bytes=max_bytes)
     sys.stdout.buffer.flush()
