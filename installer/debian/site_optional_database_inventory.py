@@ -94,12 +94,14 @@ def no_public_database_ports(paths=(Path('/proc/net/tcp'),Path('/proc/net/tcp6')
     return True
 
 def configured_reservations(db,*,registry=STATE,config=CONFIG,units=UNITS,run=RUN,reader=unit,loaded=loaded_redis_units,proof=verify_redis,port_check=no_public_database_ports):
-    """Return configured Redis MiB; do not undercount on unknown state.
+    """Legacy Redis-only proof, requiring all stock services inactive."""
+    stock_absent(reader);require(port_check() is True,"portas de banco nao comprovadas")
+    return redis_ledger(db,registry=registry,config=config,units=units,run=run,reader=reader,loaded=loaded,proof=proof)
 
-    MariaDB global adapter is not part of this revision. Its service must
-    remain masked/inactive (or absent) until its own verified ledger exists.
-    """
-    stock_absent(reader);require(port_check() is True,"portas de banco nao comprovadas");registry,config,units,run=map(Path,(registry,config,units,run))
+
+def redis_ledger(db,*,registry=STATE,config=CONFIG,units=UNITS,run=RUN,reader=unit,loaded=loaded_redis_units,proof=verify_redis):
+    """Private Redis records only; caller must independently prove stock and ports."""
+    registry,config,units,run=map(Path,(registry,config,units,run))
     directory(units)
     files=set()
     if os.path.lexists(registry):

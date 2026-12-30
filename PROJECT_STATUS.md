@@ -1,5 +1,10 @@
 # Estado do projeto
 
+## Reservas de bancos opcionais independentes no preflight - build 000224
+
+223 SHA 63c80ac1455bdc0de9e5a7223c61595f4a659cd2, quatro PR/três push CI aprovados, atualização real concluída às 02h56 de 30/12 BRT, painel autenticado confirma build 223 e instalação verificada, timer ativo (próxima busca 03h10), login, healthz e site de teste HTTPS 200. 224 separa prova de ledger Redis do estoque de serviços, exige prova completa de MariaDB quando limite gerenciado existir e mantém prova Redis-only/Lite quando ausente; alteração concorrente do limite recusa. PHP/Python recebem soma comprovada; Redis usa parcelas independentes e confirma transição exata sem deduzir MariaDB por módulo. A homologação de fixture Redis ainda exige inventário sem opcionais ativos. Nenhuma ativação MariaDB, Redis, alteração SQL ou de serviço real. 401 testes de sites (13 skips), 12 componentes, 34 protocolo/conexão e 19 release (1 skip), CI pendente.
+
+
 ## Limite MariaDB e proteção de retirada do site - build 000223
 
 222 SHA 7038caf4afe3b6a547efdd7bc7a2ba41e1c8cbc3, quatro PR e quatro push CI aprovados, ativa 30/12 02h41 BRT. Diagnóstico real autenticado da build 222 confirma timer ativo/habilitado e sete cópias diárias reconhecidas, última de 30/12 02h40 (0,10 MiB), mas entrada desconhecida mantém revisão: não comprova integridade do inventário, restauração nesta VPS nem correlação com execução de serviço bem-sucedida. Nenhuma entrada alterada, diagnóstico administrativo de metadados pendente. 223 acrescenta contrato de inventário misto com prova separada das reservas, leitura fixa de identidade systemd e guarda de remoção antes de qualquer mutação de site quando existe limite MariaDB gerenciado (inclusive quando parcial/inconclusivo). Não ativa MariaDB, não executa SQL de escrita, não descarta banco e não muda configuração de serviço. Testes locais 399 de sites (13 skips), 12 componentes, 34 protocolo/conexão e 19 release (1 skip). CI Debian completo pendente.

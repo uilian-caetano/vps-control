@@ -8,7 +8,7 @@ once; any uncertain or partial boundary refuses admission and site removal.
 from pathlib import Path
 import os,re,subprocess
 from site_hosting_transaction import require,directory
-from site_optional_database_inventory import STOCK,ENV,unit,no_public_database_ports
+from site_optional_database_inventory import STOCK,ENV,unit,no_public_database_ports,redis_ledger,managed_reservations
 from site_optional_database_plan import MARIADB_MEMORY
 from site_optional_database_budget import OptionalBudget
 from site_mariadb_runtime import HOST,TENANTS,VENDOR,verify_managed
@@ -51,7 +51,7 @@ def maria_boundary(*,host=HOST,tenants=TENANTS,config=CONFIG,drop_in=DROP_IN,exi
     return all(flags)
 
 
-def combined(db,*,stock_reader,alias_reader,redis_proof,maria_proof,boundary=maria_boundary,ports):
+def prove_stock(*,stock_reader=unit,alias_reader=alias_identity,boundary=maria_boundary,ports=no_public_database_ports):
     managed=boundary()
     require(type(managed) is bool,'limite MariaDB inconclusivo')
     for name in STOCK:
@@ -64,12 +64,37 @@ def combined(db,*,stock_reader,alias_reader,redis_proof,maria_proof,boundary=mar
         else:
             require(inactive(row),'banco global ou socket inesperado')
     require(ports() is True,'listeners opcionais não comprovados')
+    return managed
+
+
+def combined(db,*,stock_reader,alias_reader,redis_proof,maria_proof,boundary=maria_boundary,ports):
+    managed=prove_stock(stock_reader=stock_reader,alias_reader=alias_reader,boundary=boundary,ports=ports)
     maria=maria_proof(db) if managed else 0
     require(type(maria) is int and maria==(MARIADB_MEMORY if managed else 0),'reserva MariaDB inconclusiva')
     # The redis adapter must prove only private cache records, not reclassify
     # the independently proven MariaDB service as a global Redis process.
     redis=redis_proof(db)
     return OptionalBudget(redis,maria)
+
+
+def managed_budget(db,*,boundary=maria_boundary,legacy=managed_reservations,redis_proof=redis_ledger,
+                   maria_proof=verify_managed,stock_reader=unit,alias_reader=alias_identity,ports=no_public_database_ports):
+    """Use complete independent ledgers for a managed MariaDB; otherwise
+    preserve the established Redis-only/empty Lite proof without guessing a
+    database reservation by arithmetic. Partial managed boundaries always fail.
+    """
+    managed=boundary()
+    require(type(managed) is bool,'limite MariaDB inconclusivo')
+    if not managed:
+        result=OptionalBudget(legacy(db),0)
+        require(boundary() is False,'limite MariaDB mudou durante a prova')
+        return result
+    # Recheck boundary within the strict mixed path; never accept a missing
+    # MariaDB after a positive initial observation.
+    result=combined(db,stock_reader=stock_reader,alias_reader=alias_reader,redis_proof=redis_proof,
+                    maria_proof=maria_proof,boundary=boundary,ports=ports)
+    require(result.mariadb_active,'limite MariaDB mudou durante a prova')
+    return result
 
 
 def require_site_without_persistent_db(slug,*,tenants=TENANTS,boundary=maria_boundary,prove,exists=os.path.lexists):

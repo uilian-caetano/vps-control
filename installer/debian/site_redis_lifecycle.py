@@ -52,8 +52,8 @@ class Runtime:
 
     def preflight(self,target,identity,plan):
         # The global service remains masked; this adapter never unmask it.
-        from site_optional_database_inventory import stock_absent
-        stock_absent()
+        from site_optional_database_host_inventory import prove_stock
+        prove_stock()
         for package in ('redis-server','redis-tools'):
             require(command('/usr/bin/dpkg-query','-W','-f=${db:Status-Status}',package).stdout.strip()=='installed','prepare os pacotes Redis')
         require(unit('redis-server.service')['LoadState']=='masked','servico global Redis nao bloqueado')

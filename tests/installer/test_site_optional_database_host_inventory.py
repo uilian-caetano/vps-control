@@ -3,7 +3,7 @@ from unittest.mock import Mock
 from types import SimpleNamespace
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[2]/'installer/debian'))
-from site_optional_database_host_inventory import combined,maria_boundary,require_site_without_persistent_db,alias_identity,guard_site_removal,VENDOR
+from site_optional_database_host_inventory import combined,maria_boundary,require_site_without_persistent_db,alias_identity,guard_site_removal,managed_budget,VENDOR
 from site_hosting_transaction import TransactionError
 
 def inactive(name):return {'LoadState':'masked','ActiveState':'inactive'}
@@ -47,6 +47,17 @@ class Tests(unittest.TestCase):
         stock.assert_not_called()
         with self.assertRaises(TransactionError):guard_site_removal('demo',boundary=lambda:True,stock_reader=inactive)
         with self.assertRaises(TransactionError):guard_site_removal('demo',boundary=lambda:True,stock_reader=active,alias_reader=alias,port_check=lambda:False)
+    def test_managed_budget_requires_independent_full_proof(self):
+        legacy=Mock(return_value=64);redis=Mock(return_value=128);maria=Mock(return_value=350)
+        args=dict(legacy=legacy,redis_proof=redis,maria_proof=maria,stock_reader=active,alias_reader=alias,ports=lambda:True)
+        self.assertEqual(managed_budget(None,boundary=lambda:False,**args).total,64)
+        redis.assert_not_called();maria.assert_not_called();legacy.reset_mock()
+        proof=managed_budget(None,boundary=lambda:True,**args)
+        self.assertEqual((proof.redis_mib,proof.mariadb_mib,proof.total),(128,350,478))
+        redis.assert_called_once_with(None);maria.assert_called_once_with(None);legacy.assert_not_called()
+        with self.assertRaises(TransactionError):managed_budget(None,boundary=Mock(side_effect=[True,False]),**args)
+        with self.assertRaises(TransactionError):managed_budget(None,boundary=Mock(side_effect=[False,True]),**args)
+        with self.assertRaises(ValueError):managed_budget(None,boundary=lambda:True,**{**args,'redis_proof':lambda _:350})
     def test_persistent_db_removal_guard(self):
         with tempfile.TemporaryDirectory() as tmp:
             directory=Path(tmp);q=directory/'demo.json';q.touch()

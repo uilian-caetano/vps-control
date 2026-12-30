@@ -235,16 +235,22 @@ def hosting_budget(ips,*,pool_dir=Path("/etc/php/8.4/fpm/pool.d"),state=STATE):
         return php_workers,python_limits
 
 
-def hosting_capacity_budget(ips,*,pool_dir=Path("/etc/php/8.4/fpm/pool.d"),state=STATE):
-    """Single verified DB snapshot with managed optional resource reservations."""
+def hosting_capacity_inventory(ips,*,pool_dir=Path("/etc/php/8.4/fpm/pool.d"),state=STATE):
+    """Single verified DB snapshot, retaining independent optional reservations."""
     from site_python_runtime import configured_budget
-    from site_optional_database_inventory import managed_reservations
+    from site_optional_database_host_inventory import managed_budget
     inventory.safe_database(inventory.DATABASE)
     with closing(inventory.connect(inventory.DATABASE,True)) as db:
         db.execute("BEGIN")
         python_limits=configured_budget(db)
         php_workers=pool_budget(db,ips,pool_dir=pool_dir,state=state,python_verified=True)
-        return php_workers,python_limits,managed_reservations(db)
+        return php_workers,python_limits,managed_budget(db)
+
+
+def hosting_capacity_budget(ips,*,pool_dir=Path("/etc/php/8.4/fpm/pool.d"),state=STATE):
+    """Compatibility projection for PHP/Python capacity only."""
+    workers,limits,optional=hosting_capacity_inventory(ips,pool_dir=pool_dir,state=state)
+    return workers,limits,optional.total
 
 
 def select_workers(ips):

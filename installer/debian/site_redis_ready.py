@@ -4,7 +4,7 @@ from pathlib import Path
 from site_redis_qa_smoke import REPORTS,MINIMUM,FLAGS,verify_under_locks,locked_preflight
 from site_hosting_transaction import directory,require,journal
 from site_hosting_tls_transaction import read_record
-from site_optional_database_inventory import STATE,require_unassigned,stock_absent,no_public_database_ports
+from site_optional_database_inventory import STATE,require_unassigned,no_public_database_ports
 from site_specs import SiteSpec
 from provision_site_account import manifest_path,read_manifest
 from site_publication_journal import JOB
@@ -47,7 +47,8 @@ def check(*,path=READY,reports=REPORTS):
     report,checksum=smoke_report(value['report'],reports=reports)
     require(value['build']==report['build'] and value['sha256']==checksum,'relatorio Redis alterado')
     pair=compatible_pair(MINIMUM);require(int(report['build'])<=pair['active'],'relatorio Redis futuro')
-    stock_absent();require(no_public_database_ports(),'listener Redis inesperado')
+    from site_optional_database_host_inventory import prove_stock
+    prove_stock();require(no_public_database_ports(),'listener Redis inesperado')
     require(unit('redis-server.service')['LoadState']=='masked','servico Redis global nao bloqueado')
     for package in ('redis-server','redis-tools'):
         require(command('/usr/bin/dpkg-query','-W','-f=${db:Status-Status}',package).stdout.strip()=='installed','pacotes Redis ausentes')

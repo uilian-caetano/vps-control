@@ -18,7 +18,7 @@ from release_compatibility import APP,compatible_pair
 from site_publication_journal import JOB
 from site_hosting_transaction import require,directory,create,journal,sync_directory
 from site_hosting_tls_transaction import read_record
-from activate_hosting_site import hosting_capacity_budget,read_ips
+from activate_hosting_site import hosting_capacity_inventory,read_ips
 
 REPORTS=STATE.parent/'redis-smoke'
 MINIMUM=214
@@ -30,7 +30,7 @@ def locked_preflight(job,*,confirm=False,snapshot=False):
             and Path(__file__).resolve().parent==APP/'installer/debian','ensaio Redis exige autorizacao e snapshot')
     qa_boundary(True);queue_guard(job);pair=compatible_pair(MINIMUM)
     require(not os.path.lexists(Path('/var/lib/vps-control-component-worker/needs-review')),'manutencao anterior exige revisao')
-    budget=hosting_capacity_budget(read_ips());require(budget[2]==0,'ensaio Redis exige inventario sem caches ativos')
+    budget=hosting_capacity_inventory(read_ips());require(budget[2].total==0,'ensaio Redis exige inventario sem bancos opcionais ativos')
     capacity(*budget)
     if os.path.lexists(REPORTS):
         directory(REPORTS,private=True);entries=list(REPORTS.iterdir());require(len(entries)<100,'historico Redis exige revisao')
@@ -72,7 +72,7 @@ def exercise(target,other,*,runtime=None):
         raise
 
 def verify_under_locks(job,*,confirm=False,snapshot=False):
-    pair=locked_preflight(job,confirm=confirm,snapshot=snapshot);before=service_proof();budget=hosting_capacity_budget(read_ips());real_sites=schema_proof()
+    pair=locked_preflight(job,confirm=confirm,snapshot=snapshot);before=service_proof();budget=hosting_capacity_inventory(read_ips());real_sites=schema_proof()
     safe_parent(REPORTS,0o700,create_if_missing=True)
     folder=REPORTS/job;folder.mkdir(mode=0o700);directory(folder,private=True);report=folder/'report.json'
     value={'version':1,'status':'preparing','build':f"{pair['active']:06d}",'flags':{},'fixtures':[]}
@@ -91,12 +91,12 @@ def verify_under_locks(job,*,confirm=False,snapshot=False):
         # One 64MiB cache at a time on Lite. The second real UID must
         # fail to connect to the first, and vice versa.
         for i,target in enumerate(targets):
-            queue_guard(job);capacity(*hosting_capacity_budget(read_ips()))
+            queue_guard(job);capacity(*hosting_capacity_inventory(read_ips()))
             require(exercise(target,targets[1-i]) is True,'ensaio Redis falhou')
         for flag in ('uid','cache','administration_denied','cross_uid_denied','runtime_retired'):value['flags'][flag]=True
         for target in targets:retire(target)
         value['flags']['fixtures_retired']=True
-        require(service_proof()==before and hosting_capacity_budget(read_ips())==budget and schema_proof()==real_sites,'painel ou inventario alterado')
+        require(service_proof()==before and hosting_capacity_inventory(read_ips())==budget and schema_proof()==real_sites,'painel ou inventario alterado')
         value['flags']['panel_unchanged']=True;require(set(value['flags'])==FLAGS,'prova Redis incompleta')
         journal(report,{**value,'status':'done'});return job
     except BaseException as error:
