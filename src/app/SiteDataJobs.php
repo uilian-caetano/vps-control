@@ -337,6 +337,14 @@ final class SiteDataJobs
                     if (!is_array($entry)||!is_string($entry['slug']??null)||!in_array($entry['slug'],$batch,true)
                         ||isset($found[$entry['slug']])) return null;
                     $method=$entry['method']??'key';$fields=array_keys($entry);sort($fields);
+                    $login=$entry['login']??null;
+                    if (array_key_exists('login',$entry)) {
+                        if (!is_string($login)||($login!=='vps-site-'.$entry['slug']&&
+                            (!preg_match('/\A[a-z](?:[a-z0-9-]{0,30}[a-z0-9])?\z/D',$login)
+                             ||preg_match('/\A(?:vps-|systemd-|cdns-)/D',$login)
+                             ||in_array($login,['root','admin','administrator','sshd','nobody','www-data','daemon','system','ftp','sftp','backup','operator','postmaster','mail','sudo','cdns'],true)))) return null;
+                        $fields=array_values(array_diff($fields,['login']));
+                    }
                     if ($method==='key') {
                         if (!in_array($fields,[['fingerprint','slug'],['fingerprint','method','slug']],true)
                             ||!is_string($entry['fingerprint']??null)||!preg_match('/\ASHA256:[A-Za-z0-9+\/]{43}\z/D',$entry['fingerprint'])) return null;
@@ -344,6 +352,7 @@ final class SiteDataJobs
                     } elseif ($method==='password'&&$fields===['method','slug']) {
                         $found[$entry['slug']]=['method'=>'password'];
                     } else return null;
+                    if ($login!==null) $found[$entry['slug']]['login']=$login;
                 }
             }
             return ['records'=>$found,'password_available'=>$passwordAvailable===true];

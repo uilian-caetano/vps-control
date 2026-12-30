@@ -1,0 +1,162 @@
+"""Actual root wrapper and restricted worker transaction in disposable Debian.
+
+No production data. This runs after the synthetic first-grant recovery fixture;
+the exact managed unit, DB, accounts, file manifests, flock ownership, release
+digest, generation receipt, namespace, PAM and SFTP protocol are real.
+"""
+import fcntl,json,os,pwd,secrets,stat,subprocess,sys,time
+from pathlib import Path
+APP=Path("/opt/vps-control-panel")
+sys.path.insert(0,str(APP/"installer/debian"))
+from site_specs import SiteSpec
+from site_sftp_identity import STATE,live_identity
+from site_sftp_mixed_inventory import entry,change
+from site_sftp_mixed_store import read_registry
+from site_sftp_password_store import read as read_passwords
+from site_sftp_alias_coordinator import coordinator,Runtime,committed
+from site_sftp_alias_runtime import release_identity
+from site_sftp_alias_lock_proof import identity,prove
+from site_sftp_alias_assets import read_names
+from site_sftp_plan import HOSTKEY,public_key
+from site_sftp_password_pam import admin_snapshot
+from site_sftp_mixed_lifecycle import verify_identities,CONFIG
+from site_sftp_qa_smoke import create_fixture
+from site_hosting_transaction import require,create
+from site_sftp_systemd import require_stopped,assert_idle
+from provision_site_account import state_lock,install
+from activate_hosting_site import LOCK
+from release_compatibility import MANIFEST
+from bind_site_inventory import DATABASE
+from panel_release import tree
+import site_sftp_systemd as system
+
+A=SiteSpec("aliasfirst","aliasfirst.test",local=True)
+B=SiteSpec("aliassecond","aliassecond.test",local=True)
+ROOT=Path("/opt/cdns-sftp-lifecycle-fixture")
+UNIT="/system.slice/vps-control-sftp-worker.service"
+ENV={"PATH":"/usr/sbin:/usr/bin:/sbin:/bin","LC_ALL":"C.UTF-8","HOME":"/nonexistent"}
+
+def boundary(worker=False):
+    require(os.environ.get("VPS_CONTROL_CI_DISPOSABLE")=="1" and os.geteuid()==0
+            and Path("/.dockerenv").is_file() and Path("/proc/1/comm").read_text().strip()=="systemd"
+            and {p.name for p in Path("/sys/class/net").iterdir()}=={"lo"},"somente container descartável")
+    if worker:require(Path("/proc/self/cgroup").read_text().strip()=="0::"+UNIT,"worker sintético divergente")
+
+def run(*args,stdin=None,env=None,success=True):
+    p=subprocess.run(args,input=stdin,capture_output=True,text=True,timeout=25,env=ENV if env is None else env)
+    if success is not None:require((p.returncode==0)==success,"comando SFTP sintético recusado: "+Path(args[0]).name+" "+str(p.returncode))
+    return p.stdout
+
+def setup():
+    boundary();require(not os.path.lexists(ROOT) and not DATABASE.exists() and not MANIFEST.exists()
+                       and read_registry(STATE)==[] and require_stopped(),"fixture ocupada")
+    try:pwd.getpwnam("vps-control-panel")
+    except KeyError:run("/usr/sbin/useradd","--system","--user-group","--no-create-home","--shell","/usr/sbin/nologin","vps-control-panel")
+    # Existing directories belong only to other synthetic fixtures in this
+    # exact network-none container. Match the real account provisioning.
+    for path,mode in ((Path("/srv/vps-control"),0o755),(Path("/srv/vps-control/sites"),0o711)):
+        require(path.is_dir() and path.stat().st_uid==0 and path.stat().st_gid==0,"diretório sintético divergente")
+        path.chmod(mode)
+    account=state_lock()
+    try:
+        for site in (A,B):install(site)
+    finally:os.close(account)
+    DATABASE.parent.mkdir(mode=0o700,exist_ok=True);create_fixture(DATABASE,[A,B])
+    ROOT.mkdir(mode=0o700)
+    run("/usr/bin/ssh-keygen","-q","-t","ed25519","-N","","-f",str(ROOT/"key"))
+    for name in ("secret","new-secret"):
+        secret=secrets.token_urlsafe(24)
+        create(ROOT/name,secret.encode(),0o600)
+        hashed=run("/usr/bin/php8.4","-r",'echo password_hash(stream_get_contents(STDIN),PASSWORD_BCRYPT,["cost"=>12]);',stdin=secret)
+        create(ROOT/(name+".hash"),hashed.encode(),0o600)
+    create(ROOT/"askpass",b'#!/bin/sh\nprintf "%s\\n" "$VPS_TEST_PASSWORD"\n',0o700)
+    create(ROOT/"upload",b"synthetic upload",0o600)
+    MANIFEST.parent.mkdir(mode=0o700,exist_ok=True)
+    create(MANIFEST,(json.dumps({"app":tree(APP),"units":{}},sort_keys=True)+"\n").encode(),0o600)
+    require(len(release_identity())==64,"release sintética não comprovada")
+
+def idle():
+    deadline=time.monotonic()+10
+    while True:
+        try:assert_idle(alias=True);return
+        except (OSError,RuntimeError,ValueError,subprocess.SubprocessError):
+            require(time.monotonic()<deadline,"sessão sintética ainda ativa")
+            time.sleep(.15)
+
+def client(login,commands,*,password=None,success=True):
+    opts=["-o","StrictHostKeyChecking=yes","-o","UserKnownHostsFile="+str(ROOT/"known"),
+          "-o","GlobalKnownHostsFile=/dev/null","-o","ConnectTimeout=5","-o","ConnectionAttempts=1",
+          "-o","IdentitiesOnly=yes"]
+    env=dict(ENV)
+    if password is None:
+        opts+=["-o","BatchMode=yes","-o","PreferredAuthentications=publickey","-i",str(ROOT/"key"),"-b","-"]
+    else:
+        opts+=["-o","BatchMode=no","-o","PreferredAuthentications=password","-o","PubkeyAuthentication=no",
+               "-o","KbdInteractiveAuthentication=no","-o","NumberOfPasswordPrompts=1"]
+        env.update(SSH_ASKPASS=str(ROOT/"askpass"),SSH_ASKPASS_REQUIRE="force",DISPLAY=":99",VPS_TEST_PASSWORD=password)
+    return run("/usr/bin/sftp","-q","-P","2222",*opts,login+"@127.0.0.1",stdin=commands,env=env,success=success)
+
+def exercise():
+    boundary(worker=True)
+    fd=os.open(LOCK,os.O_RDWR|os.O_CREAT|os.O_NOFOLLOW,0o600);account=None
+    try:
+        fcntl.flock(fd,fcntl.LOCK_EX|fcntl.LOCK_NB);account=state_lock()
+        owner=identity(os.getpid());require(prove(owner),"FLOCKs reais não comprovados")
+        release=release_identity();hosts={r.pw_name for r in pwd.getpwall()}
+        _,au,ag=live_identity(A.slug);_,bu,bg=live_identity(B.slug)
+        key=public_key((ROOT/"key.pub").read_text().strip()).strip()
+        secret=(ROOT/"secret").read_text();h=(ROOT/"secret.hash").read_text()
+        new_secret=(ROOT/"new-secret").read_text();new_h=(ROOT/"new-secret.hash").read_text()
+        def invoke(new,new_hashes,index,selected=None,runtime=None):
+            old=read_registry(STATE);old_hashes=read_passwords(CONFIG,old)
+            verify_identities(old,live_identity);verify_identities(new,live_identity)
+            return coordinator(STATE,old,new,old_hashes,new_hashes,
+                "2caaf000-1111-4444-aaaa-00000000000"+str(index),
+                Runtime() if runtime is None else runtime,owner=owner,release=release,
+                host_names=hosts,select_short=selected,prove_owner=lambda:prove(owner))
+        before=admin_snapshot([A.user,B.user])
+        first=[entry(A,au,ag,"key",key)]
+        require(invoke(first,{},1,A.slug)=={"status":"done","changed":True},"concessão chave falhou")
+        known="[127.0.0.1]:2222 "+public_key(Path(HOSTKEY+".pub").read_text().strip())
+        create(ROOT/"known",known.encode(),0o600)
+        client("aliasfirst","put "+str(ROOT/"upload")+" /public/one\n")
+        idle()
+        both=change(first,B,bu,bg,"password",h)
+        require(invoke(both,{B.user:h},2,B.slug)=={"status":"done","changed":True},"concessão senha falhou")
+        saved=committed();names=read_names(saved["names"],both)
+        require(names[A.slug][3]=="aliasfirst" and names[B.slug][3]=="aliassecond","nomes não confirmados")
+        client("aliassecond","put "+str(ROOT/"upload")+" /public/two\nquit\n",password=secret)
+        client("aliasfirst","get /public/one "+str(ROOT/"download")+"\n")
+        require((ROOT/"download").read_bytes()==b"synthetic upload" and (Path(A.root)/"one").stat().st_uid==au
+                and (Path(B.root)/"two").stat().st_uid==bu,"isolamento de upload não comprovado")
+        client("aliasfirst","get /public/two "+str(ROOT/"foreign")+"\n",success=False)
+        require(not (ROOT/"foreign").exists(),"acesso cruzado");idle()
+        class FailedAfterStart(Runtime):
+            def switch(self,*args):
+                super().switch(*args);raise RuntimeError("falha sintética depois do listener")
+        changed=change(both,B,bu,bg,"password",new_h)
+        try:invoke(changed,{B.user:new_h},3,B.slug,FailedAfterStart())
+        except RuntimeError as e:require("anterior restaurada" in str(e),"rollback não comprovado")
+        else:raise RuntimeError("falha não injetada")
+        require(read_registry(STATE)==both and committed()==saved,"rollback da geração divergente")
+        client("aliassecond","ls /public\nquit\n",password=secret)
+        client("aliassecond","ls /public\nquit\n",password=new_secret,success=False)
+        idle()
+        require(invoke(first,{},4)=={"status":"done","changed":True},"revogação de senha falhou")
+        client("aliasfirst","ls /public\n");idle()
+        require(invoke([],{},5)=={"status":"done","changed":True} and require_stopped(),"última revogação falhou")
+        require(read_registry(STATE)==[] and committed()["records"]==[] and not (CONFIG/"passwords").exists()
+                and (Path(A.root)/"one").exists() and (Path(B.root)/"two").exists()
+                and admin_snapshot([A.user,B.user])==before,"arquivos ou SSH administrativo alterados")
+        print("OK exact root alias lifecycle, native worker locks, real key/password, receipt, scoped rollback after listener and revocation.",flush=True)
+    finally:
+        if account is not None:os.close(account)
+        os.close(fd)
+
+def cleanup():
+    boundary();require(require_stopped() and read_registry(STATE)==[],"fixture ativa")
+    DATABASE.unlink();MANIFEST.unlink()
+
+if __name__=="__main__":
+    require(len(sys.argv)==2 and sys.argv[1] in {"setup","exercise","cleanup"},"ação sintética inválida")
+    {"setup":setup,"exercise":exercise,"cleanup":cleanup}[sys.argv[1]]()

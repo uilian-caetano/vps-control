@@ -79,6 +79,11 @@ def require_revoked(site,*,state=STATE,keys=Path(KEYS),root=Path(ROOT),units=UNI
         from site_sftp_mixed_store import read_registry as read_mixed
         from site_sftp_password_store import read as read_passwords
         records=read_mixed(state)
+        from site_sftp_alias_store import Store
+        generation=Store(state,lambda:False).read()
+        if generation is not None:
+            require(generation["pending"] is None and generation["committed"]["records"]==records,
+                    "transação de login SFTP exige revisão")
         require(not any(record['slug']==site.slug for record in records),'SFTP deve ser revogado antes de excluir o site')
         read_passwords(keys.parent,records)  # refuse orphan/drifted password file
     else:require(not os.path.lexists(keys.parent/'passwords'),'credencial SFTP orfa')

@@ -167,6 +167,14 @@ class ProtocolTests(unittest.TestCase):
         self.assertEqual(server.sftp_metadata(mixed,["sample"]),{"available":True,"password_available":True,"records":[{"slug":"sample","method":"password"}]})
         for bad in (mixed|{"password_ready":"yes"},mixed|{"records":[{"slug":"sample","method":"password","hash":"secret"}]},mixed|{"records":[{"slug":"sample","method":"password","fingerprint":"SHA256:"+"A"*43}]}):
             with self.assertRaises(ValueError):server.sftp_metadata(bad,["sample"])
+        alias=mixed|{"records":[{"slug":"sample","method":"password","login":"sample"},
+                               {"slug":"other","method":"key","fingerprint":"SHA256:"+"B"*43,"login":"vps-site-other"}]}
+        self.assertEqual(server.sftp_metadata(alias,["sample"])["records"],[{"slug":"sample","method":"password","login":"sample"}])
+        for login in ("root","vps-site-other","a.b","admin","bad name","vps-test"):
+            with self.assertRaises(ValueError):
+                server.sftp_metadata(mixed|{"records":[{"slug":"sample","method":"password","login":login}]},["sample"])
+        with self.assertRaises(ValueError):
+            server.sftp_metadata(alias|{"records":[{"slug":"sample","method":"password","login":"sample"},{"slug":"other","method":"password","login":"sample"}]},["sample","other"])
         params={"action":"grant-password","slug":"sample","fingerprint":"a"*64,"ciphertext":"A"*512}
         with patch.object(server,"sftp_registry",return_value={"available":True,"password_available":False}),patch.object(server,"queue_site_job") as queue:
             with self.assertRaises(OSError):server.queue_sftp(REQUEST_ID,params)

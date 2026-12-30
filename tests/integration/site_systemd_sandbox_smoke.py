@@ -312,6 +312,22 @@ def sftp_recovery():
              str(APP/"tests/site_sftp_recovery_smoke.py"),"recover",timeout=90)
     print(proc.stdout,flush=True)
 
+def sftp_alias_lifecycle():
+    script=APP/"tests/site_sftp_alias_lifecycle_smoke.py"
+    fixed(script,(BASE/"tests/integration/site_sftp_alias_lifecycle_smoke.py").read_text())
+    run("/usr/bin/env","VPS_CONTROL_CI_DISPOSABLE=1","/usr/bin/python3","-I","-B",str(script),"setup",timeout=60)
+    result=run("/usr/bin/systemd-run","--unit=vps-control-sftp-worker.service","--wait","--pipe","--collect",
+               "--setenv=VPS_CONTROL_CI_DISPOSABLE=1","--property=User=root","--property=Group=vps-control-agent",
+               "--property=CapabilityBoundingSet=CAP_CHOWN CAP_DAC_OVERRIDE CAP_DAC_READ_SEARCH CAP_FOWNER CAP_SETUID CAP_SETGID CAP_AUDIT_WRITE",
+               "--property=NoNewPrivileges=yes","/usr/bin/python3","-I","-B",str(script),"exercise",timeout=180,success=None)
+    print(result.stdout[-3000:],flush=True)
+    if result.returncode:
+        # Only synthetic unit logs, no plaintext or hashes in commands/errors.
+        print(result.stderr[-8500:],file=sys.stderr,flush=True)
+        print(run("/usr/bin/journalctl","--no-pager","-u","vps-control-sftp.service","-n","50","-o","cat",success=None).stdout[-8500:],file=sys.stderr,flush=True)
+        raise RuntimeError("fixture do coordenador SFTP recusada")
+    run("/usr/bin/env","VPS_CONTROL_CI_DISPOSABLE=1","/usr/bin/python3","-I","-B",str(script),"cleanup",timeout=30)
+
 def certbot_renewal_mode():
     # Real Debian ConfigObj parser, native Certbot locks and root-only
     # copies using exclusively isolated synthetic files; never real sites.
@@ -653,5 +669,5 @@ def main():
     if alias_result.returncode:
         print(alias_result.stderr[-8500:],file=sys.stderr,flush=True)
         raise RuntimeError("fixture de login curto SFTP recusada")
-    certbot_renewal_mode();maria();backup_cgroup();backup_transaction();backup_restore_scope();active_backup();backup_queue();sftp_recovery();private_site_log()
+    certbot_renewal_mode();maria();backup_cgroup();backup_transaction();backup_restore_scope();active_backup();backup_queue();sftp_recovery();sftp_alias_lifecycle();private_site_log()
 if __name__=="__main__":main()

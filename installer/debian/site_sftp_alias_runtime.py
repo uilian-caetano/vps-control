@@ -33,10 +33,21 @@ def release_identity():
     require(set(current)=={"app","units"} and tree(APP)==current["app"],"release ativa divergente")
     return hashlib.sha256(json.dumps(current,sort_keys=True,separators=(",",":")).encode("ascii")).hexdigest()
 
+def forward_proof(child):
+    forward=Path(child)/"forward"
+    if not os.path.lexists(forward):return "unstarted"
+    directory(forward,private=True)
+    marker=forward/"transaction.json"
+    if not os.path.lexists(marker):
+        require({p.name for p in forward.iterdir()}<= {"sshd_config"},"stage anterior incerto")
+        if (forward/"sshd_config").exists():read_bytes(forward/"sshd_config",0o600)
+        return "unstarted"
+    return json.loads(read_bytes(marker,0o600,512*1024))
+
 def history_proof(state,pending):
     folder=Path(state)/"transactions";directory(folder,private=True)
     rows=list(folder.iterdir());require(len(rows)<=1024,"histórico SFTP extenso")
-    active=None;stage=None
+    active=None;stage=None;forward=None
     for child in rows:
         require(JOB.fullmatch(child.name),"histórico SFTP inválido");directory(child,private=True)
         row=json.loads(read_bytes(child/"lifecycle.json",0o600,512*1024))
@@ -45,9 +56,10 @@ def history_proof(state,pending):
             require(active is None and row["status"]=="preparing","transação de login incompleta")
             sub=child/pending["direction"];directory(sub,private=True)
             stage=json.loads(read_bytes(sub/"transaction.json",0o600,512*1024));active=row
+            if pending["direction"]=="rollback" and stage.get("status")=="source_verified":forward=forward_proof(child)
         else:require(row["status"] in ("done","rolled_back"),"operação SFTP anterior exige revisão")
     require((pending is None)==(active is None),"diário de login não localizado")
-    return active,stage
+    return active,stage,forward
 
 def query_account(user):
     env={"PATH":"/usr/sbin:/usr/bin:/sbin:/bin","LC_ALL":"C.UTF-8"}
@@ -61,7 +73,7 @@ def material():
     snapshot=store.read();require(snapshot is not None,"geração SFTP ausente")
     committed,pending=snapshot["committed"],snapshot["pending"]
     release=release_identity();registry=read_registry(STATE)
-    active,stage=history_proof(STATE,pending)
+    active,stage,forward=history_proof(STATE,pending)
     owner=None;job=None
     if pending is not None:
         owner=pending["owner"];job=pending["job"];require(prove(owner) is True,"travas de login não comprovadas")
@@ -76,7 +88,7 @@ def material():
     verify_actual(CONFIG,UNITS,PAM,records,hashes,alias=True)
     actual=manifest(projection(records,hashes,alias=True))
     proof=select_startup(committed,registry,release,actual,hashes,pending=pending,owner=owner,
-                         lifecycle=active,stage=stage,job=job)
+                         lifecycle=active,stage=stage,job=job,forward=forward)
     require(proof==selected,"geração de partida divergente")
     passwd=[tuple(row) for row in pwd.getpwall()]
     groups=[(row.gr_name,row.gr_passwd,row.gr_gid,tuple(row.gr_mem)) for row in grp.getgrall()]
@@ -87,6 +99,6 @@ def material():
     verify_identities(records,live_identity)
     verify_actual(CONFIG,UNITS,PAM,records,hashes,alias=True)
     require(store.read()==snapshot and read_registry(STATE)==registry and release_identity()==release
-            and history_proof(STATE,pending)==(active,stage)
+            and history_proof(STATE,pending)==(active,stage,forward)
             and (pending is None or prove(owner) is True),"origem de login mudou")
     return files,selected

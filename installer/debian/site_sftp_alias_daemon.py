@@ -60,10 +60,10 @@ def tmpfs(current):
             stat.S_IMODE(VOLATILE.stat().st_mode)==0o700 and not any(VOLATILE.iterdir())
             and scope()==current and propagation_private(mountinfo(),VOLATILE)
             and mount_record(mountinfo(),VOLATILE) is None,"origem temporária SFTP insegura")
-    run("/usr/bin/mount","-t","tmpfs","-o","rw,nosuid,nodev,noexec,mode=0700,size=1m","tmpfs",str(VOLATILE))
+    run("/usr/bin/mount","-t","tmpfs","-o","rw,nosuid,nodev,noexec,noswap,mode=0700,size=1m","tmpfs",str(VOLATILE))
     data=mountinfo();record=mount_record(data,VOLATILE)
     require(scope()==current and record is not None and {"rw","nosuid","nodev","noexec"}<=record["options"]
-            and any(line.split()[4]==str(VOLATILE) and " - tmpfs " in line for line in data.splitlines())
+            and any(line.split()[4]==str(VOLATILE) and " - tmpfs " in line and "noswap" in line.rsplit(" ",1)[-1].split(",") for line in data.splitlines())
             and mount_record(Path("/proc/1/mountinfo").read_text(),VOLATILE) is None,
             "tmpfs de credencial não privado")
     directory(VOLATILE,private=True)
@@ -113,6 +113,8 @@ def main():
     require(scope()==current,"namespace mudou durante geração")
     bind_material(current,files)
     verify_effective(selected)
+    from site_sftp_alias_receipt import publish
+    require(publish(selected) is True,"recibo de geração não comprovado")
     require(scope()==current,"namespace mudou antes do listener")
     os.execv("/usr/sbin/sshd",["/usr/sbin/sshd","-D","-e","-f",str(CONFIG)])
 

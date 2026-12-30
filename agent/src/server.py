@@ -537,7 +537,7 @@ def sftp_metadata(value,slugs):
     if not isinstance(value,dict) or set(value) not in ({"status","records"},{"status","records","password_ready"}) or value["status"]!="ready" or not isinstance(value["records"],list) or len(value["records"])>100:raise ValueError()
     mixed="password_ready" in value
     if mixed and type(value["password_ready"]) is not bool:raise ValueError()
-    result=[];seen=set()
+    result=[];seen=set();logins=set()
     for row in value["records"]:
         if not isinstance(row,dict) or not isinstance(row.get("slug"),str) or not re.fullmatch(r"[a-z][a-z0-9-]{1,18}[a-z0-9]",row["slug"]) or row["slug"] in seen:raise ValueError()
         if not mixed:
@@ -545,7 +545,15 @@ def sftp_metadata(value,slugs):
             method="key"
         else:
             method=row.get("method")
-            if method not in {"key","password"} or set(row)!=({"slug","method","fingerprint"} if method=="key" else {"slug","method"}):raise ValueError()
+            expected={"slug","method","fingerprint"} if method=="key" else {"slug","method"}
+            if method not in {"key","password"} or set(row) not in (expected,expected|{"login"}):raise ValueError()
+            if "login" in row:
+                login=row["login"]
+                if not isinstance(login,str) or not (login=="vps-site-"+row["slug"] or
+                    (re.fullmatch(r"[a-z](?:[a-z0-9-]{0,30}[a-z0-9])?",login) and not login.startswith(("vps-","systemd-","cdns-"))
+                     and login not in {"root","admin","administrator","sshd","nobody","www-data","daemon","system","ftp","sftp","backup","operator","postmaster","mail","sudo","cdns"})):raise ValueError()
+                if login in logins:raise ValueError()
+                logins.add(login)
         if method=="key" and (not isinstance(row.get("fingerprint"),str) or not re.fullmatch(r"SHA256:[A-Za-z0-9+/]{43}",row["fingerprint"])):raise ValueError()
         seen.add(row["slug"])
         if row["slug"] in slugs:result.append(row)

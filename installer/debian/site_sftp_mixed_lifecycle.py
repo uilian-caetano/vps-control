@@ -220,13 +220,13 @@ def recover_first_grant(slug,fingerprint,*,confirm=False):
     finally:os.close(fd)
 
 
-def mutate_locked(slug,fingerprint,method,credential,job,*,confirm=False,require_ready=False):
+def mutate_locked(slug,fingerprint,method,credential,job,*,confirm=False,require_ready=False,allow_short=False):
     """Only a trusted caller already holding maintenance/account locks.
 
     The direct disposable QA smoke uses this entry to keep both locks for
     its entire fixture, never during a real user mutation from the queue.
     """
-    require(confirm is True and type(require_ready) is bool and os.geteuid()==0 and isinstance(job,str) and JOB.fullmatch(job)
+    require(confirm is True and type(require_ready) is bool and type(allow_short) is bool and os.geteuid()==0 and isinstance(job,str) and JOB.fullmatch(job)
             and isinstance(fingerprint,str) and FP.fullmatch(fingerprint) and method in {None,"key","password"}
             and ((method is None)==(credential is None)),"confirmacao root obrigatoria")
     from site_publication_inventory import load
@@ -247,11 +247,17 @@ def mutate_locked(slug,fingerprint,method,credential,job,*,confirm=False,require
         credential=decrypt(credential,slug,fingerprint)  # bound ciphertext, never clear password
         new_hashes[site.user]=credential
     new=change(old,site,uid,gid,method,credential)
+    from site_sftp_alias_coordinator import ready as alias_ready,mutate as mutate_alias
+    from site_sftp_alias_store import FILE as login_state
+    has_generation=os.path.lexists(STATE/login_state)
+    if has_generation or (allow_short and method is not None and alias_ready()):
+        require(allow_short,"geração de login exige fluxo dedicado")
+        return mutate_alias(STATE,old,new,old_hashes,new_hashes,job,select_short=slug if method else None)
     return coordinator(STATE,old,new,old_hashes,new_hashes,job,Runtime())
 
 
-def mutate(slug,fingerprint,method,credential,job,*,confirm=False,require_ready=False):
-    require(confirm is True and type(require_ready) is bool and os.geteuid()==0 and isinstance(job,str) and JOB.fullmatch(job)
+def mutate(slug,fingerprint,method,credential,job,*,confirm=False,require_ready=False,allow_short=False):
+    require(confirm is True and type(require_ready) is bool and type(allow_short) is bool and os.geteuid()==0 and isinstance(job,str) and JOB.fullmatch(job)
             and isinstance(fingerprint,str) and FP.fullmatch(fingerprint) and method in {None,"key","password"}
             and ((method is None)==(credential is None)),"confirmacao root obrigatoria")
     from activate_hosting_site import LOCK
@@ -264,7 +270,7 @@ def mutate(slug,fingerprint,method,credential,job,*,confirm=False,require_ready=
         try:
             from site_backup_active_request import require_clear
             require_clear()
-            return mutate_locked(slug,fingerprint,method,credential,job,confirm=confirm,require_ready=require_ready)
+            return mutate_locked(slug,fingerprint,method,credential,job,confirm=confirm,require_ready=require_ready,allow_short=allow_short)
         finally:os.close(account)
     finally:os.close(fd)
 

@@ -92,7 +92,7 @@ def read_intent(value):
     return value
 
 def select_startup(committed,registry,release,actual_manifest,hashes,*,pending=None,owner=None,
-                   lifecycle=None,stage=None,job=None):
+                   lifecycle=None,stage=None,job=None,forward=None):
     """Return exact generation to project, not authority to start the unit.
 
     Stable state requires registry agreement. During a deliberate switch
@@ -105,7 +105,7 @@ def select_startup(committed,registry,release,actual_manifest,hashes,*,pending=N
     committed=read_generation(committed);registry=validate(registry)
     require(type(release) is str and RELEASE.fullmatch(release),"revisão de execução divergente")
     if pending is None:
-        require(owner is None and lifecycle is None and stage is None and job is None
+        require(owner is None and lifecycle is None and stage is None and job is None and forward is None
                 and committed["records"]==registry,"registro confirmado divergente")
         selected=committed
     else:
@@ -120,8 +120,12 @@ def select_startup(committed,registry,release,actual_manifest,hashes,*,pending=N
             selected,before,after=new,pending["old_manifest"],pending["new_manifest"]
         else:
             selected,before,after=old,pending["new_manifest"],pending["old_manifest"]
-        require(stage=={"status":"staged","old":before,"new":after}
-                and after==actual_manifest,"projeção staged não corresponde à intenção/disco")
+        exact=stage=={"status":"staged","old":before,"new":after} and forward is None
+        if pending["direction"]=="rollback" and stage=={"status":"source_verified","old":after,"new":after}:
+            # Forward never changed the protected projection, or apply's
+            # own exact rollback completed before the service was started.
+            exact=forward in ("unstarted",{"status":"rolled_back","old":after,"new":before})
+        require(exact and after==actual_manifest,"projeção staged não corresponde à intenção/disco")
     require(bool(selected["records"]),"daemon sem site")
     require(manifest(projection(selected["records"],hashes,alias=selected["isolated"]))==actual_manifest,
             "projeção canônica não comprovada")

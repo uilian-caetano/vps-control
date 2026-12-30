@@ -324,20 +324,20 @@ $sftpInfo=\VpsControl\SiteDataJobs::sftpInfo($sftpSites);
 <?php else: ?>
 <div class="table-wrap"><table><thead><tr><th>Site</th><th>Usuário</th><th>Autenticação</th><th>Ações</th></tr></thead><tbody>
 <?php foreach($sftpSites as $s): $entry=$sftpInfo['records'][$s['slug']]??null;$registered=$entry!==null;$passwordMode=($entry['method']??null)==='password';$passwordAvailable=$sftpInfo['password_available']; ?>
-<tr><td><?= html($s['primary_domain']) ?></td><td><code><?= html('vps-site-'.$s['slug']) ?></code><br><small>/public</small></td>
+<tr><td><?= html($s['primary_domain']) ?></td><td><code><?= html($registered?($entry['login']??('vps-site-'.$s['slug'])):'Definido ao cadastrar') ?></code><br><small>/public</small></td>
 <td><span class="badge <?= $registered?'active':'reserved' ?>"><?= $registered?($passwordMode?'Senha configurada':'Chave cadastrada'):'Sem acesso' ?></span><?php if($registered&&!$passwordMode): ?><br><small><?= html($entry['fingerprint']) ?></small><?php endif ?></td>
 <td><?php if(!$sftpBusy): ?>
 <details><summary><?= $passwordMode?'Trocar para chave':($registered?'Trocar chave':'Cadastrar chave') ?></summary>
 <form method="post" action="/sites?tab=sftp"><input type="hidden" name="csrf" value="<?= $token ?>"><input type="hidden" name="operation" value="sftp.submit"><input type="hidden" name="action" value="grant"><input type="hidden" name="slug" value="<?= html($s['slug']) ?>">
 <label>Chave pública Ed25519 <textarea name="public_key" required maxlength="500" rows="3" spellcheck="false" autocomplete="off" placeholder="ssh-ed25519 AAAA..."></textarea></label>
-<p class="muted">Cole somente a chave pública. Nunca envie sua chave privada. O modo chave substitui o acesso anterior. A operação aguarda o encerramento de sessões ativas.</p>
+<p class="muted">Cole somente a chave pública. Nunca envie sua chave privada. O modo chave substitui o acesso anterior. O usuário confirmado aparece na tabela após o cadastro; o login pode ser simplificado para o nome do site. A operação aguarda o encerramento de sessões ativas.</p>
 <label><input type="checkbox" name="confirm" value="yes" required> Confirmo o acesso SFTP a <?= html($s['primary_domain']) ?>.</label>
 <button><?= $registered?'Trocar chave':'Cadastrar chave' ?></button></form></details>
 <?php if($passwordAvailable): ?><details><summary><?= $passwordMode?'Alterar senha':($registered?'Trocar para senha':'Cadastrar senha') ?></summary>
 <form method="post" action="/sites?tab=sftp"><input type="hidden" name="csrf" value="<?= $token ?>"><input type="hidden" name="operation" value="sftp.submit"><input type="hidden" name="action" value="grant-password"><input type="hidden" name="slug" value="<?= html($s['slug']) ?>">
 <label>Senha SFTP exclusiva <input type="password" name="sftp_password" required minlength="10" maxlength="64" autocomplete="new-password"></label>
 <label>Confirme a senha <input type="password" name="sftp_password_confirm" required minlength="10" maxlength="64" autocomplete="new-password"></label>
-<p class="muted">Use pelo menos 10 caracteres (até 64 bytes), preferencialmente uma senha aleatória e exclusiva. A senha não será exibida nem recuperada. Este modo substitui a chave anterior; não altera a senha do Linux ou do painel.</p>
+<p class="muted">Use pelo menos 10 caracteres (até 64 bytes), preferencialmente uma senha aleatória e exclusiva. A senha não será exibida nem recuperada. Este modo substitui a chave anterior; não altera a senha do Linux ou do painel. O usuário confirmado aparece na tabela após o cadastro.</p>
 <label><input type="checkbox" name="confirm" value="yes" required> Confirmo o acesso SFTP por senha a <?= html($s['primary_domain']) ?>.</label>
 <button>Salvar senha SFTP</button></form></details>
 <?php else: ?><small>Senha disponível após homologação. <a href="/admin?componentes=1#componentes">Configurar SFTP por senha</a>.</small><?php endif ?>

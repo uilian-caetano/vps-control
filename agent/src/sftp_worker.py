@@ -13,6 +13,9 @@ from site_sftp_mixed_store import read_registry as read_mixed
 from site_sftp_password_store import read as read_passwords
 from site_sftp_mixed_lifecycle import mutate as mutate_mixed,Runtime as MixedRuntime,CONFIG,recover_first_grant
 from site_sftp_password_ready import check as readiness
+from site_sftp_alias_coordinator import committed as login_generation,ready as short_ready,Runtime as AliasRuntime
+from site_sftp_alias_assets import read_names
+from site_sftp_alias_store import FILE as LOGIN_STATE
 from site_hosting_transaction import require,TransactionError
 
 STATE=SFTP_RESULTS;QUEUE=COMPONENT_QUEUE
@@ -26,9 +29,15 @@ def password_available():
 def publish_registry(state=STATE):
     histories(REGISTRY_STATE);records=read_mixed(REGISTRY_STATE)
     ready=password_available()
-    if ready or any(r["method"]=="password" for r in records):
-        MixedRuntime().verify(records,read_passwords(CONFIG,records))
-        metadata=[{"slug":r["slug"],"method":r["method"],**({"fingerprint":r["fingerprint"]} if r["method"]=="key" else {})}
+    generation=login_generation(REGISTRY_STATE)
+    if generation is not None or ready or any(r["method"]=="password" for r in records):
+        hashes=read_passwords(CONFIG,records)
+        names={}
+        if generation is not None:
+            AliasRuntime().verify(generation,hashes);names=read_names(generation["names"],records)
+        else:MixedRuntime().verify(records,hashes)
+        metadata=[{"slug":r["slug"],"method":r["method"],**({"fingerprint":r["fingerprint"]} if r["method"]=="key" else {}),
+                   **({"login":names[r["slug"]][3]} if r["slug"] in names else {})}
                   for r in records]
         publish(Path(state)/"registry.json",{"status":"ready","password_ready":ready,"records":metadata})
     else:
@@ -50,10 +59,10 @@ def process(path,uid):
             value=recover_first_grant(params["slug"],params["fingerprint"],confirm=True)
         elif params["action"]=="grant-password":
             require(ready,"SFTP senha ainda nao homologado")
-            value=mutate_mixed(params["slug"],params["fingerprint"],"password",params["ciphertext"],job,confirm=True,require_ready=True)
-        elif ready or any(r["method"]=="password" for r in records):
+            value=mutate_mixed(params["slug"],params["fingerprint"],"password",params["ciphertext"],job,confirm=True,require_ready=True,allow_short=True)
+        elif ready or short_ready() or os.path.lexists(REGISTRY_STATE/LOGIN_STATE) or any(r["method"]=="password" for r in records):
             method="key" if params["action"]=="grant" else None
-            value=mutate_mixed(params["slug"],params["fingerprint"],method,params.get("key"),job,confirm=True)
+            value=mutate_mixed(params["slug"],params["fingerprint"],method,params.get("key"),job,confirm=True,allow_short=True)
         else:
             value=mutate(params["slug"],params["fingerprint"],params.get("key"),job,confirm=True)
         require(value.get('status')=='done' and type(value.get('changed')) is bool,'resultado SFTP divergente')

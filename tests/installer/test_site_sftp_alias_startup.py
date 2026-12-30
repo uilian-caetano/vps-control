@@ -74,3 +74,11 @@ class Startup(unittest.TestCase):
         self.assertNotIn(HASH,str(p))
         wrong=copy.deepcopy(N);wrong["arbitrary"]={"sha256":"0"*64,"mode":0o600}
         with self.assertRaises(ERROR):intent(G0,G1,JOB_ID,OWNER,"forward",RELEASE,O,wrong)
+    def test_source_verified_only_for_exact_rollback(self):
+        p=intent(G0,G1,JOB_ID,OWNER,"rollback",RELEASE,O,N)
+        source={"status":"source_verified","old":O,"new":O}
+        self.assertEqual(self.pick(pending=p,actual_manifest=O,stage=source,forward="unstarted"),G0)
+        self.assertEqual(self.pick(pending=p,actual_manifest=O,stage=source,forward={**FORWARD,"status":"rolled_back"}),G0)
+        for forward in (None,FORWARD,{**FORWARD,"status":"preparing"}):
+            with self.assertRaises(ERROR):self.pick(pending=p,actual_manifest=O,stage=source,forward=forward)
+        with self.assertRaises(ERROR):self.pick(actual_manifest=O,stage=source,forward="unstarted")
