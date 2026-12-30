@@ -573,6 +573,24 @@ Environment=VPS_CONTROL_CI_DISPOSABLE=1
             "active publication or site files altered")
     print("OK disposable PHP active-site backup and native Certbot handoff.",flush=True)
 
+def active_restore_scope():
+    # Reuse the already exercised synthetic active PHP site. The child is
+    # restricted to its selected tree + managed publication configuration.
+    for name in ("site_backup_active_restore_scope_smoke.py","site_backup_active_restore_scope_dispatch_smoke.py"):
+        fixed(APP/"tests"/name,(BASE/"tests/integration"/name).read_text())
+    parent="vps-control-hosting-worker.service";child="vps-control-site-active-restore-worker.service"
+    path=Path("/etc/systemd/system")/parent;old=path.read_text()
+    require("site_backup_systemd_active_dispatch_smoke.py" in old,"parent sintético divergente")
+    path.write_text(old.replace("site_backup_systemd_active_dispatch_smoke.py","site_backup_active_restore_scope_dispatch_smoke.py"))
+    run("/usr/bin/systemd-analyze","verify",str(path));run("/usr/bin/systemctl","daemon-reload")
+    try:run("/usr/bin/systemctl","start",parent,timeout=345)
+    finally:
+        for svc in (parent,child):print(run("/usr/bin/journalctl","--no-pager","-n","45","-u",svc,timeout=10,success=None).stdout,flush=True)
+        path.write_text(old);run("/usr/bin/systemctl","daemon-reload")
+    root=Path("/srv/vps-control/sites/activefixture")
+    require((root/"public/index.php").read_text()=="<?php echo 'restored fixture';","escopo restaurado não comprovado")
+    print("OK actual active restore scope fixture with prior publication and original scopes retained.",flush=True)
+
 def backup_queue():
     # Exact production worker unit in the disposable network-none container.
     # Actual queue/result ownership, private mount, lock, receipt and retirement.
@@ -669,5 +687,5 @@ def main():
     if alias_result.returncode:
         print(alias_result.stderr[-8500:],file=sys.stderr,flush=True)
         raise RuntimeError("fixture de login curto SFTP recusada")
-    certbot_renewal_mode();maria();backup_cgroup();backup_transaction();backup_restore_scope();active_backup();backup_queue();sftp_recovery();sftp_alias_lifecycle();private_site_log()
+    certbot_renewal_mode();maria();backup_cgroup();backup_transaction();backup_restore_scope();active_backup();active_restore_scope();backup_queue();sftp_recovery();sftp_alias_lifecycle();private_site_log()
 if __name__=="__main__":main()
