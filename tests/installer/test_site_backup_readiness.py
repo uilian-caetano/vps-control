@@ -17,6 +17,18 @@ class Tests(unittest.TestCase):
             q.assert_not_called()
         with patch.object(s,"site_backup_readiness",return_value={"status":"not-prepared"}),patch.object(s,"queue_site_job",return_value={"ok":True}) as q:
             self.assertEqual(s.queue_hosting(job,params),{"ok":True});q.assert_called_once()
+    def test_active_backup_requires_prepared_explicit_downtime_and_snapshot(self):
+        job="a4a39913-5ffa-47e7-936e-dc1577b9b14f"
+        params={"action":"backup-active-apply","slug":"demo","fingerprint":"a"*64,"approval":"b"*64,
+                "admitted_bytes":1048576,"snapshot":True,"downtime":True}
+        for invalid in ({**params,"downtime":False},{**params,"snapshot":False},{**params,"path":"/srv"},{**params,"admitted_bytes":65536}):
+            self.assertFalse(s.validate_hosting(invalid))
+        self.assertTrue(s.validate_hosting(params))
+        with patch.object(s,"site_backup_readiness",return_value={"status":"review"}),patch.object(s,"queue_site_job") as q:
+            with self.assertRaises(OSError):s.queue_hosting(job,params)
+            q.assert_not_called()
+        with patch.object(s,"site_backup_readiness",return_value={"status":"prepared"}),patch.object(s,"queue_site_job",return_value={"ok":True}) as q:
+            self.assertEqual(s.queue_hosting(job,params),{"ok":True});q.assert_called_once()
     def test_stale_wrong_build_or_mode_refused(self):
         with tempfile.TemporaryDirectory() as d:
             root=Path(d);root.chmod(0o750);path=root/"site-backup-ready.json"

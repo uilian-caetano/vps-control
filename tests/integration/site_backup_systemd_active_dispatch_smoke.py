@@ -1,14 +1,24 @@
 """Actual native Certbot lock parent in disposable hosting-worker unit.
 Only fixture queue/store and child entrypoint substituted. No public network.
 """
-import json,os,pwd,sys,uuid,urllib.request
+import json,os,pwd,sys,uuid,urllib.request,urllib.error,subprocess
 from pathlib import Path
 from unittest.mock import patch
 APP=Path("/opt/vps-control-panel");sys.path.insert(0,str(APP/"installer/debian"));sys.path.insert(0,str(APP/"agent/src"))
 import site_backup_active_launcher as launcher
-from site_backup_active_request import prepare,contract
+from site_backup_active_request import prepare,contract,pending
 from site_backup_active_unit import arguments
 from site_hosting_transaction import require
+from site_removal_renewal import certbot_locks
+from site_backup_active_locks import collect as native_locks
+from site_hosting_tls_transaction import read_record
+from site_data_worker import publish
+from hosting_worker import read_result
+import active_backup_dispatch as dispatch_module
+import site_backup_active_request as active_request
+import release_compatibility
+sys.path.insert(0,str(APP/"tests"))
+from site_backup_systemd_active_runtime_smoke import fixture_source
 from hosting_request_receipt import read_exact
 from hosting_dispatch import exclusive
 BASE=Path("/var/lib/cdns-active-fixture");STORE=BASE/"store";QUEUE=BASE/"queue";REQUESTS=STORE/"active-requests"
@@ -40,4 +50,40 @@ def main():
     req=urllib.request.Request("http://127.0.0.1/",headers={"Host":"activefixture.example.net"})
     with urllib.request.urlopen(req,timeout=8) as r:require(r.read(128)==b"active fixture","PHP was not resumed")
     print("OK active fixture resumed PHP request through actual parent/native lock handoff.",flush=True)
+    # The exact child is forced to exit AFTER maintenance is served, before
+    # capture. Simulate the parent interruption by releasing its native locks
+    # without collecting/recovering, and replace the original queue inode.
+    params={**params,"action":"backup-active-apply","approval":plan["approval"],"snapshot":True,"downtime":True}
+    job=str(uuid.uuid4());path=QUEUE/(job+".hosting-request");state=BASE/"results";state.mkdir(mode=0o750)
+    result_path=state/(job+".json")
+    def request():
+        with path.open("x") as f:json.dump(params,f)
+        path.chmod(0o600);os.chown(path,agent.pw_uid,agent.pw_gid)
+        return read_exact(path,agent.pw_uid,lambda p:bool(contract(p)))[1]
+    old=request();publish(result_path,{"status":"running","action":params["action"]})
+    archive_before=set((STORE/"archives").iterdir())
+    with exclusive(BASE/"dispatch.lock") as acquired:
+        require(acquired,"dispatch lock unavailable")
+        with certbot_locks():
+            prepare(params,job,old,native_locks(),root=REQUESTS)
+            args=fixture_args(slug,job);args.insert(1,"--setenv=CDNS_FIXTURE_INTERRUPT=after-pause")
+            child=subprocess.run(args,stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=265)
+            require(child.returncode!=0 and launcher.child_stopped(),"forced child exit not proven")
+    require(pending(root=REQUESTS) and read_record(REQUESTS/(job+".json"))["phase"]=="running","pending protected receipt missing")
+    try:urllib.request.urlopen(req,timeout=8)
+    except urllib.error.HTTPError as e:require(e.code==503 and e.headers.get("X-CDNS-Maintenance")==slug,"exact maintenance not proved")
+    else:raise RuntimeError("site not paused after forced exit")
+    path.unlink();replacement=request();require(replacement!=old,"replacement not distinct")
+    source,_,_=fixture_source(slug)
+    with exclusive(BASE/"dispatch.lock") as acquired:
+        require(acquired,"recovery dispatch lock unavailable")
+        with patch.multiple(launcher,HISTORY=STORE/"jobs",source_material=source),patch.object(active_request,"REQUESTS",REQUESTS),patch.object(dispatch_module,"REQUESTS",REQUESTS),patch.object(release_compatibility,"compatible_pair",lambda _:{"fixture":"approved disposable pair"}):
+            require(dispatch_module.recover_pending(state,QUEUE,agent.pw_uid,read_result),"protected pending receipt not recovered")
+            require(not dispatch_module.recover_pending(state,QUEUE,agent.pw_uid,read_result),"recovery replayed")
+    require(read_result(result_path)["status"]=="review" and not pending(root=REQUESTS),"recovered status differs")
+    require(read_exact(path,agent.pw_uid,lambda p:bool(contract(p)))[1]==replacement,"replacement queue altered")
+    require(set((STORE/"archives").iterdir())==archive_before,"unexpected archive published")
+    with urllib.request.urlopen(req,timeout=8) as r:require(r.read(128)==b"active fixture","PHP did not resume after interruption")
+    print("OK real forced active child exit, protected receipt recovery after queue inode replacement, original PHP restored, no replay or archive publication.",flush=True)
+
 if __name__=="__main__":main()

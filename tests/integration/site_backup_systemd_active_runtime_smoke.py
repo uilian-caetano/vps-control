@@ -24,12 +24,8 @@ from site_backup_cgroup import stage_identity
 from activate_hosting_site import run
 BASE=Path("/var/lib/cdns-active-fixture");STORE=BASE/"store";HISTORY=STORE/"jobs";ARCHIVES=STORE/"archives"
 QUEUE=BASE/"queue";REQUESTS=STORE/"active-requests";IPS={"8.8.8.8"}
-def main():
-    require(os.getenv("VPS_CONTROL_CI_DISPOSABLE")=="1" and Path("/.dockerenv").exists()
-            and Path("/proc/1/comm").read_text().strip()=="systemd"
-            and {p.name for p in Path("/sys/class/net").iterdir()}=={"lo"},"disposable only")
-    require(len(sys.argv)==3 and sys.argv[1]=="activefixture","fixture args invalid")
-    slug,job=sys.argv[1:];spec=SiteSpec(slug,"activefixture.example.net");account=pwd.getpwnam(spec.user)
+def fixture_source(slug):
+    spec=SiteSpec(slug,"activefixture.example.net");account=pwd.getpwnam(spec.user)
     identity={"slug":slug,"domain":spec.domain,"site_id":2,"created_at":2,"uid":account.pw_uid,"runtime":"php"}
     root=Path(spec.root).parent
     # Use fixture files from the parent, not any actual panel state.
@@ -40,7 +36,6 @@ def main():
     original={nginx:_public_server(spec,sorted(IPS)).encode("ascii"),pool:spec.fpm_pool(workers=1).encode("ascii")}
     body=render(slug,[spec.domain],IPS,False)
     http={"slug":slug,"files":original,"link":link,"nginx":nginx,"tls":None,"maintenance":body,"addresses":sorted(IPS),"domains":[spec.domain]}
-    paths=tuple(str(BASE) if p=="/var/lib/vps-control-hosting/site-backups" else p for p in unit.PATHS)
     def source(slug_arg,fp,*,native_locks_proven,disabled_backup=None,worker=None,recovery_backup=None):
         require(slug_arg==slug and fp=="b"*64 and native_locks_proven(),"fixture source/locks differ")
         if disabled_backup is not None:
@@ -53,6 +48,15 @@ def main():
         info=root.lstat()
         return {"site":identity,"fingerprint":fp,"source_device":info.st_dev,"source_inode":info.st_ino,
                 "runtime":{"fixture":digest({str(p):__import__("hashlib").sha256(data).hexdigest() for p,data in original.items()})}},http
+    return source,http,identity
+
+def main():
+    require(os.getenv("VPS_CONTROL_CI_DISPOSABLE")=="1" and Path("/.dockerenv").exists()
+            and Path("/proc/1/comm").read_text().strip()=="systemd"
+            and {p.name for p in Path("/sys/class/net").iterdir()}=={"lo"},"disposable only")
+    require(len(sys.argv)==3 and sys.argv[1]=="activefixture","fixture args invalid")
+    slug,job=sys.argv[1:];source,http,identity=fixture_source(slug)
+    paths=tuple(str(BASE) if p=="/var/lib/vps-control-hosting/site-backups" else p for p in unit.PATHS)
     def services():
         for svc in ("nginx.service","php8.4-fpm.service"):run("/usr/bin/systemctl","is-active","--quiet",svc)
         listening=run("/usr/bin/ss","-H","-ltn",capture_output=True,text=True).stdout
@@ -63,7 +67,16 @@ def main():
     with patch.object(unit,"PATHS",paths),patch.multiple(base,STORE=STORE,HISTORY=HISTORY,ARCHIVES=ARCHIVES),patch.multiple(rt,
           ARCHIVES=ARCHIVES,source_material=source,compatible_pair=lambda _:pair,locked=lambda j,fn,**kw:fn(pair),
           system_keyring=lambda _:ring,service_proof=services,hosting_capacity_inventory=lambda _:(0,[],SimpleNamespace(total=0)),
-          read_ips=lambda:IPS,pressure=lambda:0.0,available_memory=lambda:1024*1024):
+          read_ips=lambda:IPS,pressure=lambda:0.0,available_memory=lambda:1024*1024,maintenance_window=lambda:True):
+        if os.getenv("CDNS_FIXTURE_INTERRUPT")=="after-pause":
+            original_quiesce=rt.ActiveRuntime.quiesce
+            def interrupted(self,expected):
+                require(original_quiesce(self,expected),"fixture did not pause")
+                print("OK fixture reached exact maintenance before forced process exit.",flush=True)
+                os._exit(97)
+            with patch.object(rt.ActiveRuntime,"quiesce",interrupted):
+                consume(slug,job,reader,rt.run,unit_proof=proof_unit,root=REQUESTS)
+            raise RuntimeError("fixture did not terminate")
         result=consume(slug,job,reader,rt.run,unit_proof=proof_unit,root=REQUESTS)
         if "archive_id" in result:
             require(stage_identity() and rt.published_runtime_health(slug,http),"active runtime not resumed")

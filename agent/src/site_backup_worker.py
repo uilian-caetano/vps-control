@@ -169,6 +169,8 @@ def refresh_ready(group):
     status="review"
     try:
         exact_folder(BASE,0o700)
+        from site_backup_active_request import pending
+        if pending():raise ValueError("active site recovery pending")
         if any(os.path.lexists(path) for path in LEGACY):raise ValueError("legacy backup state")
         folders=(STORE,HISTORY,ARCHIVES,KEYS,SETUP,RETIRED)
         if all(not os.path.lexists(path) for path in folders) and account_absent():
@@ -200,6 +202,8 @@ def main():
     checked_folder(QUEUE,account.pw_uid,account.pw_gid,0o700)
     with exclusive() as acquired:
         if not acquired:return
+        from site_backup_active_request import pending
+        if pending():return
         jobs=sorted(p for p in QUEUE.glob("*.hosting-request") if JOB_ID.fullmatch(p.name.removesuffix(".hosting-request")))
         if not jobs:return
         path=jobs[0]

@@ -81,6 +81,13 @@ try {
     require_once __DIR__ . '/../../src/app/SiteDataJobs.php';
     $backupPlan=['site'=>'fase4a','operation'=>'backup','admitted_bytes'=>8388608,'approval'=>str_repeat('a',64),'fingerprint'=>str_repeat('b',64)];
     ensure(\VpsControl\SiteDataJobs::validSiteBackupPlan($backupPlan),'Plano de backup válido recusado.');
+    $activeBackupPlan=array_replace($backupPlan,['operation'=>'active-backup']);
+    ensure(\VpsControl\SiteDataJobs::validSiteBackupPlan($activeBackupPlan)
+        &&!\VpsControl\SiteDataJobs::validSiteBackupPlan($activeBackupPlan+['path'=>'/srv'])
+        &&!\VpsControl\SiteDataJobs::validSiteBackupPlan(array_replace($activeBackupPlan,['admitted_bytes'=>0])),
+        'Plano de backup ativo divergente.');
+    try {\VpsControl\SiteDataJobs::siteBackupApplyParams($db,$activeBackupPlan,$activeBackupPlan['approval'],'yes','yes');throw new RuntimeException('Pausa de site sem confirmação explícita aceita.');}catch(DomainException){}
+
     $restorePlan=array_replace($backupPlan,['operation'=>'restore','admitted_bytes'=>0])+['archive_id'=>str_repeat('b',64)];
     ensure(\VpsControl\SiteDataJobs::validSiteBackupPlan($restorePlan),'Plano de restauração válido recusado.');
     ensure(!\VpsControl\SiteDataJobs::validSiteBackupPlan(array_diff_key($restorePlan,['archive_id'=>true]))

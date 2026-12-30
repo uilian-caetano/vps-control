@@ -166,6 +166,9 @@ def main():
             fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
         except BlockingIOError:
             return
+        sys.path.insert(0,str(ROOT/"installer/debian"))
+        from site_backup_active_request import pending
+        if pending():return
         process(requests[0],agent.pw_uid)
 
 

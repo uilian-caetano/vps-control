@@ -121,14 +121,14 @@ if ($job!==null||$proof!==null) {
 <label><input type="checkbox" name="confirm" value="yes" required> Autorizo a publicação automática de novos endereços cadastrados nesta zona.</label><button>Salvar zona</button></form><?php endif ?></article>
 <?php elseif($tab==='backups'): ?>
 <article id="site-backup" data-live-panel="backups"><h2>Backup criptografado do site</h2>
-<p>Esta etapa atende somente sites reservados e inativos. Sites publicados, restauração final e envio externo ainda exigem implementação e homologação. <a href="/admin#backups">Backups do banco do painel</a> são separados.</p>
+<p>Crie backups de sites reservados ou de sites PHP publicados com pausa temporária autorizada. Verificação e restauração estão disponíveis para sites reservados; restauração de sites ativos, backup de aplicações Python ativas e envio externo ainda exigem homologação. <a href="/admin#backups">Backups do banco do painel</a> são separados.</p>
 <?php
 $bkJob=$_GET['site_backup_job']??null;$bkProof=$_GET['site_backup_proof']??null;$bkStatus=['status'=>'unknown'];
 if($bkJob!==null){try{$bkStatus=\VpsControl\SiteDataJobs::siteBackupStatus($bkJob,$bkProof,$session);}catch(Throwable){}}
 $bkReady=\VpsControl\SiteDataJobs::siteBackupReadiness();
 $bkBusy=in_array($bkStatus['status'],['queued','running'],true);$bkPlan=$bkStatus['plan']??null;$bkResult=$bkStatus['result']??null;$bkInventory=$bkStatus['inventory']??null;
-$bkEligible=array_filter($sites,static fn($s)=>$s['state']==='reserved');
-$bkLabels=['swap'=>'Swap ativo: backup não admitido para proteger dados temporários.','capacity'=>'Memória ou espaço insuficiente para o limite escolhido.',
+$bkEligible=array_filter($sites,static fn($s)=>in_array($s['state'],['reserved','active'],true));
+$bkLabels=['swap'=>'O worker não comprovou o isolamento de dados temporários da swap.','capacity'=>'Memória ou espaço insuficiente para o limite escolhido.',
 'key-exists'=>'O site já possui chave; não será substituída.','busy'=>'Outra operação em andamento.','blocked'=>'Conclua a revisão administrativa.',
 'stale'=>'Plano mudou; verifique novamente.','unavailable'=>'Preparo ou orçamento indisponível.','initialized'=>'Armazenamento seguro preparado. Agora crie a chave deste site.','key-created'=>'Chave privada criada. Agora o site pode receber backups.',
 'created'=>'Backup criptografado e verificado, sem sobrescrever arquivo anterior.','verified'=>'Restauração de teste validada em área isolada. O site original não foi alterado.','restored'=>'Restauração concluída e verificada. Os diretórios originais foram preservados.','restore-rolled-back'=>'Restauração recusada e revertida. Os diretórios originais continuam no site.'];
@@ -141,7 +141,7 @@ $bkLabels=['swap'=>'Swap ativo: backup não admitido para proteger dados tempor�
 <?php elseif($bkJob!==null&&$bkPlan===null&&$bkInventory===null): ?><p role="status">Resultado indisponível.</p><?php endif ?>
 <?php if(is_array($bkPlan)): ?>
 <?php require_once __DIR__.'/../app/ComponentJobs.php';$bkOverview=\VpsControl\ComponentJobs::overview();$bkCanApply=($bkOverview['available']??false)===true&&!$bkOverview['blocked']&&$bkOverview['pending_age']===null; ?>
-<p>Plano: <b><?= match($bkPlan['operation']){'initialize'=>'Preparar armazenamento','key'=>'Criar chave do site','verify'=>'Verificar restauração (não altera o site)','restore'=>'Restaurar cópia (substitui dados do site reservado)',default=>'Criar backup'} ?></b> · Site <b><?= html($bkPlan['site']) ?></b><?php if($bkPlan['operation']==='backup'): ?> · Até <?= (int)intdiv($bkPlan['admitted_bytes'],1048576) ?> MiB<?php endif ?>.</p>
+<p>Plano: <b><?= match($bkPlan['operation']){'initialize'=>'Preparar armazenamento','key'=>'Criar chave do site','verify'=>'Verificar restauração (não altera o site)','restore'=>'Restaurar cópia (substitui dados do site reservado)','active-backup'=>'Backup PHP ativo com manutenção temporária',default=>'Criar backup'} ?></b> · Site <b><?= html($bkPlan['site']) ?></b><?php if(in_array($bkPlan['operation'],['backup','active-backup'],true)): ?> · Até <?= (int)intdiv($bkPlan['admitted_bytes'],1048576) ?> MiB<?php endif ?>.</p>
 <?php if($bkCanApply&&$bkReady===($bkPlan['operation']==='initialize'?'not-prepared':'prepared')): ?><form method="post" action="/sites?tab=backups">
 <input type="hidden" name="csrf" value="<?= $token ?>"><input type="hidden" name="operation" value="backup.site"><input type="hidden" name="action" value="backup-site-apply">
 <input type="hidden" name="plan_job" value="<?= html($bkJob) ?>"><input type="hidden" name="plan_proof" value="<?= html($bkProof) ?>"><input type="hidden" name="approval" value="<?= html($bkPlan['approval']) ?>">
@@ -149,15 +149,17 @@ $bkLabels=['swap'=>'Swap ativo: backup não admitido para proteger dados tempor�
 <?php if($bkPlan['operation']==='restore'): ?>
 <p role="alert">Esta operação substitui os arquivos e SQLite do site reservado pelos da cópia selecionada. Os diretórios anteriores serão preservados em área privada. Cópia: <code><?= html($bkPlan['archive_id']) ?></code>.</p>
 <label><input type="checkbox" name="confirm" value="replace-and-retain" required> Confirmo substituir os dados deste site pela cópia selecionada e preservar os originais.</label>
+<?php elseif($bkPlan['operation']==='active-backup'): ?><p role="alert">O site PHP selecionado ficará temporariamente em manutenção enquanto o backup é criado. O painel retoma a configuração anterior antes de publicar a cópia. Acesso SFTP ativo ou banco opcional impedem esta operação.</p><label><input type="checkbox" name="confirm" value="pause-and-resume" required> Autorizo a pausa temporária deste site e a retomada da publicação.</label>
 <?php else: ?><label><input type="checkbox" name="confirm" value="yes" required> Confirmo apenas a operação do plano.</label><?php endif ?>
 <button>Confirmar plano</button></form>
 <?php else: ?><p>Resolva a revisão administrativa ou aguarde a fila antes de confirmar.</p><?php endif ?>
 <?php endif ?>
 <?php if(is_array($bkInventory)): ?>
-<h3>Cópias registradas · <?= html($bkInventory['site']) ?></h3><p class="muted">Metadados da cópia. Use Verificar restauração para conferir o conteúdo criptografado sem alterar o site.</p>
+<?php $bkCanRestore=(bool)array_filter($sites,static fn($s)=>$s['slug']===$bkInventory['site']&&$s['state']==='reserved'); ?>
+<h3>Cópias registradas · <?= html($bkInventory['site']) ?></h3><p class="muted">Metadados da cópia. <?php if($bkCanRestore): ?>Use Verificar restauração para conferir o conteúdo criptografado sem alterar o site.<?php else: ?>Verificação e restauração desta cópia exigem site reservado.<?php endif ?></p>
 <?php if(!$bkInventory['archives']): ?><p>Nenhuma cópia registrada nesta página.</p><?php else: ?><div class="table-wrap"><table><thead><tr><th>Data</th><th>Arquivos</th><th>Tamanho cifrado</th><th>Ação</th></tr></thead><tbody>
 <?php foreach($bkInventory['archives'] as $bkArchive): ?><tr><td><?= html(\VpsControl\DisplayTime::format('d/m/Y H:i',$bkArchive['recorded_at'])) ?></td><td><?= (int)$bkArchive['files'] ?></td><td><?= number_format($bkArchive['encrypted_bytes']/1048576,2,',','.') ?> MiB</td><td>
-<?php if($bkReady==='prepared'): ?><form method="post" action="/sites?tab=backups"><input type="hidden" name="csrf" value="<?= $token ?>"><input type="hidden" name="operation" value="backup.site"><input type="hidden" name="action" value="backup-site-plan"><input type="hidden" name="backup_operation" value="verify"><input type="hidden" name="slug" value="<?= html($bkInventory['site']) ?>"><input type="hidden" name="archive_id" value="<?= html($bkArchive['archive_id']) ?>"><button>Verificar restauração</button></form>
+<?php if($bkReady==='prepared'&&$bkCanRestore): ?><form method="post" action="/sites?tab=backups"><input type="hidden" name="csrf" value="<?= $token ?>"><input type="hidden" name="operation" value="backup.site"><input type="hidden" name="action" value="backup-site-plan"><input type="hidden" name="backup_operation" value="verify"><input type="hidden" name="slug" value="<?= html($bkInventory['site']) ?>"><input type="hidden" name="archive_id" value="<?= html($bkArchive['archive_id']) ?>"><button>Verificar restauração</button></form>
 <form method="post" action="/sites?tab=backups"><input type="hidden" name="csrf" value="<?= $token ?>"><input type="hidden" name="operation" value="backup.site"><input type="hidden" name="action" value="backup-site-plan"><input type="hidden" name="backup_operation" value="restore"><input type="hidden" name="slug" value="<?= html($bkInventory['site']) ?>"><input type="hidden" name="archive_id" value="<?= html($bkArchive['archive_id']) ?>"><button>Planejar restauração</button></form><?php endif ?>
 </td></tr><?php endforeach ?></tbody></table></div><?php endif ?>
 <?php if($bkInventory['next']!==null): ?><form method="post" action="/sites?tab=backups"><input type="hidden" name="csrf" value="<?= $token ?>"><input type="hidden" name="operation" value="backup.site"><input type="hidden" name="action" value="backup-site-list"><input type="hidden" name="slug" value="<?= html($bkInventory['site']) ?>"><input type="hidden" name="offset" value="<?= (int)$bkInventory['next'] ?>"><button>Próxima página</button></form><?php endif ?>
@@ -166,9 +168,9 @@ $bkLabels=['swap'=>'Swap ativo: backup não admitido para proteger dados tempor�
 <?php if(!$bkBusy&&$bkEligible&&in_array($bkReady,['not-prepared','prepared'],true)): ?>
 <form method="post" action="/sites?tab=backups"><input type="hidden" name="csrf" value="<?= $token ?>"><input type="hidden" name="operation" value="backup.site"><input type="hidden" name="action" value="backup-site-plan">
 <label>Site <select name="slug" required><?php foreach($bkEligible as $s): ?><option value="<?= html($s['slug']) ?>"><?= html($s['primary_domain']) ?></option><?php endforeach ?></select></label>
-<label>Operação <select name="backup_operation"><?php if($bkReady==='not-prepared'): ?><option value="initialize">Preparar armazenamento (uma vez)</option><?php else: ?><option value="key">Criar chave do site (uma vez)</option><option value="backup">Criar backup</option><?php endif ?></select></label>
+<label>Operação <select name="backup_operation"><?php if($bkReady==='not-prepared'): ?><option value="initialize">Preparar armazenamento (uma vez)</option><?php else: ?><option value="key">Criar chave do site (uma vez)</option><option value="backup">Criar backup de site reservado</option><option value="active-backup">Criar backup PHP ativo (manutenção)</option><?php endif ?></select></label>
 <label>Limite de dados <select name="mib"><?php foreach([1,4,8,16,32] as $limit): ?><option value="<?= $limit ?>"<?= $limit===8?' selected':'' ?>><?= $limit ?> MiB</option><?php endforeach ?></select></label><button>Verificar plano (somente leitura)</button></form>
-<?php elseif(!in_array($bkReady,['not-prepared','prepared'],true)): ?><p>Worker de backup indisponível ou em revisão. Nenhuma operação foi iniciada.</p><?php elseif(!$bkEligible): ?><p>Nenhum site reservado e inativo disponível.</p><?php endif ?></article>
+<?php elseif(!in_array($bkReady,['not-prepared','prepared'],true)): ?><p>Worker de backup indisponível ou em revisão. Nenhuma operação foi iniciada.</p><?php elseif(!$bkEligible): ?><p>Nenhuma conta de site disponível.</p><?php endif ?></article>
 
 <?php elseif($tab==='updates'): ?>
 <article data-live-panel="updates"><h2>Atualizações de código (QA)</h2><p><strong>Versão instalada: <?= $release ?></strong></p><p class="muted">Canal de homologação GitHub. O servidor baixa apenas a revisão exata com testes aprovados, verifica o pacote, preserva dados e permite restauração do código se houver falha. Não atualiza produção.</p>

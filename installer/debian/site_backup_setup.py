@@ -8,7 +8,8 @@ import grp,os,pwd,re,subprocess,tempfile
 from pathlib import Path
 from site_backup_keyring import ROOT as KEYS,CIPHER,system_keyring,cipher_account,generation
 from site_backup_maintenance import STORE,HISTORY,ARCHIVES,exact_folder,dedicated_context
-from site_backup_quiescence import reserved_boundary,require_only_uid_process
+from site_backup_quiescence import require_only_uid_process
+from site_backup_metadata import metadata_boundary
 from site_backup_transaction import digest
 from site_hosting_transaction import require,journal,sync_directory
 from site_redis_maintenance import locked
@@ -61,7 +62,7 @@ def material(site_slug,fingerprint,pair,operation):
     require(pair==compatible_pair(MINIMUM),"release de backup divergente")
     exact_folder(BASE,0o700)
     require(all(absent(path) for path in LEGACY),"armazenamento anterior exige revisão")
-    source=reserved_boundary(site_slug,fingerprint);site=source["site"]
+    source=metadata_boundary(site_slug,fingerprint);site=source["site"]
     check_history()
     if operation=="initialize":
         require(all(absent(p) for p in (STORE,HISTORY,ARCHIVES,KEYS,SETUP,RETIRED)) and account_absent(),
@@ -115,7 +116,7 @@ def apply(slug,fingerprint,job,operation,approved,*,confirmed=False,snapshot=Fal
                 policy,_=dedicated_context(65536);require(policy==state["confinement"],"isolamento mudou")
                 ring=system_keyring(site);keyid=ring.create(site,confirmed=True)
                 require(ring.inspect(site)==keyid and existing(site),"chave não comprovada")
-            require(digest(reserved_boundary(slug,fingerprint))==state["source"]
+            require(digest(metadata_boundary(slug,fingerprint))==state["source"]
                     and digest(service_proof())==state["services"],"fronteira de preparo mudou")
             journal(record,{**row,"phase":"done"})
             return {"site":slug,"operation":operation,"status":"done"}

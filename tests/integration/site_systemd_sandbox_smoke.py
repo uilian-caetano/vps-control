@@ -236,6 +236,13 @@ def active_backup():
     Keyring(storage/"keys",0).create(ident,confirmed=True)
     for path in ("/etc/letsencrypt","/var/lib/letsencrypt","/var/log/letsencrypt"):
         Path(path).mkdir(mode=0o700,parents=True,exist_ok=True)
+    # Root-only actual account lock for parent recovery; fixture inventory
+    # itself remains synthetic and never touches the user environment.
+    state=Path("/var/lib/vps-control-sites");state.mkdir(mode=0o700,exist_ok=True)
+    (state/".lock").touch(mode=0o600,exist_ok=True)
+    for name in ("hosting_worker.py","site_data_worker.py","active_backup_dispatch.py"):
+        target=APP/"agent/src"/name
+        if not target.exists():fixed(target,(BASE/"agent/src"/name).read_text())
     for name in ("site_backup_systemd_active_dispatch_smoke.py","site_backup_systemd_active_runtime_smoke.py"):
         fixed(APP/"tests"/name,(BASE/"tests/integration"/name).read_text())
     run("/usr/sbin/nginx","-t");run("/usr/sbin/php-fpm8.4","-t")
@@ -257,7 +264,7 @@ PrivateDevices=yes
 ProtectHome=yes
 ProtectSystem=strict
 RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
-ReadWritePaths=/etc/letsencrypt /var/lib/letsencrypt /var/log/letsencrypt /var/lib/cdns-active-fixture /run/lock
+ReadWritePaths=/etc/letsencrypt /var/lib/letsencrypt /var/log/letsencrypt /var/lib/cdns-active-fixture /run/lock /var/lib/vps-control-sites/.lock /etc/nginx/sites-available /etc/php/8.4/fpm/pool.d -/var/log/php8.4-fpm.log -/run/nginx.pid -/var/log/nginx/access.log -/var/log/nginx/error.log
 CapabilityBoundingSet=CAP_CHOWN CAP_DAC_OVERRIDE CAP_DAC_READ_SEARCH CAP_FOWNER CAP_SETUID CAP_SETGID CAP_AUDIT_WRITE CAP_NET_BIND_SERVICE
 AmbientCapabilities=CAP_SETUID
 ExecStart=/usr/bin/python3 -I -B /opt/vps-control-panel/tests/site_backup_systemd_active_dispatch_smoke.py

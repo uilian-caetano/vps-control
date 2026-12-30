@@ -130,6 +130,8 @@ def mutate(slug,fingerprint,key,job,*,confirm=False):
         info=os.fstat(fd);require(stat.S_ISREG(info.st_mode) and info.st_uid==0 and info.st_nlink==1 and not info.st_mode&0o022,'trava insegura')
         fcntl.flock(fd,fcntl.LOCK_EX|fcntl.LOCK_NB);account=state_lock()
         try:
+            from site_backup_active_request import require_clear
+            require_clear()
             target,_,_=load(slug);identity=live_identity(slug)
             if not os.path.lexists(STATE):directory(STATE.parent);STATE.mkdir(mode=0o700);STATE.chmod(0o700);sync_directory(STATE.parent)
             directory(STATE,private=True);old=read_registry(STATE)

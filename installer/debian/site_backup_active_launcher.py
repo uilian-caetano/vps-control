@@ -2,7 +2,7 @@
 On failure, prove child stopped, then recover only the exact original
 publication; never resume/copy/replay the backup job. Preserve review data.
 """
-import os,re,subprocess
+import os,re,subprocess,fcntl,stat
 from pathlib import Path
 from site_backup_active_request import prepare,collect,contract
 from site_backup_active_unit import arguments,NAME
@@ -24,11 +24,37 @@ def child_stopped():
     result=subprocess.run(["/usr/bin/systemctl","show","--all","-p","ActiveState","-p","LoadState","-p","MainPID",NAME],
                           stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,timeout=10,env=ENV,text=True)
     values=dict(line.split("=",1) for line in result.stdout.splitlines() if "=" in line)
-    require(result.returncode==0 and set(values)=={"ActiveState","LoadState","MainPID"}
-            and values["ActiveState"] in ("inactive","failed") and values["MainPID"]=="0",
-            "worker de backup ativo ainda não comprovado inativo")
-    require(not CGROUP.exists() or not (CGROUP/"cgroup.procs").read_text().strip(),"processo de backup ativo ainda existe")
+    loaded=(result.returncode==0 and set(values)=={"ActiveState","LoadState","MainPID"}
+            and values["LoadState"]=="loaded" and values["ActiveState"] in ("inactive","failed") and values["MainPID"]=="0")
+    collected=(values.get("LoadState")=="not-found" and values.get("ActiveState")=="inactive"
+               and set(values)<={"ActiveState","LoadState","MainPID"} and values.get("MainPID","0")=="0"
+               and not os.path.lexists(CGROUP) and result.returncode in (0,1))
+    require(loaded or collected,"worker de backup ativo ainda não comprovado inativo")
+    require(not os.path.lexists(CGROUP) or not (CGROUP/"cgroup.procs").read_text().strip(),"processo de backup ativo ainda existe")
     return True
+
+def recovery_locked(job,action):
+    """Only recovery of previously journaled exact publication, no new job.
+    An expired/replaced queue or disabled updater must not strand a site.
+    Existing global lock excludes updater/component/hosting mutation.
+    """
+    from release_compatibility import APP,compatible_pair
+    from site_publication_journal import JOB
+    from activate_hosting_site import LOCK
+    from provision_site_account import state_lock
+    require(os.geteuid()==0 and Path(__file__).resolve().parent==APP/"installer/debian"
+            and JOB.fullmatch(job) and Path("/proc/1/comm").read_text().strip()=="systemd",
+            "recuperação exige release QA instalada")
+    fd=os.open(LOCK,os.O_RDWR|os.O_CREAT|os.O_NOFOLLOW,0o600);account=None
+    try:
+        st=os.fstat(fd);require(stat.S_ISREG(st.st_mode) and st.st_uid==0 and st.st_nlink==1 and not st.st_mode&0o022,
+                               "trava de recuperação insegura")
+        fcntl.flock(fd,fcntl.LOCK_EX|fcntl.LOCK_NB);account=state_lock()
+        require(not os.path.lexists("/var/lib/vps-control-qa-updater/auto-running"),"atualização QA em curso")
+        return action(compatible_pair(260))
+    finally:
+        if account is not None:os.close(account)
+        os.close(fd)
 
 def recover(params,job,proof):
     require(params["action"]=="backup-active-apply" and prove(proof) and child_stopped(),"recuperação ativa não comprovada")
@@ -59,7 +85,7 @@ def recover(params,job,proof):
             now,_=source_material(slug,fp,native_locks_proven=lambda:prove(proof),recovery_backup=paused)
             return digest(now)==expected["source"] and child_stopped()
         return recover_config(http,http["maintenance"],paused,boundary=boundary,syntax=syntax,reload_services=reload_services,prove_active=healthy,parent_recovery=True)
-    return locked(job,action)
+    return recovery_locked(job,action)
 
 def launch(params,job,queue,*,runner=subprocess.run):
     contract(params)
@@ -88,7 +114,7 @@ def launch(params,job,queue,*,runner=subprocess.run):
                 journal(path,{**row,"phase":"refused"})
             raise RuntimeError("backup ativo recusado; nenhuma nova cópia confirmada") from exc
 
-def recover_interrupted(job,queue):
+def recover_interrupted(job,queue=None):
     """Recover only previously authorized original publication after parent loss.
     Queue identity must match the protected request before treating the result
     as that job. Native locks are reacquired; a still-running child or another
@@ -104,10 +130,12 @@ def recover_interrupted(job,queue):
         # A running projection alone cannot authorize any site/config changes.
         return {"status":"review"}
     exact_folder(REQUESTS,0o700);row=read_record(path)
-    require(row.get("version")==1 and row.get("job")==job and queue_proof(row.get("queue"))==queue_proof(queue),
-            "pedido interrompido divergente da fila")
+    require(row.get("version")==1 and row.get("job")==job,"recibo interrompido divergente")
+    saved=queue_proof(row.get("queue"));matched=queue is not None and saved==queue_proof(queue)
     params=contract(row["request"])
     if row["phase"]=="done":
+        # No success projection to an unrelated replacement request.
+        if not matched:return {"status":"review"}
         return {"status":"done","result":result_contract(params,row["result"])}
     if row["phase"] in ("refused","recovered"):return {"status":"review"}
     require(row["phase"] in ("prepared","running","review"),"recibo ativo anterior inconclusivo")

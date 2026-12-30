@@ -187,7 +187,10 @@ def mutate(slug,fingerprint,method,credential,job,*,confirm=False,require_ready=
         info=os.fstat(fd)
         require(stat.S_ISREG(info.st_mode) and info.st_uid==0 and info.st_nlink==1 and not info.st_mode&0o022,"trava insegura")
         fcntl.flock(fd,fcntl.LOCK_EX|fcntl.LOCK_NB);account=state_lock()
-        try:return mutate_locked(slug,fingerprint,method,credential,job,confirm=confirm,require_ready=require_ready)
+        try:
+            from site_backup_active_request import require_clear
+            require_clear()
+            return mutate_locked(slug,fingerprint,method,credential,job,confirm=confirm,require_ready=require_ready)
         finally:os.close(account)
     finally:os.close(fd)
 

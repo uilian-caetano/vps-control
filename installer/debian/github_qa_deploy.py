@@ -73,6 +73,8 @@ def backup_database(jobdir):
 
 
 def pending_jobs():
+    from site_backup_active_request import pending as active_backup_pending
+    if active_backup_pending():return True
     directory(QUEUE.parent)
     return any(QUEUE.glob("*.hosting-request")) or any(QUEUE.glob("*.data-request")) or any(QUEUE.glob("*.component-request")) or any(QUEUE.glob("*.sftp-request")) or any(QUEUE.glob("*.request"))
 

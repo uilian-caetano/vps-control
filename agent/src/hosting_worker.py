@@ -23,7 +23,7 @@ ENV = {"PATH": "/usr/sbin:/usr/bin:/sbin:/bin", "LC_ALL": "C.UTF-8"}
 
 
 def command(params):
-    if not validate_hosting(params) or params["action"] in {"publish","remove","remove-resume","schema-plan","schema-apply","python-deploy","timezone-plan","timezone-apply","redis-status","redis-smoke","redis-plan","redis-apply","backup-status","mariadb-host-status","mariadb-host-plan","mariadb-host-apply","mariadb-tenant-plan","mariadb-tenant-apply"}:
+    if not validate_hosting(params) or params["action"] in {"publish","remove","remove-resume","schema-plan","schema-apply","python-deploy","timezone-plan","timezone-apply","redis-status","redis-smoke","redis-plan","redis-apply","backup-status","backup-active-plan","backup-active-apply","mariadb-host-status","mariadb-host-plan","mariadb-host-apply","mariadb-tenant-plan","mariadb-tenant-apply"}:
         raise ValueError("invalid single-stage hosting request")
     base = ROOT / "installer/debian"
     if params["action"] in ("dns-zone-configure","dns-zone-enable"):
@@ -478,12 +478,17 @@ def main():
         raise RuntimeError("unsafe holding directory")
     refresh_zones()
     if not QUEUE.exists():
+        from active_backup_dispatch import recover_pending
+        with exclusive() as acquired:
+            if acquired:recover_pending(STATE,QUEUE,agent.pw_uid,read_result)
         return
     info = QUEUE.lstat()
     if (not stat.S_ISDIR(info.st_mode) or info.st_uid != agent.pw_uid or info.st_mode & 0o077):
         raise RuntimeError("unsafe queue")
     with exclusive() as acquired:
         if not acquired:return
+        from active_backup_dispatch import recover_pending,active_prior,process as process_active,ACTIONS
+        if recover_pending(STATE,QUEUE,agent.pw_uid,read_result):return
         # Result expiration shares the same lock as both writers.
         for path in STATE.glob("*.json"):
             info=path.lstat()
@@ -500,6 +505,10 @@ def main():
         try:
             prior=read_result(result) if os.path.lexists(result) else None
         except (OSError,ValueError,RuntimeError):return  # preserve unsafe root marker
+        if active_prior(prior):
+            # A replacement or stale queue entry with an old active marker
+            # is preserved for review, never dispatched by ordinary worker.
+            return
         try:
             ttl=1800 if prior is not None and prior.get("continuation") is True else 900
             parsed=read_request(path,agent.pw_uid,validate_hosting,ttl=ttl)
@@ -510,7 +519,9 @@ def main():
             elif prior.get("status")=="running":publish(result,{"status":"review"})
             path.unlink(missing_ok=True);return
         if destination(parsed)=="backup":return
-        process(path,agent.pw_uid,parsed)
+        if parsed["action"] in ACTIONS:
+            process_active(path,agent.pw_uid,result,parsed)
+        else:process(path,agent.pw_uid,parsed)
 
 
 

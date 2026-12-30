@@ -42,14 +42,40 @@ def result_contract(params,result):
                 and 0<=result["bytes"]<=params["admitted_bytes"],"artefato ativo divergente")
     return result
 
+def receipts(*,root=REQUESTS,owner=0):
+    """Root-private bounded ledger; unknown records fail closed."""
+    require(os.geteuid()==owner,"inventário ativo exige coordenador")
+    if not os.path.lexists(root):return []
+    root=folder(root,owner=owner);entries=sorted(root.iterdir())
+    require(len(entries)<=64,"histórico de backup ativo extenso")
+    rows=[]
+    for path in entries:
+        require(path.suffix==".json" and JOB.fullmatch(path.stem),"histórico de backup ativo divergente")
+        row=read_record(path)
+        phase=row.get("phase");keys={"version","job","phase","created","request","queue","native"}
+        require(phase in ("prepared","running","review","done","refused","recovered")
+                and set(row)==(keys|{"result"} if phase=="done" else keys)
+                and row["version"]==1 and row["job"]==path.stem
+                and type(row["created"]) is int and row["created"]>0
+                and type(row["native"]) is dict,"recibo de backup ativo divergente")
+        contract(row["request"]);queue_proof(row["queue"])
+        if phase=="done":result_contract(row["request"],row["result"])
+        rows.append(row)
+    return rows
+
+def pending(*,root=REQUESTS,owner=0):
+    return any(row["phase"] in ("prepared","running","review") for row in receipts(root=root,owner=owner))
+
+def require_clear():
+    require(not pending(),"recuperação de site ativo pendente")
+
 def prepare(params,job,queue,native,*,root=REQUESTS,owner=0,now=None,prove=native_proof):
     require(os.geteuid()==owner and type(job) is str and JOB.fullmatch(job) and prove(native) is True,
             "handoff ativo sem locks nativos")
     params=contract(params);q=queue_proof(queue);root=folder(root,create=True,owner=owner)
-    rows=list(root.iterdir());require(len(rows)<64,"histórico de backup ativo extenso")
-    for path in rows:
-        require(JOB.fullmatch(path.stem) and path.suffix==".json"
-                and read_record(path).get("phase") in ("done","refused","recovered"),"backup ativo anterior exige revisão")
+    rows=receipts(root=root,owner=owner);require(len(rows)<64,"histórico de backup ativo extenso")
+    require(all(row["phase"] in ("done","refused","recovered") for row in rows),
+            "backup ativo anterior exige revisão")
     row={"version":1,"job":job,"phase":"prepared","created":int(time.time() if now is None else now),
          "request":params,"queue":q,"native":native}
     path=root/(job+".json");journal(path,row,initial=True);return path,row

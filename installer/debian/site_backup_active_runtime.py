@@ -174,6 +174,13 @@ class ActiveRuntime(Runtime):
     def services_restored(self,expected):
         return not self.paused and self.boundary(expected)
 
+def maintenance_window():
+    from site_sftp_qa_smoke import qa_update_window
+    auto=Path("/var/lib/vps-control-qa-updater/auto.json")
+    qa_update_window(auto)
+    require(json.loads(auto.read_text())["next_check"]>=int(time.time())+360,"aguarde janela de manutenção antes do backup ativo")
+    return True
+
 def run(params,job,proof):
     require(type(job) is str and JOB.fullmatch(job) and native_proof(proof),"pedido de backup ativo inválido")
     slug=params["slug"];fp=params["fingerprint"];size=params["admitted_bytes"]
@@ -184,5 +191,6 @@ def run(params,job,proof):
         return locked(job,action)
     require(params["action"]=="backup-active-apply" and params["snapshot"] is True and params["downtime"] is True,
             "confirmação explícita de pausa e snapshot obrigatória")
+    require(maintenance_window(),"janela de manutenção indisponível")
     return locked(job,lambda pair:backup(ActiveRuntime(slug,fp,size,job.replace("-",""),pair,proof),
         job.replace("-",""),params["approval"],confirmed=True),mutating=True)

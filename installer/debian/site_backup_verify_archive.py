@@ -10,6 +10,7 @@ from site_backup_inventory import inventory,inspected
 from site_backup_maintenance import STORE,HISTORY,ARCHIVES,STAGE,private_storage,dedicated_context,exact_folder
 from site_backup_keyring import system_keyring,cipher_account
 from site_backup_quiescence import reserved_boundary,require_only_uid_process
+from site_backup_metadata import metadata_boundary
 from site_backup_transaction import digest
 from site_backup_cgroup import stage_identity,check_children,plan_policy
 from site_backup_restore_pipeline import staged_restore
@@ -29,7 +30,7 @@ def list_archives(slug,fingerprint,job):
     require(type(job) is str and JOB.fullmatch(job),"job inválido")
     def action(pair):
         require(pair==compatible_pair(MINIMUM),"release de backup divergente")
-        source=reserved_boundary(slug,fingerprint)
+        source=metadata_boundary(slug,fingerprint)
         private_storage()
         return inventory(source["site"],HISTORY,ARCHIVES)
     return locked(job,action)

@@ -90,7 +90,7 @@ with sqlite3.connect('file:'+str(p/'data/fixture.sqlite3')+'?mode=ro',uri=True) 
         def fixture_lock(job,action,*,mutating=False):
             return action(pair)
         with patch.multiple(verify_archive,STORE=store,HISTORY=history,ARCHIVES=archives,VERIFY=store/"verification",
-                            reserved_boundary=reserved,service_proof=lambda:services,system_keyring=lambda site:ring,
+                            reserved_boundary=reserved,metadata_boundary=reserved,service_proof=lambda:services,system_keyring=lambda site:ring,
                             compatible_pair=lambda minimum:pair,locked=fixture_lock):
             list_job=str(uuid.uuid4());listing=verify_archive.list_archives(spec.slug,"b"*64,list_job)
             require(listing["verified_content"] is False and len(listing["archives"])==1

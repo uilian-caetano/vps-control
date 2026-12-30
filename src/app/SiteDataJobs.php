@@ -465,22 +465,26 @@ final class SiteDataJobs
             &&is_string($plan['approval'])&&preg_match('/\A[a-f0-9]{64}\z/D',$plan['approval'])===1
             &&is_int($plan['admitted_bytes'])
             &&((in_array($plan['operation'],['initialize','key','verify','restore'],true)&&$plan['admitted_bytes']===0)
-                ||($plan['operation']==='backup'&&in_array($plan['admitted_bytes'],[1048576,4194304,8388608,16777216,33554432],true)));
+                ||(in_array($plan['operation'],['backup','active-backup'],true)&&in_array($plan['admitted_bytes'],[1048576,4194304,8388608,16777216,33554432],true)));
     }
     public static function siteBackupPlanParams(\PDO $db,mixed $slug,mixed $operation,mixed $mib,mixed $archive=null): array
     {
-        if(!is_string($slug)||!in_array($operation,['initialize','key','backup','verify','restore'],true))throw new \DomainException();
+        if(!is_string($slug)||!in_array($operation,['initialize','key','backup','verify','restore','active-backup'],true))throw new \DomainException();
         $expected=$operation==='initialize'?'not-prepared':'prepared';
         if(self::siteBackupReadiness()!==$expected)throw new \DomainException('Serviço de backup ainda não disponível para esta operação.');
         $site=SiteInventory::publicationTarget($db,$slug);
-        if($site['state']!=='reserved')throw new \DomainException('Somente site reservado e inativo nesta etapa.');
-        $action=match($operation){'initialize'=>'backup-site-init-plan','key'=>'backup-site-key-plan','verify'=>'backup-site-verify-plan','restore'=>'backup-site-restore-plan',default=>'backup-site-plan'};
+        if(in_array($operation,['initialize','key'],true)){
+            if(!in_array($site['state'],['reserved','active'],true))throw new \DomainException('Conta do site ainda indisponível.');
+        }elseif($operation==='active-backup'){
+            if($site['state']!=='active'||($site['runtime']??null)!=='php')throw new \DomainException('Selecione site PHP ativo para backup com manutenção.');
+        }elseif($site['state']!=='reserved')throw new \DomainException('Somente site reservado e inativo nesta operação.');
+        $action=match($operation){'initialize'=>'backup-site-init-plan','key'=>'backup-site-key-plan','verify'=>'backup-site-verify-plan','restore'=>'backup-site-restore-plan','active-backup'=>'backup-active-plan',default=>'backup-site-plan'};
         $params=['action'=>$action,'slug'=>$slug,'fingerprint'=>$site['fingerprint']];
         if(in_array($operation,['verify','restore'],true)){
             if(!is_string($archive)||preg_match('/\A[a-f0-9]{64}\z/D',$archive)!==1)throw new \DomainException('Arquivo inválido.');
             $params['archive_id']=$archive;
         }
-        if($operation==='backup'){
+        if(in_array($operation,['backup','active-backup'],true)){
             if(!is_string($mib)||!in_array($mib,['1','4','8','16','32'],true))throw new \DomainException('Limite inválido.');
             $params['admitted_bytes']=(int)$mib*1048576;
         }
@@ -489,19 +493,19 @@ final class SiteDataJobs
     public static function siteBackupApplyParams(\PDO $db,mixed $plan,mixed $approval,mixed $snapshot,mixed $confirm): array
     {
         if(!self::validSiteBackupPlan($plan)||!is_string($approval)||!hash_equals($plan['approval'],$approval)
-            ||$snapshot!=='yes'||$confirm!==($plan['operation']==='restore'?'replace-and-retain':'yes'))throw new \DomainException();
+            ||$snapshot!=='yes'||$confirm!==match($plan['operation']){'restore'=>'replace-and-retain','active-backup'=>'pause-and-resume',default=>'yes'})throw new \DomainException();
         $params=self::siteBackupPlanParams($db,$plan['site'],$plan['operation'],(string)intdiv($plan['admitted_bytes'],1048576),$plan['archive_id']??null);
         if(!hash_equals($params['fingerprint'],$plan['fingerprint'])||($params['admitted_bytes']??0)!==$plan['admitted_bytes'])
             throw new \DomainException('Site ou limite alterado; revise o plano.');
         $params['action']=str_replace('-plan','-apply',$params['action']);
-        return $params+['approval'=>$approval,'snapshot'=>true];
+        return $params+['approval'=>$approval,'snapshot'=>true]+($plan['operation']==='active-backup'?['downtime'=>true]:[]);
     }
     public static function siteBackupListParams(\PDO $db,mixed $slug,mixed $offset): array
     {
         if(!is_string($slug)||!is_string($offset)||preg_match('/\A(?:0|[1-6][0-9])\z/D',$offset)!==1||(int)$offset>60
             ||self::siteBackupReadiness()!=='prepared')throw new \DomainException('Inventário indisponível.');
         $site=SiteInventory::publicationTarget($db,$slug);
-        if($site['state']!=='reserved')throw new \DomainException('Somente site reservado e inativo nesta etapa.');
+        if(!in_array($site['state'],['reserved','active'],true))throw new \DomainException('Conta ainda indisponível.');
         return ['action'=>'backup-site-list','slug'=>$slug,'fingerprint'=>$site['fingerprint'],'offset'=>(int)$offset];
     }
     private static function validSiteBackupInventory(mixed $value): bool
@@ -539,6 +543,11 @@ final class SiteDataJobs
             if(is_array($restoration)){
                 $restoration+=['admitted_bytes'=>0,'operation'=>'restore'];
                 if(self::validSiteBackupPlan($restoration)&&$restoration['operation']==='restore')return ['status'=>'done','plan'=>$restoration];
+            }
+            $activePlan=$reply['site_backup_active_plan']??null;
+            if(is_array($activePlan)){
+                $activePlan+=['operation'=>'active-backup'];
+                if(self::validSiteBackupPlan($activePlan)&&$activePlan['operation']==='active-backup')return ['status'=>'done','plan'=>$activePlan];
             }
             $plan=$reply['site_backup_setup_plan']??null;
             if(is_array($plan))$plan+=['admitted_bytes'=>0];

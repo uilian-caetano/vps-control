@@ -366,6 +366,8 @@ def main():
                 fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
             except BlockingIOError:
                 return
+        from site_backup_active_request import pending
+        if pending():return
         process(requests[0], uid)
 
 
