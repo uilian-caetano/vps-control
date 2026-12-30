@@ -10,6 +10,7 @@ on:
       - "tests/integration/site_python_smoke.py"
       - "tests/integration/site_sftp_password_smoke.py"
       - "tests/integration/site_dependency_smoke.py"
+      - "tests/integration/site_optional_database_smoke.py"
       - "installer/debian/qa_base_packages.py"
       - "installer/debian/qa_acme_http.py"
       - "installer/debian/provision_site_account.py"
@@ -44,6 +45,7 @@ on:
       - "tests/integration/site_python_smoke.py"
       - "tests/integration/site_sftp_password_smoke.py"
       - "tests/integration/site_dependency_smoke.py"
+      - "tests/integration/site_optional_database_smoke.py"
       - "installer/debian/qa_base_packages.py"
       - "installer/debian/qa_acme_http.py"
       - "installer/debian/provision_site_account.py"
@@ -130,3 +132,24 @@ jobs:
         env:
           VPS_CONTROL_CI_DISPOSABLE: "1"
         run: python3 -I -B tests/integration/site_inventory_upgrade_smoke.py
+
+  optional-databases:
+    runs-on: ubuntu-24.04
+    container: debian:13
+    timeout-minutes: 8
+    steps:
+      - name: Preparar bancos somente no container descartável
+        run: |
+          apt-get update --error-on=any
+          if [ ! -e /usr/sbin/policy-rc.d ]; then
+            printf '#!/bin/sh\nexit 101\n' > /usr/sbin/policy-rc.d
+            chmod 0755 /usr/sbin/policy-rc.d
+          fi
+          apt-get install -y --no-install-recommends ca-certificates git passwd python3 mariadb-server mariadb-client redis-server redis-tools php8.4-cli php8.4-mysql
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+      - name: Validar MariaDB e Redis locais com dois UIDs isolados
+        env:
+          VPS_CONTROL_CI_DISPOSABLE: "1"
+        run: python3 -I -B tests/integration/site_optional_database_smoke.py

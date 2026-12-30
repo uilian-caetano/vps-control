@@ -1,5 +1,11 @@
 # Estado do projeto
 
+## Bases opcionais MariaDB/Redis e ensaios de aplicações - build 000210
+
+209 SHA 88fba48525772695103233acccf2a86b6bcfcf58, quatro PR e quatro push CI success, 29/12 22h59 ativa por login HTTPS, healthz e teste HTTPS 200. A publicacao inline fica condicionada a homologacao de Python e site publico ativo.
+
+210 adiciona plano puro de isolamento MariaDB por socket/UID/banco, sem TCP, privilegios explicitos e limite de conexoes; Redis privado por site com socket 0700, cache 32MiB sem persistencia, servico 64MiB e comandos restritos. Planejamento soma tetos configurados e reserva; recusa MariaDB abaixo de 1800MiB. Sem instalacao, ativacao, endpoint ou SQL na VPS. Novos ensaios CI Debian 13 descartavel com MariaDB/Redis reais e PHP PDO, dois UIDs, recusa de acesso cruzado/administracao e TCP; estende smoke Python para staging, troca, resposta real e rollback sob UID. CI obrigatorio. Fuso e demais modulos ainda em desenvolvimento.
+
 ## Publicacao inline Python pelo painel - build 000209
 
 208 SHA ad40c78e26220d53faa76fde339589d1075a7643, quatro PR e tres push CI success, 29/12 22h41 confirmada ativa por login HTTPS e healthz/teste HTTPS 200.
