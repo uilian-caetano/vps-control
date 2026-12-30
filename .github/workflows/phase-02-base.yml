@@ -121,6 +121,8 @@ jobs:
       - name: Exercitar Nginx, PHP-FPM e bootstrap em PTY
         run: |
           systemd-sysusers "$PWD/installer/templates/vps-control-sysusers.conf"
+          runuser -u vps-control-panel -- env GITHUB_ACTIONS=true VPS_CONTROL_CI_DISPOSABLE=1 \
+            python3 -I -B "$PWD/tests/integration/site_backup_pipeline_smoke.py"
           # Model systemd LoadCredential's root-owned, read-only ACL layout inside
           # the disposable CI container (no systemd PID 1 here).
           (
