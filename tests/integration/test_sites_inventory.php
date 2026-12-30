@@ -35,6 +35,10 @@ try {\VpsControl\ComponentJobs::maintenanceApply($dependencyPlan,str_repeat('b',
 try {\VpsControl\ComponentJobs::maintenanceApply($dependencyPlan,$dependencyPlan['approval'],'no');throw new RuntimeException('Snapshot ausente aceito.');}catch(DomainException){}
 try {\VpsControl\ComponentJobs::sftpSmoke('yes','no');throw new RuntimeException('Ensaio SFTP sem confirmacao aceito.');}catch(DomainException){}
 try {\VpsControl\ComponentJobs::pythonSmoke('no','yes');throw new RuntimeException('Ensaio Python sem snapshot aceito.');}catch(DomainException){}
+$reviewPlan=['blocked'=>true,'safe'=>true,'cause'=>'before-mutation','approval'=>str_repeat('a',64)];
+ensure(\VpsControl\ComponentJobs::validReview($reviewPlan),'Plano de revisao invalido.');
+ensure(!\VpsControl\ComponentJobs::validReview(array_replace($reviewPlan,['cause'=>'apt-review'])),'Revisao parcial aceita.');
+try {\VpsControl\ComponentJobs::reviewApply($reviewPlan,str_repeat('b',64),'yes');throw new RuntimeException('Liberacao sem plano exato aceita.');}catch(DomainException){}
 
 function dashboardContent(string $range): void
 {
@@ -269,6 +273,7 @@ try {
     ensure(str_contains($dashboard,'components.sftp-smoke')&&str_contains($dashboard,'Homologar SFTP (local)'), 'Ensaio SFTP separado ausente.');
     ensure(str_contains($dashboard,'components.python-smoke')&&str_contains($dashboard,'Homologar Python (local)'), 'Ensaio Python separado ausente.');
     ensure(str_contains($dashboard,'Estado dos componentes de hospedagem')&&str_contains($dashboard,'SFTP por senha:'), 'Estado persistente de dependencias ausente.');
+    ensure(str_contains($dashboard,'Verificar revisão administrativa'),'Diagnóstico de revisão ausente.');
     echo "OK inventário, unicidade, transação, migração e autenticação preservados.\n";
 } finally {
     unset($db);

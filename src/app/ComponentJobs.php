@@ -79,7 +79,32 @@ final class ComponentJobs
             ||!is_string($proof)||!hash_equals(self::proof($job,$session),$proof)) throw new \DomainException();
         $value=self::request('components.status',['id'=>$job],true);
         if ($value['status']==='plan'&&!self::validPlan($value['plan']??null)) return ['status'=>'review'];
+        if ($value['status']==='review-plan'&&!self::validReview($value['review']??null)) return ['status'=>'review'];
         return $value;
+    }
+
+    public static function reviewPlan(): string
+    {
+        return self::request('components.maintenance',['action'=>'review-plan','component'=>'review']);
+    }
+
+    public static function validReview(mixed $value): bool
+    {
+        if (!is_array($value)) return false;
+        $keys=array_keys($value);sort($keys);
+        if ($keys!==['approval','blocked','cause','safe']||!is_bool($value['blocked'])||!is_bool($value['safe'])
+            ||!in_array($value['cause'],['no-block','before-mutation','job-history','apt-review','sftp-review','python-review',
+                'sftp-bootstrap','sftp-active','package-state','policy','services','unknown'],true)) return false;
+        if ($value['safe']) return $value['blocked']&&$value['cause']==='before-mutation'&&is_string($value['approval'])
+            &&preg_match('/\A[a-f0-9]{64}\z/D',$value['approval'])===1;
+        return $value['approval']===null;
+    }
+
+    public static function reviewApply(array $plan,mixed $approval,mixed $snapshot): string
+    {
+        if (!self::validReview($plan)||!$plan['safe']||!is_string($approval)||!hash_equals($plan['approval'],$approval)||$snapshot!=='yes')
+            throw new \DomainException('Revisão não autoriza liberação');
+        return self::request('components.maintenance',['action'=>'review-apply','component'=>'review','approval'=>$approval,'snapshot'=>true]);
     }
 
     public static function maintenanceApply(array $plan,mixed $approval,mixed $snapshot): string
@@ -148,8 +173,11 @@ final class ComponentJobs
                 if ($status!=='queued' || ($reply['result']['request_id']??null)!==$id) throw new \RuntimeException();
                 return $id;
             }
-            if (!in_array($status,['queued','running','prepared','sftp-ready','python-ready','refused','review','unknown','plan'],true)) throw new \RuntimeException();
-            if ($detailed) return $status==='plan'?['status'=>$status,'plan'=>$reply['result']['plan']??null]:['status'=>$status];
+            if (!in_array($status,['queued','running','prepared','sftp-ready','python-ready','review-plan','review-cleared','refused','review','unknown','plan'],true)) throw new \RuntimeException();
+            if ($detailed) return match($status) {
+                'plan'=>['status'=>$status,'plan'=>$reply['result']['plan']??null],
+                'review-plan'=>['status'=>$status,'review'=>$reply['result']['review']??null],
+                default=>['status'=>$status]};
             if ($status==='plan') throw new \RuntimeException();
             return $status;
         } finally { fclose($socket); }

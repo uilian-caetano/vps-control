@@ -195,7 +195,13 @@ def dependencies_overview():
 
 
 def validate_dependency_request(params):
-    if not isinstance(params,dict) or params.get("component") not in DEPENDENCY_ALLOWED:return False
+    if not isinstance(params,dict):return False
+    if params.get("component")=="review":
+        if params.get("action")=="review-plan":return set(params)=={"component","action"}
+        return (params.get("action")=="review-apply" and set(params)=={"component","action","approval","snapshot"}
+                and params["snapshot"] is True and isinstance(params["approval"],str)
+                and re.fullmatch(r"[a-f0-9]{64}",params["approval"]) is not None)
+    if params.get("component") not in DEPENDENCY_ALLOWED:return False
     if params.get("action")=="plan":return set(params)=={"component","action"}
     if params.get("action")=="sftp-smoke":
         return set(params)=={"component","action","snapshot"} and params["component"]=="sftp-password" and params["snapshot"] is True
@@ -227,6 +233,19 @@ def dependency_plan(value):
                 if not isinstance(row[key],str) or len(row[key])>100 or not re.fullmatch(r"[0-9][A-Za-z0-9.+:~\-]*",row[key]):
                     raise ValueError("invalid version")
     if not 0<len(names)<=80 or len(json.dumps(value,separators=(",",":")))>7000:raise ValueError("invalid package plan")
+    return value
+
+
+def review_plan(value):
+    causes={"no-block","before-mutation","job-history","apt-review","sftp-review","python-review",
+            "sftp-bootstrap","sftp-active","package-state","policy","services","unknown"}
+    if (not isinstance(value,dict) or set(value)!={"blocked","safe","cause","approval"}
+            or type(value["blocked"]) is not bool or type(value["safe"]) is not bool
+            or not isinstance(value["cause"],str) or value["cause"] not in causes
+            or (value["safe"] and (not value["blocked"] or value["cause"]!="before-mutation"
+                or not isinstance(value["approval"],str) or re.fullmatch(r"[a-f0-9]{64}",value["approval"]) is None))
+            or (not value["safe"] and value["approval"] is not None)):
+        raise ValueError("invalid review plan")
     return value
 
 
@@ -267,10 +286,12 @@ def component_status(job):
                 return {"status": "unknown"}
             value = json.load(source)
         status = value.get("status") if isinstance(value, dict) else None
-        if status in ("running", "prepared", "sftp-ready", "python-ready", "refused", "review") and set(value)=={"status"}:
+        if status in ("running", "prepared", "sftp-ready", "python-ready", "review-cleared", "refused", "review") and set(value)=={"status"}:
             return {"status": status}
         if status=="plan" and set(value)=={"status","plan"}:
             return {"status":"plan","plan":dependency_plan(value["plan"])}
+        if status=="review-plan" and set(value)=={"status","review"}:
+            return {"status":"review-plan","review":review_plan(value["review"])}
     except (OSError, ValueError):
         pass
     return {"status": "queued" if (COMPONENT_QUEUE / (job + ".component-request")).is_file() else "unknown"}

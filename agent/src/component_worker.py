@@ -18,7 +18,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "installer/debian"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from prepare_host import APT, ENV, changes, require, run
-from server import validate_dependency_request,dependency_plan,dependency_summary,DEPENDENCY_REASONS
+from server import validate_dependency_request,dependency_plan,dependency_summary,DEPENDENCY_REASONS,review_plan
 
 QUEUE = Path("/var/lib/vps-control-agent-jobs")
 STATE = Path("/var/lib/vps-control-component-worker")
@@ -161,7 +161,7 @@ def dependency_reason(error,default):
 
 
 def record_dependency(component,job,status,reason=None):
-    if not isinstance(component,dict) or not validate_dependency_request(component):return
+    if not isinstance(component,dict) or component.get("component") not in ("python","sftp-password") or not validate_dependency_request(component):return
     value={"component":component["component"],"action":component["action"],"job":job,"status":status,
            "reason":reason,"checked_at":int(time.time())}
     require(dependency_summary(value,component["component"],int(time.time())) is not None,"resumo manutencao invalido")
@@ -200,6 +200,16 @@ def process(path, uid):
         try:
             component = read_request(path, uid)
             maintenance=isinstance(component,dict)
+            if maintenance and component["action"] in {"review-plan","review-apply"}:
+                from component_review import inspect,clear
+                if component["action"]=="review-plan":
+                    status={"status":"review-plan","review":review_plan(inspect(job))}
+                else:
+                    status=clear(job,component["approval"],confirm=True,snapshot=component["snapshot"])
+                    require(status=={"status":"review-cleared"},"liberacao nao confirmada")
+                publish(result,status);path.unlink(missing_ok=True)
+                print("component review",job,status["status"],flush=True)
+                return
             if maintenance and component["action"]=="plan":
                 reason="plan"
                 from site_dependency_maintenance import root_plan,safe_public_plan

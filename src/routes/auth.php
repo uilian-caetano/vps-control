@@ -652,10 +652,25 @@ function authRequest(string $path, string $method): void
     if ($path==='/admin' && $method==='POST') {
         require_once __DIR__.'/../app/ComponentJobs.php';
         $operation=$_POST['operation']??null;
-        if (in_array($operation,['components.maintenance-plan','components.maintenance-apply','components.sftp-smoke','components.python-smoke'],true)) {
+        if (in_array($operation,['components.maintenance-plan','components.maintenance-apply','components.sftp-smoke','components.python-smoke',
+            'components.review-plan','components.review-apply'],true)) {
             try {
                 if ($operation==='components.maintenance-plan') {
                     $job=\VpsControl\ComponentJobs::maintenancePlan($_POST['component']??null);
+                } elseif ($operation==='components.review-plan') {
+                    $job=\VpsControl\ComponentJobs::reviewPlan();
+                } elseif ($operation==='components.review-apply') {
+                    $value=\VpsControl\ComponentJobs::maintenanceStatus($_POST['plan_job']??null,$_POST['plan_proof']??null,$session);
+                    $plan=$value['review']??null;$approval=$_POST['approval']??null;
+                    if (($value['status']??null)!=='review-plan'||!\VpsControl\ComponentJobs::validReview($plan)||!$plan['safe']
+                        ||!is_string($approval)||!hash_equals($plan['approval'],$approval)||($_POST['snapshot']??null)!=='yes') throw new DomainException();
+                    if (temporarilyLimited($limits->factor($session['username'],$origin,$now,(int)$session['administrator_id']))) return;
+                    $code=$_POST['code']??null;
+                    if (!is_string($code)||!preg_match('/\A[0-9]{6}\z/D',$code)||!$mfa->authorizeComponent($session,$code,$now)) {
+                        http_response_code(401);echo '{"status":"invalid_factor"}';return;
+                    }
+                    $job=\VpsControl\ComponentJobs::reviewApply($plan,$approval,$_POST['snapshot']);
+                    error_log('VPS Control: component review administrator='.(int)$session['administrator_id'].' job='.$job);
                 } elseif ($operation==='components.maintenance-apply') {
                     $value=\VpsControl\ComponentJobs::maintenanceStatus($_POST['plan_job']??null,$_POST['plan_proof']??null,$session);
                     $plan=$value['plan']??null;$approval=$_POST['approval']??null;

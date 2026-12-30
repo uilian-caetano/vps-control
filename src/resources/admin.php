@@ -116,6 +116,9 @@ $summaryReasons=['request'=>'Pedido inválido','queue'=>'Outra operação está 
 <?php endforeach ?>
 <?php else: ?><p class="muted">Consulta de histórico indisponível nesta versão. Confira o resultado da operação atual abaixo.</p><?php endif ?>
 </section>
+<h4>Revisão administrativa</h4>
+<p>Se uma manutenção anterior estiver bloqueada, verifique o histórico sem instalar, remover ou reiniciar serviços. A fila só pode ser liberada quando for possível provar que a falha ocorreu antes de alterações.</p>
+<form method="post" action="/admin"><input type="hidden" name="csrf" value="<?= $token ?>"><input type="hidden" name="operation" value="components.review-plan"><button>Verificar revisão administrativa</button></form>
 <p>Primeiro simule o plano de pacotes e versões. A instalação só começa após confirmar o plano exato, o snapshot de recuperação e o TOTP. Não inicia aplicações nem abre portas. Uso exclusivo no ambiente de homologação.</p>
 <?php if (isset($_GET['maintenance_error'])): ?><p id="maintenance-error" class="warn" role="alert">Não foi possível iniciar a manutenção. Verifique a fila, o snapshot e simule novamente.</p><?php endif ?>
 <form method="post" action="/admin">
@@ -129,7 +132,7 @@ $maintenanceJob=$_GET['maintenance_job']??null;$maintenanceProof=$_GET['proof']?
 if ($maintenanceJob!==null):
     try {$maintenance=\VpsControl\ComponentJobs::maintenanceStatus($maintenanceJob,$maintenanceProof,$session);}
     catch (Throwable) {$maintenance=['status'=>'unknown'];}
-    $maintenanceLabel=['queued'=>'Na fila','running'=>'Em manutenção','plan'=>'Plano pronto para revisar','prepared'=>'Pacotes preparados, sem ativação','sftp-ready'=>'SFTP por senha homologado e disponível em loopback','python-ready'=>'Runtime Python homologado; cadastro disponível conforme memória','refused'=>'Operação recusada: capacidade, dependências ou fila exigem revisão','review'=>'Revisão administrativa necessária; não repita a operação','unknown'=>'Indisponível'][$maintenance['status']];
+    $maintenanceLabel=['queued'=>'Na fila','running'=>'Em manutenção','plan'=>'Plano pronto para revisar','prepared'=>'Pacotes preparados, sem ativação','sftp-ready'=>'SFTP por senha homologado e disponível em loopback','python-ready'=>'Runtime Python homologado; cadastro disponível conforme memória','review-plan'=>'Diagnóstico da revisão concluído','review-cleared'=>'Fila de componentes liberada; nenhum pacote alterado','refused'=>'Operação recusada: capacidade, dependências ou fila exigem revisão','review'=>'Revisão administrativa necessária; não repita a operação','unknown'=>'Indisponível'][$maintenance['status']];
 ?>
 <section id="maintenance-result" aria-label="Resultado da manutenção"><h4>Resultado da manutenção</h4><p role="status" aria-live="polite" id="maintenance-state"<?= in_array($maintenance['status'],['queued','running'],true) ? ' data-poll="1" data-job="'.html($maintenanceJob).'" data-proof="'.html($maintenanceProof).'"' : '' ?>><?= html($maintenanceLabel) ?></p>
 <?php if ($maintenance['status']==='plan'):
@@ -148,7 +151,27 @@ if ($maintenanceJob!==null):
 <p><label><input type="checkbox" name="snapshot" value="yes" required> Revisei as versões e possuo snapshot do provedor para recuperação.</label></p>
 <p><label>Código TOTP atual <input name="code" inputmode="numeric" required maxlength="6" pattern="[0-9]{6}" autocomplete="one-time-code"></label></p>
 <button>Confirmar e preparar pacotes</button>
-</form><?php endif; ?></section><?php endif ?>
+</form><?php elseif($maintenance['status']==='review-plan'):
+    $review=$maintenance['review'];
+    $reviewReasons=['no-block'=>'Não há bloqueio global na fila de componentes.',
+        'before-mutation'=>'Histórico e estado atual comprovam uma falha antes de alterar os recursos. A fila pode ser liberada sem instalar ou remover pacotes.',
+        'job-history'=>'O histórico do pedido anterior contém evidência que exige análise administrativa.',
+        'apt-review'=>'Há uma transação de pacotes incompleta.',
+        'sftp-review'=>'O histórico ou os recursos SFTP exigem revisão.',
+        'python-review'=>'Um ensaio Python anterior exige revisão.',
+        'sftp-bootstrap'=>'A preparação PAM/ingresso não está completa.',
+        'sftp-active'=>'Existem acessos SFTP ativos; não serão interrompidos.',
+        'package-state'=>'O estado do gerenciador de pacotes exige revisão.',
+        'policy'=>'Existe uma política de inicialização de serviços que exige revisão.',
+        'services'=>'Não foi possível comprovar todos os serviços e limites.',
+        'unknown'=>'A situação exige análise administrativa independente.'];
+?><p><?= html($reviewReasons[$review['cause']]??$reviewReasons['unknown']) ?></p>
+<?php if($review['safe']): ?>
+<form method="post" action="/admin"><input type="hidden" name="csrf" value="<?= $token ?>"><input type="hidden" name="operation" value="components.review-apply">
+<input type="hidden" name="plan_job" value="<?= html($maintenanceJob) ?>"><input type="hidden" name="plan_proof" value="<?= html($maintenanceProof) ?>"><input type="hidden" name="approval" value="<?= html($review['approval']) ?>">
+<p><label><input type="checkbox" name="snapshot" value="yes" required> Possuo snapshot de recuperação e confirmo liberar somente a fila comprovada.</label></p>
+<p><label>Código TOTP atual <input name="code" inputmode="numeric" required maxlength="6" pattern="[0-9]{6}" autocomplete="one-time-code"></label></p><button>Confirmar liberação da fila</button></form>
+<?php endif; endif; ?></section><?php endif ?>
 <h4>Homologar SFTP por senha na VPS de teste</h4>
 <p>Depois de preparar o pacote PAM, confirme este ensaio. Ele usa duas contas fictícias, testa chave e senha, isolamento, transferência e revogação. Exige nenhuma conta SFTP ativa; se tudo passar, libera o método por senha no painel, somente em loopback. Não abre acesso externo nem modifica SSH administrativo.</p>
 <form method="post" action="/admin">
@@ -206,7 +229,7 @@ async function maintenancePoll(){
         const value=await response.json();
         if(value.status==='queued'||value.status==='running'){
             node.textContent=value.status==='queued'?'Na fila':'Em manutenção';
-        }else if(['plan','prepared','sftp-ready','python-ready','refused','review'].includes(value.status)){location.reload();return;}
+        }else if(['plan','prepared','sftp-ready','python-ready','review-plan','review-cleared','refused','review'].includes(value.status)){location.reload();return;}
     }catch{node.textContent='Não foi possível consultar o status; tentando novamente.';}
     setTimeout(maintenancePoll,3000);
 }

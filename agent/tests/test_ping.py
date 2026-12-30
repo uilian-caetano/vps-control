@@ -85,6 +85,15 @@ class ProtocolTests(unittest.TestCase):
         self.assertEqual(server.parse_request(wire(PING|{"operation":"hosting.python-info","params":{"override":True}})),(REQUEST_ID,"invalid_request"))
         self.assertEqual(server.parse_request(wire(PING|{"operation":"components.dependencies"})),(REQUEST_ID,"dependency_overview"))
         self.assertEqual(server.parse_request(wire(PING|{"operation":"components.dependencies","params":{"job":REQUEST_ID}})),(REQUEST_ID,"invalid_request"))
+        review={"component":"review","action":"review-plan"}
+        clear={"component":"review","action":"review-apply","approval":"a"*64,"snapshot":True}
+        for params in (review,clear):
+            self.assertEqual(server.parse_request(wire(request|{"params":params})),(REQUEST_ID,"component_maintenance"))
+        for params in (review|{"force":True},clear|{"snapshot":False},clear|{"approval":"bad"}):
+            self.assertEqual(server.parse_request(wire(request|{"params":params})),(REQUEST_ID,"invalid_request"))
+        valid_review={"blocked":True,"safe":True,"cause":"before-mutation","approval":"a"*64}
+        self.assertEqual(server.review_plan(valid_review),valid_review)
+        with self.assertRaises(ValueError):server.review_plan(valid_review|{"cause":"apt-review"})
         value={"component":"python","upgrades":[],"installations":[{"name":"gunicorn","to":"23.0.0-1"}],
                "active_build":197,"rollback_build":196,"approval":"a"*64}
         self.assertEqual(server.dependency_plan(value),value)

@@ -123,6 +123,19 @@ class ComponentWorkerTests(unittest.TestCase):
             self.assertNotIn("componente PAM",str(summary))
             self.assertFalse((state/"needs-review").exists())
 
+    def test_review_plan_runs_read_only_even_with_existing_blocker(self):
+        job="12345678-1234-1234-1234-123456789012"
+        with tempfile.TemporaryDirectory() as tmp:
+            state=Path(tmp);path=state/(job+".component-request");block=state/"needs-review"
+            block.write_text("old job");block.chmod(0o600)
+            path.write_text(json.dumps({"component":"review","action":"review-plan"}));path.chmod(0o600)
+            plan={"blocked":True,"safe":True,"cause":"before-mutation","approval":"a"*64}
+            with patch.object(worker,"STATE",state),patch("component_review.inspect",return_value=plan) as inspect,patch("component_review.clear") as clear:
+                worker.process(path,os.geteuid())
+                inspect.assert_called_once_with(job);clear.assert_not_called()
+            self.assertEqual(json.loads((state/(job+".json")).read_text()),{"status":"review-plan","review":plan})
+            self.assertEqual(block.read_text(),"old job")
+
 
 if __name__=="__main__":
     unittest.main()

@@ -1,5 +1,11 @@
 # Estado do projeto
 
+## Diagnostico de revisao administrativa e liberacao comprovada - build 000202
+
+201 SHA 27af9ca53dc44290e128699619b42ff9682c6d82, quatro PR e quatro push CI success; 201 ativa confirmada 21h07/08 login e healthz HTTPS 200, teste HTTPS 200. Mantenedor relatou 21h04 Revisao administrativa necessaria. Painel autenticado 21h08 confirmou PAM pacote ausente, Python pacote ausente, nenhum gate homologado, marcador global de manutencao anterior exige revisao; pedido na fila ha 5s observado (nao repetir). Causa especifica ainda nao comprovada, possivel falha antiga antes do APT.
+
+202 adiciona diagnostico root somente leitura do marcador/job/result/logdir e historicos APT/Python/SFTP, pacote instalado e dpkg audit, politica de inicializacao, PAM/ingress exatos, acesso SFTP vazio, servicos/SSH/orcamento hosting. Somente se log privado vazio e todos os limites independentes comprovados gera plano de liberacao vinculado a job/inode/hash/estado/pair. TOTP/snapshot explicitos para remover exclusivamente marcador global, revalida digest sob locks e preserva todos os diarios/resultados anteriores e registra recuperacao privada. Nunca instala/remove pacote, altera arquivos de site, ativa daemon ou limpa transacao/fixture incerta. Codigo fixo review-plan/apply, status visivel. Caso historia inconclusiva (APT/fixture/politica/logdir) informa motivo e bloqueia liberacao. 306 sites (13 skip), 11 component-worker, 27 protocolo/conexao, 19 release (1 skip) locais passaram; CI obrigatorio. Aguardar 202 ativa antes de diagnosticar de fato, nunca afirmar resolucao antecipada.
+
 ## Status persistente e diagnostico da manutencao - build 000201
 
 200 SHA 7e5361b4086da440ff9e36e28adbcea7fa7a30b1, quatro PR e quatro push CI success, 200 ativa confirmada 20h54 login HTTPS build e healthz 200, teste HTTPS 200. Mantenedor informou 20h48 completar formulario PAM e 20h50 que nao deu certo/ficou pedido, sem estado exato confirmado; solicitada etapa/status. Nao repetir mutacao ou declarar pacote instalado sem prova. 200 posiciona resultado imediatamente abaixo do plano e mostra status automatico; usuario avisado da versao instalada.
