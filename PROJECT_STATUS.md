@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Diagnóstico de transição de UID na fixture — build 000251
+
+250 SHA 77b16a9b0d29c34fe81e662d8dba66ef9b21edcf recusada pela Fase04 systemd real (push52767624740/job163323940126): prova inicial de cgroup, montagem, identidade e recusa de escrita passou até subprocess.Popen, que recusou com EPERM sem indicar syscall. Demais jobs Fase04 e Fases01/02/03 aprovados. 251 usa fork ordinário explícito na fixture sintética monothread, transição setgroups/setgid/setuid/exec fixa, prova identidade, zero grupos, CapEff zero e NoNewPrivs no filho; diagnóstico distingue passo exato. Nenhuma ampliação de capacidade ou remoção de isolamento. CI pendente; 250 não será instalada.
+
 ## Isolamento de memória do backup de sites — build 000250
 
 249 SHA 9bf656de0941c493989b84700400f0427a049fe8 aprovada em quatro PR e dois push, instalada automaticamente às 11h09:12 BRT em QA (journal 615181e3-4783-424f-b984-08f035f06b5a concluído 248→249; artefato 18245934199). SSH somente leitura às 11h12:34: quatro serviços essenciais ativos, zero falhas, firewall-status.timer habilitado/ativo, projeção not-configured atualizada. Healthz/login249 e HTTPS do site teste retornaram 200 externamente. Não houve alteração de regras de firewall. Build 250 prepara prova de cgroup e tmpfs noswap privado, memória contabilizada de processo sob UID separado (8 MiB sintéticos), controladores somente leitura, sem delegação. O ensaio é exclusivamente descartável Debian systemd, sem habilitar backup de site real. Swap da VPS mantida; teste com swap do host só pode ser declarado se a saída comprovar. CI e instalação de 250 pendentes.
