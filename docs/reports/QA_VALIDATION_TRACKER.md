@@ -18,3 +18,5 @@ Build 257 recusada no CI Fase 04 (systemd): arquivo candidato pertencente ao UID
 258 instalada 12h55:56, sete CI aprovados, systemd job163382256198 restauração isolada e rollback comprovados, zero falhas VPS. 259 integra despacho exato e UI de restauração reservada; CI real pendente.
 
 259 recusada Fase04 real systemd (job163393736330) antes do despacho: fixture tentou chmod depois de entregar arquivo à conta agente, CAP_FOWNER não permitido. 260 corrige somente a ordem chmod/chown do arquivo sintético; nenhuma permissão do serviço ampliada. QA 258 preservada até aprovação CI.
+
+260 ativa 13h26:16, cinco CI aprovados, Fase04 job163395019917 despacho real, site original preservado e captura subsequente. 261 prepara backup ativo PHP com manutenção exata e retomada; prova CI pendente, sem rota real.

@@ -209,6 +209,68 @@ def backup_restore_scope():
     require(not any(line.split()[4]=="/run/vps-control-site-backup" for line in Path("/proc/self/mountinfo").read_text().splitlines()),"restore staging escaped")
     print("OK disposable actual root restore dispatch from backup service.",flush=True)
 
+def active_backup():
+    # Dedicated disposable Nginx/PHP site; never run on an installed VPS.
+    import grp
+    from site_specs import SiteSpec
+    from site_hosting_plan import _public_server
+    from site_backup_keyring import Keyring
+    spec=SiteSpec("activefixture","activefixture.example.net")
+    run("/usr/sbin/useradd","--system","--user-group","--no-create-home","--shell","/usr/sbin/nologin",spec.user)
+    account=pwd.getpwnam(spec.user);www=grp.getgrnam("www-data").gr_gid
+    root=Path(spec.root).parent;root.mkdir(mode=0o750);os.chown(root,account.pw_uid,www)
+    for p,g,m in ((root/"public",www,0o750),(root/"data",account.pw_gid,0o700)):
+        p.mkdir(mode=m);p.chmod(m);os.chown(p,account.pw_uid,g)
+    index=root/"public/index.php";fixed(index,"<?php echo 'active fixture';",0o640);os.chown(index,account.pw_uid,www)
+    db=root/"data/demo.sqlite3"
+    with sqlite3.connect(db) as conn:conn.execute("CREATE TABLE fixture(x INTEGER)");conn.execute("INSERT INTO fixture VALUES(11)")
+    db.chmod(0o600);os.chown(db,account.pw_uid,account.pw_gid)
+    name="vps-site-activefixture.conf"
+    nginx=Path("/etc/nginx/sites-available")/name;fixed(nginx,_public_server(spec,["8.8.8.8"]))
+    fixed(Path("/etc/php/8.4/fpm/pool.d")/name,spec.fpm_pool(workers=1))
+    (Path("/etc/nginx/sites-enabled")/name).symlink_to(nginx)
+    storage=Path("/var/lib/cdns-active-fixture")
+    for p in (storage,storage/"store",storage/"store/jobs",storage/"store/archives",storage/"keys",storage/"queue"):
+        p.mkdir(mode=0o700)
+    ident={"slug":spec.slug,"domain":spec.domain,"site_id":2,"created_at":2,"uid":account.pw_uid,"runtime":"php"}
+    Keyring(storage/"keys",0).create(ident,confirmed=True)
+    for path in ("/etc/letsencrypt","/var/lib/letsencrypt","/var/log/letsencrypt"):
+        Path(path).mkdir(mode=0o700,parents=True,exist_ok=True)
+    for name in ("site_backup_systemd_active_dispatch_smoke.py","site_backup_systemd_active_runtime_smoke.py"):
+        fixed(APP/"tests"/name,(BASE/"tests/integration"/name).read_text())
+    run("/usr/sbin/nginx","-t");run("/usr/sbin/php-fpm8.4","-t")
+    run("/usr/bin/systemctl","start","php8.4-fpm.service","nginx.service",timeout=30)
+    for svc in ("php8.4-fpm.service","nginx.service"):run("/usr/bin/systemctl","reload",svc,timeout=30)
+    parent="vps-control-hosting-worker.service";child="vps-control-site-active-backup-worker.service"
+    unit=Path("/etc/systemd/system")/parent
+    fixed(unit,"""[Unit]
+Description=Disposable hosting parent for active backup proof
+[Service]
+Type=oneshot
+User=root
+Group=vps-control-agent
+TimeoutStartSec=360
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectHome=yes
+ProtectSystem=strict
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+ReadWritePaths=/etc/letsencrypt /var/lib/letsencrypt /var/log/letsencrypt /var/lib/cdns-active-fixture /run/lock
+CapabilityBoundingSet=CAP_CHOWN CAP_DAC_OVERRIDE CAP_DAC_READ_SEARCH CAP_FOWNER CAP_SETUID CAP_SETGID CAP_AUDIT_WRITE CAP_NET_BIND_SERVICE
+AmbientCapabilities=CAP_SETUID
+ExecStart=/usr/bin/python3 -I -B /opt/vps-control-panel/tests/site_backup_systemd_active_dispatch_smoke.py
+Environment=VPS_CONTROL_CI_DISPOSABLE=1
+""")
+    run("/usr/bin/systemd-analyze","verify",str(unit));run("/usr/bin/systemctl","daemon-reload")
+    try:run("/usr/bin/systemctl","start",parent,timeout=345)
+    finally:
+        for svc in (parent,child):print(run("/usr/bin/journalctl","--no-pager","-n","50","-u",svc,timeout=10,success=None).stdout,flush=True)
+    require(nginx.read_text()==_public_server(spec,["8.8.8.8"]) and (root/"public/index.php").read_text()=="<?php echo 'active fixture';",
+            "active publication or site files altered")
+    print("OK disposable PHP active-site backup and native Certbot handoff.",flush=True)
+
 def backup_queue():
     # Exact production worker unit in the disposable network-none container.
     # Actual queue/result ownership, private mount, lock, receipt and retirement.
@@ -297,5 +359,5 @@ def backup_queue():
 def main():
     ensure_disposable();copy_code()
     sys.path.insert(0,str(APP/"installer/debian"))
-    firewall();maria();backup_cgroup();backup_transaction();backup_restore_scope();backup_queue()
+    firewall();maria();backup_cgroup();backup_transaction();backup_restore_scope();active_backup();backup_queue()
 if __name__=="__main__":main()

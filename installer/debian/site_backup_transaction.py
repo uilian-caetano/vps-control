@@ -47,7 +47,7 @@ def backup(runtime,job,approved,*,confirmed=False):
     require(digest(expected)==approved,'plano de backup mudou')
     row={'version':1,'job':job,'plan':expected,'phase':'preparing'}
     runtime.record(row,initial=True)
-    proof=None;resumed=False;commit_attempted=False
+    proof=None;resumed=False;resume_attempted=False;retired=False;retire_attempted=False;commit_attempted=False
     def advance(phase):
         nonlocal row
         row={**row,'phase':phase}
@@ -60,13 +60,17 @@ def backup(runtime,job,approved,*,confirmed=False):
         proof=artifact(runtime.capture_encrypt(expected,job),expected)
         require(runtime.quiescent(expected) is True and runtime.verify_candidate(expected,proof) is True,
                 'cópia de backup não comprovada')
+        # Retire plaintext while the site UID is still exclusive, before
+        # resuming a published website whose workers could race cleanup.
+        advance('cleaning')
+        retire_attempted=True
+        require(runtime.retire_plaintext(expected,job) is True,'staging privado não retirado')
+        retired=True
         advance('resuming')
+        resume_attempted=True
         require(runtime.resume(expected) is True and runtime.services_restored(expected) is True,
                 'runtime anterior não restaurado')
         resumed=True
-        # Plain snapshot/stage must be retired first. Only the authenticated,
-        # independently identified candidate may remain until publication.
-        require(runtime.retire_plaintext(expected,job) is True,'staging privado não retirado')
         advance('committing')
         commit_attempted=True
         require(runtime.commit_candidate(expected,proof) is True and runtime.published(expected,proof) is True
@@ -75,11 +79,18 @@ def backup(runtime,job,approved,*,confirmed=False):
         return proof
     except BaseException as failure:
         try:
-            # Exact reversible resumption even after partial quiescence. Never
-            # delete a prior archive or uncertain published candidate.
-            if not resumed:require(runtime.resume(expected) is True,'runtime não retomado')
-            require(runtime.services_restored(expected) is True,'runtime anterior não comprovado')
-            require(runtime.retire_plaintext(expected,job) is True,'staging exige revisão')
+            # Cleanup must precede resumption while possible. A cleanup
+            # failure must never strand a healthy site in maintenance mode;
+            # attempt exact resumption once regardless, preserving evidence.
+            if not retired and not retire_attempted:
+                retire_attempted=True
+                try:retired=runtime.retire_plaintext(expected,job) is True
+                except BaseException:retired=False
+            if not resumed and not resume_attempted:
+                resume_attempted=True
+                resumed=runtime.resume(expected) is True
+            require(resumed and runtime.services_restored(expected) is True,'runtime anterior não comprovado')
+            require(retired,'staging exige revisão')
             if commit_attempted:
                 # Publication may have occurred before an exception; preserve
                 # all ciphertext, require administrative review.

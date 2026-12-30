@@ -12,9 +12,10 @@ from site_hosting_transaction import require
 MEM=1024*1024
 UNIT="/system.slice/vps-control-site-backup-worker.service"
 RESTORE_UNIT="/system.slice/vps-control-site-restore-worker.service"
+ACTIVE_UNIT="/system.slice/vps-control-site-active-backup-worker.service"
 
 def allowed_unit(unit):
-    require(unit in (UNIT,RESTORE_UNIT),"unidade de backup/restauração inválida")
+    require(unit in (UNIT,RESTORE_UNIT,ACTIVE_UNIT),"unidade de backup/restauração inválida")
     return unit
 ROOT=Path("/sys/fs/cgroup")
 DECIMAL=re.compile(r"(0|[1-9][0-9]{0,18})\Z")

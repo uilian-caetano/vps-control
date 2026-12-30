@@ -26,7 +26,7 @@ class Tests(unittest.TestCase):
     def apply(self,rt):return backup(rt,'0'*32,digest(plan(STATE)),confirmed=True)
     def test_exact_order_and_resumption_before_publication(self):
         rt=Runtime();self.assertEqual(self.apply(rt),PROOF)
-        self.assertEqual(rt.events,['quiesce','capture','resume','retire','commit'])
+        self.assertEqual(rt.events,['quiesce','capture','retire','resume','commit'])
         self.assertEqual(rt.rows[-1],'done')
     def test_wrong_approval_and_key_uid(self):
         rt=Runtime()
@@ -36,7 +36,7 @@ class Tests(unittest.TestCase):
     def test_verify_failure_restores_and_discards_only_unpublished(self):
         rt=Runtime('verify')
         with self.assertRaises(RuntimeError):self.apply(rt)
-        self.assertEqual(rt.events,['quiesce','capture','resume','retire','discard'])
+        self.assertEqual(rt.events,['quiesce','capture','retire','resume','discard'])
         self.assertEqual(rt.rows[-1],'rolled_back')
     def test_uncertain_commit_never_discards(self):
         rt=Runtime('commit')
@@ -46,4 +46,10 @@ class Tests(unittest.TestCase):
         rt=Runtime('resume')
         with self.assertRaises(RuntimeError):self.apply(rt)
         self.assertNotIn('commit',rt.events);self.assertEqual(rt.rows[-1],'review')
+        self.assertEqual(rt.events.count('resume'),1)
+    def test_cleanup_failure_still_resumes_once(self):
+        rt=Runtime('retire')
+        with self.assertRaises(RuntimeError):self.apply(rt)
+        self.assertFalse(rt.paused);self.assertEqual(rt.events,['quiesce','capture','retire','resume'])
+        self.assertEqual(rt.rows[-1],'review')
 if __name__=='__main__':unittest.main()

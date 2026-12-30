@@ -29,7 +29,7 @@ def expected_dns(target,ips):
     return {name:{"domain":name,"A":record(4),"AAAA":record(6)} for name in target.names}
 
 
-def resources(target,ips,occupied,*,base=Path("/"),state=None,disabled_backup=None):
+def resources(target,ips,occupied,*,base=Path("/"),state=None,disabled_backup=None,recovery_backup=None,maintenance_body=None):
     """Verify exact existing HTTP/TLS and pool journals and actual file bytes."""
     base=Path(base);state=Path(state or base/"var/lib/vps-control-hosting");directory(state,private=True)
     site=target.site;names=list(target.names);answers=expected_dns(target,ips)
@@ -49,7 +49,27 @@ def resources(target,ips,occupied,*,base=Path("/"),state=None,disabled_backup=No
     else:require(not os.path.lexists(backup),"backup TLS sem diario")
     files={base/config_key:config,base/pool_key:candidate["files"][pool_key].encode("ascii")}
     link=base/enabled_key
-    if disabled_backup is None:
+    require(disabled_backup is None or recovery_backup is None,"limites de recuperação conflitantes")
+    if maintenance_body is not None and (disabled_backup is not None or recovery_backup is not None):
+        from site_backup_active_maintenance import prove_current
+        proof={"slug":site.slug,"files":files,"link":link,"nginx":base/config_key,"tls":tls}
+        require(prove_current(proof,maintenance_body,Path(disabled_backup or recovery_backup),paused=disabled_backup is not None),
+                "manutenção PHP divergente")
+        if disabled_backup is not None:require(not os.path.lexists(site.socket if base==Path("/") else base/site.socket.lstrip("/")),"socket PHP ainda ativo")
+    elif recovery_backup is not None:
+        # A stopped root worker may have removed only some exact files.
+        # Prove every existing file/link, the prior canonical private copy
+        # and the original journal before an independent recovery.
+        recovery=Path(recovery_backup);directory(recovery,private=True)
+        marker=read_record(recovery/"deactivation.json")
+        require(marker=={"slug":site.slug,"status":marker.get("status"),
+                "files":{str(path):digest(body) for path,body in files.items()},"link":str(link)}
+                and marker["status"] in {"preparing","disabled","rolled_back","review"},"diário de recuperação divergente")
+        for path,body in files.items():
+            check_private_backup(recovery/("nginx.conf" if path==base/config_key else "fpm.conf"),body)
+            if os.path.lexists(path):check_file(path,body)
+        if os.path.lexists(link):check_link(link,base/config_key)
+    elif disabled_backup is None:
         for path,body in files.items():check_file(path,body)
         check_link(link,base/config_key)
     else:
