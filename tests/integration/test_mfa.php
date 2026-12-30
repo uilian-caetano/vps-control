@@ -49,7 +49,18 @@ try {
     $key = sodium_crypto_aead_xchacha20poly1305_ietf_keygen();
     $mfa = new Mfa($database, $key);
     $auth = new Authentication($database, $mfa);
-    $pending = start($auth, $password, $now);
+    $anonRetry=$auth->startAnonymous($now);
+    $anonSession=$auth->session($anonRetry['token'],$now);
+    $pending=$auth->signIn($anonSession,'validacao-admin',$password,$now,null,$anonRetry['token']);
+    check($pending!==null&&$auth->session($anonRetry['token'],$now)===null,'Pré-sessão original não foi revogada.');
+    $duplicate=$auth->retryPassword($anonRetry['token'],$anonRetry['csrf_token'],'validacao-admin',$password,$now+1);
+    check($duplicate!==null&&$duplicate['token']===$pending['token'],'Reenvio correto não recuperou o mesmo desafio.');
+    check($auth->retryPassword($anonRetry['token'],$anonRetry['csrf_token'],'validacao-admin','senha incorreta',$now+1)===null,'Reenvio aceitou senha incorreta.');
+    check($auth->retryPassword($anonRetry['token'],str_repeat('0',64),'validacao-admin',$password,$now+1)===null,'Reenvio aceitou CSRF incorreto.');
+    check($auth->retryPassword($anonRetry['token'],$anonRetry['csrf_token'],'outra-conta',$password,$now+1)===null,'Reenvio aceitou conta divergente.');
+    check($auth->retryPassword($anonRetry['token'],$anonRetry['csrf_token'],'validacao-admin',$password,$now+21)===null,'Reenvio fora da janela aceito.');
+    $race=$auth->signIn($anonSession,'validacao-admin',$password,$now+1,null,$anonRetry['token']);
+    check($race!==null&&$race['token']===$pending['token'],'Reenvio concorrente gerou outro desafio.');
     $session = $auth->session($pending['token'], $now);
     check($session['administrator_id'] === null, 'Senha isolada criou sessão autenticada.');
     $challenge = $auth->challenge($session, $now);
@@ -67,6 +78,7 @@ try {
         'Aceitou TOTP fora da janela.');
     $active = $auth->verifyChallenge($session, $totp->at($now), false, $now);
     check($active !== null && count($active['recovery_codes']) === 8, 'O cadastro não emitiu códigos.');
+    check($auth->retryPassword($anonRetry['token'],$anonRetry['csrf_token'],'validacao-admin',$password,$now+1)===null,'Reenvio reviveu desafio consumido.');
     check($auth->verifyChallenge($session, $totp->at($now), false, $now) === null, 'O cadastro pôde ser repetido.');
     $current = $auth->session($active['token'], $now);
     $stepBefore=$database->query('SELECT last_step FROM administrator_totp')->fetchColumn();

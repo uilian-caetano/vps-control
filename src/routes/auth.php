@@ -278,6 +278,26 @@ function authRequest(string $path, string $method): void
         return;
     }
 
+    // A duplicate request may carry the original, now-revoked anonymous
+    // cookie rather than the pending cookie. Recover only the *same* pending
+    // challenge after a fresh password check and exact old CSRF proof.
+    if ($path==='/login' && $method==='POST' && $session===null && is_string($cookie)) {
+        $oldCsrf=$_POST['csrf']??null;$name=$_POST['username']??null;$password=$_POST['password']??null;
+        if (is_string($oldCsrf)&&preg_match('/\A[a-f0-9]{64}\z/D',$oldCsrf)
+            &&is_string($cookie)&&preg_match('/\A[a-f0-9]{64}\z/D',$cookie)
+            &&is_string($name)&&strlen($name)<=64&&is_string($password)&&strlen($password)<=512&&!str_contains($password,"\0")
+            &&$auth->canRetryPassword($cookie,$oldCsrf,$now)) {
+            if (temporarilyLimited($limits->password($name,$origin,$now))) return;
+            $retry=$auth->retryPassword($cookie,$oldCsrf,$name,$password,$now);
+            if ($retry!==null) {
+                sessionCookie($retry['token']);
+                header('Content-Location: /mfa');
+                mfaForm($retry['challenge'],$mfa->enrollment($retry['challenge']));
+                return;
+            }
+        }
+    }
+
     if ($method === 'POST') {
         $csrf = $_POST['csrf'] ?? null;
         if ($session === null || !is_string($csrf) || !hash_equals($session['csrf_token'], $csrf)) {
@@ -334,7 +354,7 @@ function authRequest(string $path, string $method): void
         if (temporarilyLimited($limits->password($username, $origin, $now))) {
             return;
         }
-        $active = $auth->signIn($session, $username, $password, $now, $origin);
+        $active = $auth->signIn($session, $username, $password, $now, $origin, $cookie);
         if ($active === null) {
             loginForm($session['csrf_token'], true);
             return;

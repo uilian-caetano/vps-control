@@ -12,6 +12,7 @@ final class Authentication
     public const IDLE_SECONDS = 1200;
     public const ABSOLUTE_SECONDS = 28800;
     private const PREAUTH_SECONDS = 600;
+    private const PASSWORD_RETRY_SECONDS = 20;
     // Fixed placeholder with the same cost as an administrator hash, not an account credential.
     private const DUMMY_HASH = '$argon2id$v=19$m=19456,t=2,p=1$VWs1eGpoZG96bFdRWWd6Tw$jQ05bRcCharVeoQ5QMvwqhgQFpwh1iQIujUUmOitb4E';
     private bool $audit;
@@ -49,10 +50,16 @@ final class Authentication
         return $this->insertSession(null, $now + self::PREAUTH_SECONDS, $now + self::PREAUTH_SECONDS);
     }
 
-    public function signIn(array $anonymous, string $username, string $password, int $now, ?string $origin = null): ?array
+    public function signIn(array $anonymous, string $username, string $password, int $now, ?string $origin = null, ?string $anonymousToken = null): ?array
     {
         if ($anonymous['administrator_id'] !== null) {
             return null;
+        }
+        $pendingToken=null;
+        if ($this->mfa !== null && $anonymousToken !== null) {
+            if (!hash_equals($anonymous['token_hash'],hash('sha256',$anonymousToken))) return null;
+            $pendingToken=$this->mfa->pendingToken($anonymousToken,$anonymous['csrf_token']);
+            if ($pendingToken===null) return null;
         }
         try {
             $username = AdministratorBootstrap::username($username);
@@ -75,7 +82,7 @@ final class Authentication
             ? AdministratorBootstrap::passwordHash($password)
             : $storedHash;
 
-        $active = PanelDatabase::write($this->database, function () use ($id, $now, $anonymous, $storedHash, $hash, $origin): ?array {
+        $active = PanelDatabase::write($this->database, function () use ($id, $now, $anonymous, $storedHash, $hash, $origin, $pendingToken): ?array {
             $query = $this->database->prepare('SELECT password_hash FROM administrators WHERE id = ?');
             $query->execute([$id]);
             $currentHash = $query->fetchColumn();
@@ -101,16 +108,62 @@ final class Authentication
             if ($this->mfa === null) {
                 $active = $this->insertSession($id, $now + self::IDLE_SECONDS, $now + self::ABSOLUTE_SECONDS);
             } else {
-                $active = $this->insertSession(null, $now + self::PREAUTH_SECONDS, $now + self::PREAUTH_SECONDS);
+                $active = $this->insertSession(null, $now + self::PREAUTH_SECONDS, $now + self::PREAUTH_SECONDS,$pendingToken);
                 $this->mfa->begin($id, hash('sha256', $active['token']));
             }
             $this->auditEvent('password_accepted', $now, $id, $origin);
             return $active;
         });
+        if ($active === null && $pendingToken!==null && $anonymousToken!==null) {
+            // A parallel request may have already committed the rotation
+            // while this request was verifying the same password.
+            $retry=$this->retryPassword($anonymousToken,$anonymous['csrf_token'],$username,$password,$now);
+            if ($retry!==null) return ['token'=>$retry['token'],'csrf_token'=>$retry['challenge']['csrf_token']];
+        }
         if ($active === null) {
             $this->auditEvent('password_rejected', $now, $id, $origin);
         }
         return $active;
+    }
+
+    // A retry is eligible only if the old anonymous cookie was revoked and
+    // the exact HMAC-derived pending token has a live challenge created
+    // within the narrow retry window. Never revive the anonymous cookie.
+    private function retryCandidate(string $anonymousToken,string $csrf,int $now): ?array
+    {
+        if ($this->mfa===null) return null;
+        $token=$this->mfa->pendingToken($anonymousToken,$csrf);
+        if ($token===null || $this->session($anonymousToken,$now)!==null) return null;
+        $pending=$this->session($token,$now);
+        if ($pending===null||$pending['administrator_id']!==null
+            ||(int)$pending['absolute_at']-$now<self::PREAUTH_SECONDS-self::PASSWORD_RETRY_SECONDS
+            ||(int)$pending['absolute_at']-$now>self::PREAUTH_SECONDS) return null;
+        $challenge=$this->challenge($pending,$now);
+        return $challenge===null?null:['token'=>$token,'challenge'=>$challenge];
+    }
+
+    public function canRetryPassword(string $anonymousToken,string $csrf,int $now): bool
+    {
+        return $this->retryCandidate($anonymousToken,$csrf,$now)!==null;
+    }
+
+    // The original cookie remains revoked. Only the exact derived pending
+    // challenge, same administrator and newly verified correct password
+    // can recover its pending cookie. No new session or MFA consumption.
+    public function retryPassword(string $anonymousToken,string $csrf,string $username,string $password,int $now): ?array
+    {
+        $candidate=$this->retryCandidate($anonymousToken,$csrf,$now);
+        if ($candidate===null) return null;
+        $challenge=$candidate['challenge'];
+        try {$username=AdministratorBootstrap::username($username);}catch(DomainException){return null;}
+        if (!hash_equals($challenge['username'],$username)) return null;
+        $query=$this->database->prepare('SELECT password_hash FROM administrators WHERE id=? AND username=?');
+        $query->execute([(int)$challenge['mfa_administrator_id'],$username]);
+        $hash=$query->fetchColumn();$query->closeCursor();
+        if (!is_string($hash)||!password_verify($password,$hash)) return null;
+        // Recheck after expensive verification; a consumed or revoked
+        // challenge cannot be reissued or used to obtain an admin session.
+        return $this->retryCandidate($anonymousToken,$csrf,$now)===$candidate?$candidate:null;
     }
 
     public function challenge(array $session, int $now): ?array
@@ -203,9 +256,9 @@ final class Authentication
         }
     }
 
-    private function insertSession(?int $administrator, int $expiry, int $absolute): array
+    private function insertSession(?int $administrator, int $expiry, int $absolute, ?string $pendingToken=null): array
     {
-        $token = bin2hex(random_bytes(32));
+        $token = $pendingToken ?? bin2hex(random_bytes(32));
         $csrf = bin2hex(random_bytes(32));
         $statement = $this->database->prepare(
             'INSERT INTO administrator_sessions (token_hash, administrator_id, csrf_token, expires_at, absolute_at)

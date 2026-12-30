@@ -293,9 +293,19 @@ def auth_flow(port, tls, username, password, app, database, mfa_key):
         require(repeated == 200 and csrf_token(repeated_page) == csrf_token(page)
                 and 'autocomplete="one-time-code"' in repeated_page
                 and "set-cookie" not in repeat_headers, "reenvio da senha não mostrou o mesmo desafio")
-        stale, stale_page, stale_headers = request("/login", "POST", anonymous, fields)
-        require(stale == 403 and 'href="/login"' in stale_page and "set-cookie" not in stale_headers,
-                "cookie anônimo revogado não foi recusado com retorno ao login")
+        if test_rejection:
+            # Exact old-form POST with the original *revoked* anonymous cookie
+            # recovers the same live pending cookie only after password recheck.
+            stale, stale_page, stale_headers = request("/login", "POST", anonymous, fields)
+            require(stale == 200 and 'autocomplete="one-time-code"' in stale_page
+                    and csrf_token(stale_page)==csrf_token(page)
+                    and get_cookie(stale_headers).value==pending,
+                    "reenvio concorrente com cookie antigo não recuperou o desafio exato")
+            invalid,invalid_page,invalid_headers=request("/login","POST",anonymous,fields|{"csrf":"0"*64})
+            require(invalid==403 and 'href="/login"' in invalid_page and "set-cookie" not in invalid_headers,
+                    "reenvio com CSRF divergente não foi recusado")
+            require(request("/mfa",token=anonymous)[2].get("location")=="/login",
+                    "cookie anônimo revogado abriu MFA diretamente")
         require(request("/admin", token=pending)[2].get("location") == "/mfa", "reenvio liberou administração sem TOTP")
         with sqlite3.connect(f"file:{database}?mode=ro", uri=True) as db:
             counts_after=tuple(db.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]

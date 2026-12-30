@@ -77,6 +77,18 @@ final class Mfa
         }
     }
 
+    // Reconstruct a cryptographically independent pending-cookie value
+    // only for an exact anonymous cookie + exact submitted CSRF. The
+    // original anonymous session is still revoked at successful sign-in.
+    // The derived token never appears in SQLite (only its SHA-256 hash).
+    public function pendingToken(string $anonymous, string $csrf): ?string
+    {
+        if (preg_match('/\A[a-f0-9]{64}\z/D',$anonymous)!==1
+            ||preg_match('/\A[a-f0-9]{64}\z/D',$csrf)!==1) return null;
+        $key=hash_hmac('sha256','vps-control/login-pending-key/v1',$this->key,true);
+        return hash_hmac('sha256',"vps-control/login-pending/v1\0".$anonymous."\0".$csrf,$key);
+    }
+
     public function begin(int $administrator, string $tokenHash): void
     {
         $secret = $this->factor($administrator) === null
