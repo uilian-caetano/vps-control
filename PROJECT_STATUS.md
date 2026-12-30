@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Partida isolada do daemon SFTP — build 000282
+
+281 SHA 69b026d44665e43b4d98e88d4c9902b5917c23b9 aprovada nos sete fluxos disparados; jobs systemd 163579670768 e 163579699142 provaram identidades mínimas, senha/chave, revogação, isolamento e rollback real, SSH administrativo preservado. Instalação automática às 18h36 BRT confirmada no painel autenticado e healthz/login281/teste HTTPS 200. 282 integra geração pura de ativos a partir do registro canônico e testa partida no namespace privado de montagem, verificando ausência de propagação compartilhada, binds com flags somente leitura, correspondência exata dos inodes e credenciais projetadas em tmpfs; falha de startup sem projeção de senha deve recusar listener e preservar os hashes canônicos. Executor apenas da unidade sintética descartável sem rede externa. Sete novos testes puros; CI real pendente. Nenhum alias ou senha real foi alterado. Próximo: integrar registro de nomes por geração e recuperação transacional ao runtime real antes de liberar a interface.
+
 ## Projeção mínima de identidade do SFTP — build 000281
 
 280 SHA d962f4400dc346cc2ce3dcf5ad16d999e43cea41 aprovada nos seis fluxos disparados. Jobs systemd 163572899076 e 163572938791 comprovaram /tmp noexec, NSS/UID/GID, senha e chave reais, upload/download, chroot, revogação e retorno ao nome canônico; SSH administrativo preservado. Instalação automática 18h20 BRT confirmada em painel autenticado e healthz/login280/teste HTTPS 200. 281 restringe a projeção de identidade ao root, sshd e sites selecionados, sem dados de outras contas/grupos; shadow/gshadow sintéticos bloqueados sem leitura de hash Unix, prova de conta bloqueada e não expirada via consultas de status. Fixture descartável prova ausência do nome canônico/usuário externo, identidade, política e autenticação; sem alteração do serviço real. Cinco testes puros novos; CI pendente.

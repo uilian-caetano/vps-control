@@ -10,7 +10,10 @@ from site_sftp_plan import ROOT,KEYS,HOSTKEY,public_key
 from site_sftp_auth_policy import pam_config,PAM_SERVICE
 from site_sftp_login_names import allocate,candidate_config
 from site_sftp_password_pam import admin_snapshot,package_proof
-from site_sftp_identity_projection import project,account_current
+from site_sftp_identity_projection import account_current
+from site_sftp_alias_assets import assets,names_record
+from site_sftp_mixed_inventory import entry,render
+from site_sftp_private_namespace import VOLATILE
 from site_hosting_transaction import require
 
 PORT=2227
@@ -79,12 +82,21 @@ def configure(sites,entries,names,hashed):
     locked={site.user for site,_,_ in selected if account_current(site.user,run("/usr/bin/passwd","-S",site.user),run("/usr/bin/chage","-l",site.user))}
     passwd=[tuple(row) for row in pwd.getpwall()]
     groups=[(row.gr_name,row.gr_passwd,row.gr_gid,tuple(row.gr_mem)) for row in grp.getgrall()]
-    projected=project(selected,names,passwd,groups,locked,day=int(time.time())//86400)
-    outputs={PROJECTION/name:(body,0o600 if name in ("shadow","gshadow") else 0o644) for name,body in projected.items()}
-    outputs.update({CONFIG/"sshd_config":(candidate_config(entries,names,port=PORT),0o600),
-                    CONFIG/"passwords":("".join(name+":"+value+"\n" for name,value in sorted(hashed.items())),0o600)})
+    methods={site.slug:method for site,method in entries}
+    records=[entry(site,uid,gid,methods[site.slug],hashed[site.user] if methods[site.slug]=="password" else (Path(KEYS)/site.user).read_text().strip())
+             for site,uid,gid in selected]
+    record=names_record(records,names)
+    projected,_=assets(records,hashed,record,passwd,groups,locked,day=int(time.time())//86400,port=PORT)
+    disk=render(records,hashed)
+    outputs={((VOLATILE if name=="passwords" else PROJECTION)/name):(body.decode("ascii"),mode)
+             for name,(body,mode) in projected.items()}
+    outputs[CONFIG/"sshd_config"]=(disk["config"],0o600)
+    for path in (CONFIG/"passwords",VOLATILE/"passwords"):
+        path.unlink(missing_ok=True)
+    if "passwords" in disk:outputs[CONFIG/"passwords"]=(disk["passwords"],0o600)
     for file,(body,mode) in outputs.items():
         file.unlink(missing_ok=True);fixed(file,body,mode)
+
 
 def client(name,known,commands,*,key=None,password=None,askpass=None,success=True,shell=False):
     opts=["-o","ConnectTimeout=5","-o","ConnectionAttempts=1","-o","StrictHostKeyChecking=yes",
@@ -104,12 +116,12 @@ def smoke():
     require(os.environ.get("VPS_CONTROL_CI_DISPOSABLE")=="1" and os.geteuid()==0 and Path("/.dockerenv").is_file()
             and Path("/proc/1/comm").read_text().strip()=="systemd" and {p.name for p in Path("/sys/class/net").iterdir()}=={"lo"},
             "somente fixture systemd sem rede externa")
-    require(not any(os.path.lexists(x) for x in (CONFIG,CHROOT,POLICY,UNIT_PATH,PROJECTION)),"recursos da fixture ocupados")
+    require(not any(os.path.lexists(x) for x in (CONFIG,CHROOT,POLICY,UNIT_PATH,PROJECTION,VOLATILE)),"recursos da fixture ocupados")
     package_proof()
     a=SiteSpec("aliasalpha","aliasalpha.test",local=True);b=SiteSpec("aliasbeta","aliasbeta.test",local=True);created=[];redactions=[]
     require(not {a.user,b.user,"aliasalpha","aliasbeta"}&{p.pw_name for p in pwd.getpwall()},"nome sintético já existe")
     try:
-        PROJECTION.mkdir(mode=0o700);CONFIG.mkdir(mode=0o755);CONFIG.chmod(0o755)
+        PROJECTION.mkdir(mode=0o700);VOLATILE.mkdir(mode=0o700);CONFIG.mkdir(mode=0o755);CONFIG.chmod(0o755)
         Path(KEYS).mkdir(mode=0o755);Path(KEYS).chmod(0o755)
         CHROOT.mkdir(parents=True,mode=0o755);CHROOT.chmod(0o755)
         Path("/run/sshd").mkdir(mode=0o755,exist_ok=True)
@@ -128,9 +140,8 @@ def smoke():
         nss=[line.split(":")[0]+": files" if line.split(":")[0] in ("passwd","group","shadow","gshadow") else line for line in nss]
         fixed(PROJECTION/"nsswitch.conf","\n".join(nss)+"\n",0o644)
         fixed(UNIT_PATH,"[Unit]\nDescription=Disposable SFTP friendly names\n[Service]\nType=simple\nUMask=0077\nRuntimeDirectory=vps-control-sftp\nRuntimeDirectoryMode=0755\n"
-              "BindReadOnlyPaths="+str(PROJECTION/"passwd")+":/etc/passwd "+str(PROJECTION/"shadow")+":/etc/shadow "+str(PROJECTION/"group")+":/etc/group "+str(PROJECTION/"gshadow")+":/etc/gshadow "+str(PROJECTION/"nsswitch.conf")+":/etc/nsswitch.conf\n"
-              "ExecStartPre=/usr/sbin/sshd -t -f "+str(CONFIG/"sshd_config")+"\n"
-              "ExecStart=/usr/sbin/sshd -D -e -f "+str(CONFIG/"sshd_config")+"\n",0o644)
+              "PrivateMounts=yes\nEnvironment=VPS_CONTROL_CI_DISPOSABLE=1\n"
+              "ExecStart=/usr/bin/python3 -I -B /opt/vps-control-panel/installer/debian/site_sftp_private_namespace.py\n",0o644)
         run("/usr/bin/systemctl","daemon-reload")
         with tempfile.TemporaryDirectory(prefix="cdns-short-login-") as directory:
             tmp=Path(directory);key=tmp/"key";known=tmp/"known"
@@ -149,8 +160,9 @@ def smoke():
             entries=[(a,"password"),(b,"key")]
             names=allocate(sites,{p.pw_name for p in pwd.getpwall()})
             require(names[a.slug][3]=="aliasalpha" and names[b.slug][3]=="aliasbeta","aliases não alocados")
-            configure(sites,entries,names,{"aliasalpha":hashed})
+            configure(sites,entries,names,{a.user:hashed})
             pid=startup()
+            require((CONFIG/"passwords").read_text()==a.user+":"+hashed+"\n","credencial canônica alterada pelo namespace")
             for site,uid,gid in sites:
                 name=names[site.slug][3]
                 row=getent(pid,"passwd",name).split(":")
@@ -172,6 +184,18 @@ def smoke():
             require(not (tmp/"cross").exists(),"acesso cruzado confirmado")
             client("aliasbeta",known,"",key=key,shell=True,success=False)
             controller("stop")
+            # A password projection missing at startup must NOT fall back to
+            # host/canonical NSS or auth. This is a synthetic failed startup.
+            (VOLATILE/"passwords").unlink()
+            controller("start",success=None)
+            deadline=time.monotonic()+8
+            while run("/usr/bin/systemctl","is-active",UNIT,success=None).strip() not in ("failed","inactive"):
+                require(time.monotonic()<deadline,"daemon iniciou sem projeção de senha")
+                time.sleep(.15)
+            require(not run("/usr/bin/ss","-H","-ltn","sport = :"+str(PORT)).strip(),"listener sem projeção")
+            controller("stop",success=None)
+            require((CONFIG/"passwords").read_text()==a.user+":"+hashed+"\n","senha canônica mudou em falha de partida")
+            print("OK missing volatile credential refused before listener, canonical credential preserved.",flush=True)
             # Revogar A sem tocar em arquivos nem em B.
             only_b={b.slug:names[b.slug]}
             configure(sites,[(b,"key")],only_b,{})
@@ -197,7 +221,7 @@ def smoke():
         controller("stop",success=None)
         if UNIT_PATH.exists():UNIT_PATH.unlink();run("/usr/bin/systemctl","daemon-reload")
         if POLICY.exists():POLICY.unlink()
-        for path in (CONFIG,CHROOT,PROJECTION):
+        for path in (CONFIG,CHROOT,PROJECTION,VOLATILE):
             if path.exists():shutil.rmtree(path)
         for site in reversed(created):run("/usr/sbin/userdel",site.user)
 
