@@ -32,8 +32,9 @@ def encrypted_proof(fd,expected,cipher_limit,*,deadline=None):
     os.lseek(fd,0,os.SEEK_SET)
     return proof(i)
 
-def staged_restore(identity,job,admitted,*,site_ids,ring,keyid,boundary,cipher_fd,expected,app=APP):
+def staged_restore(identity,job,admitted,*,site_ids,ring,keyid,boundary,cipher_fd,expected,app=APP,guard=None):
     require(os.geteuid()==0 and callable(boundary),'restauração exige coordenador root')
+    if guard is not None:guard({})
     validate(identity,job,admitted)
     require(type(expected) is dict and set(expected)=={'site','archive_id','cipher_sha256','manifest_sha256','files','bytes'}
             and expected['site']==identity and all(type(expected[k]) is str and HASH.fullmatch(expected[k]) for k in ('archive_id','cipher_sha256','manifest_sha256'))
@@ -55,6 +56,7 @@ def staged_restore(identity,job,admitted,*,site_ids,ring,keyid,boundary,cipher_f
         return deadline
     def cipher(mode,output):
         remaining();require_only_uid_process(cipher_ids[0]);require(boundary(None) is True,'fronteira reservada perdeu prova')
+        if guard is not None:guard({})
         key=ring.open_verified(identity,keyid);reader=None;proc=None
         try:
             reader=os.open('/proc/self/fd/'+str(cipher_fd),os.O_RDONLY|os.O_CLOEXEC)
@@ -63,7 +65,7 @@ def staged_restore(identity,job,admitted,*,site_ids,ring,keyid,boundary,cipher_f
         finally:
             os.close(key)
             if reader is not None:os.close(reader)
-        try:poll_child(proc,cipher_ids[0],deadline=remaining())
+        try:poll_child(proc,cipher_ids[0],deadline=remaining(),guard=guard)
         finally:terminate(proc)
     decoded=None;gate_r=gate_w=None;proc=None
     try:
@@ -77,6 +79,7 @@ def staged_restore(identity,job,admitted,*,site_ids,ring,keyid,boundary,cipher_f
         os.lseek(decoded,0,os.SEEK_SET)
         require(encrypted_proof(cipher_fd,expected['cipher_sha256'],cipher_limit,deadline=deadline)==reference,'arquivo cifrado mudou')
         require(boundary(None) is True,'fronteira reservada perdeu prova')
+        if guard is not None:guard({})
         gate_r,gate_w=os.pipe()
         proc=spawn(site_ids,(decoded,gate_r),[PYTHON,'-I','-B',worker,identity_raw,job,str(admitted),expected['manifest_sha256'],str(info.st_dev),str(info.st_ino)],
                    limit=plain_limit,stdout=subprocess.PIPE)
@@ -84,8 +87,9 @@ def staged_restore(identity,job,admitted,*,site_ids,ring,keyid,boundary,cipher_f
         wait_ready(proc.stdout.fileno(),min(remaining(),time.monotonic()+15))
         process=(proc.pid,process_start(Path('/proc')/str(proc.pid)))
         require(boundary(process) is True,'UID de restauração inconclusivo')
+        if guard is not None:guard({proc.pid:site_ids[0]})
         require(os.write(gate_w,b'1')==1,'prova de restauração interrompida')
-        poll_child(proc,site_ids[0],deadline=remaining())
+        poll_child(proc,site_ids[0],deadline=remaining(),guard=guard)
         proof=receipt(proc.stdout.fileno())
         require(proof=={'files':expected['files'],'total_bytes':expected['bytes'],'manifest_sha256':expected['manifest_sha256']}
                 and boundary(None) is True,'recibo de restauração divergente')

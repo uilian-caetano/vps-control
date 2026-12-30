@@ -2,7 +2,7 @@
 Never run on a host, a customer's data or a connected VPS.
 The disposable test verifies specific service boundaries, not the full panel.
 """
-import json,os,pwd,shutil,stat,subprocess,sys,time
+import json,os,pwd,shutil,sqlite3,stat,subprocess,sys,time
 from pathlib import Path
 BASE=Path(__file__).resolve().parents[2]
 APP=Path("/opt/vps-control-panel")
@@ -139,8 +139,48 @@ def backup_cgroup():
                 and not any(stage.iterdir()),"unexpected parent staging contents")
     print("OK backup fixture namespace removed after service exits; no actual site backup or change to host swap.",flush=True)
 
+def backup_transaction():
+    # Reuse the exact dedicated unit name, now with the actual reserved-site
+    # operation and narrow CAP_KILL for cross-UID cancellation. Only this
+    # network-none disposable fixture is affected.
+    unit="vps-control-site-backup-worker.service"
+    from site_specs import SiteSpec
+    from site_backup_keyring import CIPHER
+    spec=SiteSpec("backupfixture","backupfixture.test",local=True)
+    for user in (spec.user,CIPHER):
+        run("/usr/sbin/useradd","--system","--user-group","--no-create-home","--shell","/usr/sbin/nologin",user)
+    site=pwd.getpwnam(spec.user)
+    source=Path(spec.root).parent
+    require(not os.path.lexists(source),"fixture site occupied")
+    source.mkdir(parents=True,mode=0o700)
+    for p in (source,source/"public",source/"data"):
+        if p!=source:p.mkdir(mode=0o700)
+        os.chown(p,site.pw_uid,site.pw_gid);p.chmod(0o700)
+    payload=source/"public/index.php";payload.write_text("synthetic reserved-site backup")
+    db=source/"data/fixture.sqlite3"
+    with sqlite3.connect(db) as conn:
+        conn.execute("CREATE TABLE fixture(x INTEGER)");conn.execute("INSERT INTO fixture VALUES(42)")
+    for p in (payload,db):
+        os.chown(p,site.pw_uid,site.pw_gid);p.chmod(0o600)
+    root=Path("/var/lib/cdns-backup-fixture")
+    for p in (root,root/"keys",root/"store",root/"store/jobs",root/"store/archives"):p.mkdir(mode=0o700)
+    for name in ("src/bin/site-backup-cipher.php","src/app/SiteBackupCipher.php","tests/integration/site_backup_systemd_transaction_smoke.py"):
+        dest=APP/name if not name.startswith("tests/") else APP/"tests/site_backup_systemd_transaction_smoke.py"
+        fixed(dest,(BASE/name).read_text())
+    old=(BASE/"tests/integration/vps-control-site-backup-worker.fixture.service").read_text()
+    path=Path("/etc/systemd/system")/unit
+    require(path.read_text()==old,"synthetic fixture unit changed")
+    next_unit=old.replace("site_backup_cgroup_smoke.py","site_backup_systemd_transaction_smoke.py").replace("TimeoutStartSec=45","TimeoutStartSec=210").replace("CAP_DAC_OVERRIDE","CAP_DAC_OVERRIDE CAP_KILL")
+    next_unit+="ReadWritePaths=/var/lib/cdns-backup-fixture\n"
+    path.write_text(next_unit);run("/usr/bin/systemd-analyze","verify",str(path));run("/usr/bin/systemctl","daemon-reload")
+    try:run("/usr/bin/systemctl","start",unit,timeout=205)
+    finally:print(run("/usr/bin/journalctl","--no-pager","-n","45","-u",unit,timeout=10,success=None).stdout,flush=True)
+    require(not any(line.split()[4]=="/run/vps-control-site-backup" for line in Path("/proc/self/mountinfo").read_text().splitlines()),
+            "private backup mount escaped")
+    print("OK dedicated journaled synthetic site backup and restored candidate; no live or provider mutation.",flush=True)
+
 def main():
     ensure_disposable();copy_code()
     sys.path.insert(0,str(APP/"installer/debian"))
-    firewall();maria();backup_cgroup()
+    firewall();maria();backup_cgroup();backup_transaction()
 if __name__=="__main__":main()

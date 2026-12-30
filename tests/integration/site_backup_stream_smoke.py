@@ -147,7 +147,8 @@ def smoke():
                         require(slug==spec.slug and fingerprint==source_proof['fingerprint'],'wrong fixture identity')
                         require_only_uid_process(site.pw_uid,worker)
                         return source_proof
-                    def material(slug,fingerprint,admitted,pair):
+                    def material(slug,fingerprint,admitted,pair,*,dedicated=False):
+                        require(not dedicated,'legacy fixture requires legacy mode')
                         require(pair==releases and ring.inspect(identity)==keyid and not any(ROOT.iterdir()),'fixture boundary differs')
                         return {'site':identity,'release':backup_digest(pair),'services':backup_digest(protected),
                                 'source':backup_digest(reserved(slug,fingerprint)),'key_id':keyid,

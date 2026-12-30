@@ -42,3 +42,18 @@ class Tests(unittest.TestCase):
             self.assertEqual(target.read_bytes(),b'prior')
             self.assertEqual(runtime.candidate.read_bytes(),b'candidate')
 if __name__=='__main__':unittest.main()
+
+class DedicatedContextTests(unittest.TestCase):
+    def test_stable_policy_reproof_each_invocation(self):
+        m=1024*1024
+        with patch.object(maintenance,'prove_cgroup',side_effect=[{'maximum':256*m,'current':5*m},{'maximum':256*m,'current':8*m}]), patch.object(maintenance,'stage_identity',side_effect=[(1,2),(3,4)]):
+            a,ai=maintenance.dedicated_context(m)
+            b,bi=maintenance.dedicated_context(m)
+            self.assertEqual(a,b)
+            self.assertNotEqual(ai,bi)
+
+    def test_refuses_insufficient_memory_before_stage(self):
+        m=1024*1024
+        with patch.object(maintenance,'prove_cgroup',return_value={'maximum':128*m,'current':120*m}),patch.object(maintenance,'stage_identity') as mount:
+            with self.assertRaises(TransactionError):maintenance.dedicated_context(m)
+            mount.assert_not_called()

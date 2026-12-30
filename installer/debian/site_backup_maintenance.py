@@ -9,7 +9,8 @@ from pathlib import Path
 from site_backup_child import APP,PYTHON,spawn,terminate,trusted_entry
 from site_backup_keyring import system_keyring,cipher_account
 from site_backup_quiescence import reserved_boundary,require_only_uid_process
-from site_backup_pipeline import capture,admission,poll_child
+from site_backup_pipeline import capture,admission,poll_child,limits
+from site_backup_cgroup import prove as prove_cgroup,stage_identity,admit as admit_cgroup,plan_policy,check_children
 from site_backup_stream_worker import ROOT as STAGE
 from site_backup_transaction import backup,digest,plan,JOB as COMPACT
 from site_hosting_transaction import require,directory,journal,sync_directory
@@ -56,16 +57,28 @@ def stage_storage():
 def free(path):
     info=os.statvfs(path);return info.f_bavail*info.f_frsize
 
-def material(slug,fingerprint,admitted,pair):
+def dedicated_context(admitted):
+    proof=prove_cgroup()
+    plain,_=limits(admitted)
+    admit_cgroup(admitted,plain,proof)
+    identity=stage_identity()
+    return plan_policy(proof),identity
+
+def material(slug,fingerprint,admitted,pair,*,dedicated=False):
     require(pair==compatible_pair(MINIMUM),'releases de backup divergentes')
     source=reserved_boundary(slug,fingerprint);ident=source['site']
     ring=system_keyring(ident);keyid=ring.inspect(ident)
     cipher_ids=cipher_account(ident);require_only_uid_process(cipher_ids[0])
-    destination=private_storage();stage_storage()
+    destination=private_storage()
+    if dedicated:
+        policy, _=dedicated_context(admitted)
+        release=digest({'pair':pair,'confinement':policy})
+    else:
+        stage_storage();release=digest(pair)
     workers,limits,optional=hosting_capacity_inventory(read_ips())
     require(pressure()<1.0,'pressão de memória exige aguardar')
     admission(admitted,available_memory(),free(STAGE),free(ARCHIVES),workers=workers,python_mib=sum(limits),optional_mib=optional.total)
-    return {'site':ident,'release':digest(pair),'services':digest(service_proof()),
+    return {'site':ident,'release':release,'services':digest(service_proof()),
             'source':digest(source),'key_id':keyid,'destination':destination,
             'admitted_bytes':admitted,'dedicated_cipher_uid':cipher_ids[0]},source,ring
 
@@ -101,12 +114,15 @@ def cipher_hash(path,expected):
         return h.hexdigest()
     finally:os.close(fd)
 class Runtime:
-    def __init__(self,slug,fingerprint,admitted,job,pair):
+    def __init__(self,slug,fingerprint,admitted,job,pair,*,dedicated=False):
         self.slug=slug;self.fingerprint=fingerprint;self.admitted=admitted;self.job=job;self.pair=pair
+        self.dedicated=dedicated;self.mount_identity=None;self.policy=None
         self.folder=check_history(job);self.candidate=self.folder/'candidate.enc';self.stage=STAGE/job/'snapshot'
         self.cipher_id=None;self.stage_id=None;self.parent_id=None;self.ring=None;self.expected=None
     def preflight(self):
-        self.expected,self.source,self.ring=material(self.slug,self.fingerprint,self.admitted,self.pair)
+        self.expected,self.source,self.ring=material(self.slug,self.fingerprint,self.admitted,self.pair,dedicated=self.dedicated)
+        if self.dedicated:
+            self.policy,self.mount_identity=dedicated_context(self.admitted)
         user=pwd.getpwnam('vps-site-'+self.slug);require(user.pw_uid==self.expected['site']['uid'],'UID divergente')
         self.site_ids=(user.pw_uid,user.pw_gid)
         return self.expected
@@ -114,7 +130,17 @@ class Runtime:
         if initial:
             self.folder.mkdir(mode=0o700);sync_directory(HISTORY)
         journal(self.folder/'transaction.json',row,initial=initial)
+    def confinement(self,children):
+        require(self.dedicated and self.policy is not None and self.mount_identity is not None,
+                'isolamento de backup não comprovado')
+        current=check_children(children)
+        require(plan_policy(current)==self.policy and stage_identity(empty=False)==self.mount_identity,
+                'isolamento de backup mudou')
+        return True
     def boundary(self,expected,worker=None):
+        if self.dedicated:
+            require(self.mount_identity is not None and stage_identity(empty=False)==self.mount_identity,
+                    'mount de backup mudou')
         return (digest(reserved_boundary(self.slug,self.fingerprint,worker=worker))==expected['source']
                 and digest(service_proof())==expected['services'])
     def quiesce(self,expected):return self.boundary(expected)
@@ -122,7 +148,7 @@ class Runtime:
     def resume(self,expected):return self.boundary(expected)
     def services_restored(self,expected):return self.boundary(expected)
     def capture_encrypt(self,expected,job):
-        require(job==self.job and plan(material(self.slug,self.fingerprint,self.admitted,self.pair)[0])==expected,'plano de backup mudou')
+        require(job==self.job and plan(material(self.slug,self.fingerprint,self.admitted,self.pair,dedicated=self.dedicated)[0])==expected,'plano de backup mudou')
         self.stage.parent.mkdir(mode=0o711);self.stage.parent.chmod(0o711)
         self.parent_id=exact_folder(self.stage.parent,0o711)
         self.stage.mkdir(mode=0o700);os.chown(self.stage,*self.site_ids)
@@ -133,7 +159,8 @@ class Runtime:
             require(self.cipher_id==(os.fstat(fd).st_dev,os.fstat(fd).st_ino),'candidato mudou')
             journal(self.folder/'assets.json',{'stage':self.stage_id,'parent':self.parent_id,'cipher':self.cipher_id},initial=True)
             return capture(expected['site'],job,self.admitted,site_ids=self.site_ids,ring=self.ring,keyid=expected['key_id'],
-                           boundary=lambda worker:self.boundary(expected,worker),cipher_fd=fd,app=APP)
+                           boundary=lambda worker:self.boundary(expected,worker),cipher_fd=fd,app=APP,
+                           guard=self.confinement if self.dedicated else None,deadline=time.monotonic()+120)
         finally:os.close(fd)
     def verify_candidate(self,expected,proof):
         return self.cipher_id is not None and private_storage()==expected['destination'] and cipher_hash(self.candidate,self.cipher_id)==proof['cipher_sha256']
@@ -145,8 +172,9 @@ class Runtime:
                 'staging exige revisão')
         no_nested_mounts(self.stage.parent,Path('/proc/self/mountinfo').read_text())
         worker=trusted_entry(APP,'installer/debian/site_backup_cleanup_worker.py')
+        if self.dedicated:self.confinement({})
         proc=spawn(self.site_ids,(),[PYTHON,'-I','-B',worker,json.dumps(expected['site'],separators=(',',':')),job,*map(str,self.stage_id)],limit=1024*1024)
-        try:poll_child(proc,self.site_ids[0],deadline=time.monotonic()+60)
+        try:poll_child(proc,self.site_ids[0],deadline=time.monotonic()+45,guard=self.confinement if self.dedicated else None)
         finally:terminate(proc)
         require(exact_folder(self.stage,0o700,self.site_ids[0])==self.stage_id and not any(self.stage.iterdir()),'staging não retirado')
         self.stage.rmdir();require(exact_folder(self.stage.parent,0o711)==self.parent_id,'pasta de estágio divergente')
@@ -172,13 +200,13 @@ class Runtime:
         require(self.cipher_id is not None and file_identity(self.candidate)==self.cipher_id,'candidato exige revisão')
         if proof is not None:require(self.verify_candidate(expected,proof),'hash de candidato divergente')
         self.candidate.unlink();sync_directory(self.folder);return True
-def backup_plan(slug,fingerprint,admitted,job):
+def backup_plan(slug,fingerprint,admitted,job,*,dedicated=False):
     require(JOB.fullmatch(job),'job inválido')
     def action(pair):
-        check_history(job.replace('-',''));state,_,_=material(slug,fingerprint,admitted,pair)
+        check_history(job.replace('-',''));state,_,_=material(slug,fingerprint,admitted,pair,dedicated=dedicated)
         return {'site':slug,'admitted_bytes':admitted,'approval':digest(plan(state))}
     return locked(job,action)
-def backup_apply(slug,fingerprint,admitted,job,approved,*,confirmed=False,snapshot=False):
+def backup_apply(slug,fingerprint,admitted,job,approved,*,confirmed=False,snapshot=False,dedicated=False):
     require(confirmed is True and snapshot is True and JOB.fullmatch(job) and SHA.fullmatch(approved),'confirmação de backup obrigatória')
-    return locked(job,lambda pair:backup(Runtime(slug,fingerprint,admitted,job.replace('-',''),pair),
+    return locked(job,lambda pair:backup(Runtime(slug,fingerprint,admitted,job.replace('-',''),pair,dedicated=dedicated),
                                         job.replace('-',''),approved,confirmed=True),mutating=True)

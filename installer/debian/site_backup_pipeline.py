@@ -38,24 +38,31 @@ def admission(admitted,available_kib,run_free,archive_free,*,workers,python_mib,
 def wait_ready(fd,deadline):
     require(select.select([fd],[],[],max(0,deadline-time.monotonic()))[0] and os.read(fd,6)==b'ready\n',
             'produtor de backup não iniciou')
-def poll_child(process,uid,*,deadline):
+def poll_child(process,uid,*,deadline,guard=None):
     # Poll exact UID while child alive, then independently prove idle. A
     # disappearing process is allowed only once its own exit is observed.
     if process.poll() is not None:
-        require(process.returncode==0,'filho de backup recusou operação');require_only_uid_process(uid);return
+        require(process.returncode==0,'filho de backup recusou operação');require_only_uid_process(uid)
+        if guard is not None:guard({})
+        return
     try:identity=(process.pid,process_start(Path('/proc')/str(process.pid)))
     except FileNotFoundError:
-        require(process.poll()==0,'filho de backup não comprovado');require_only_uid_process(uid);return
+        require(process.poll()==0,'filho de backup não comprovado');require_only_uid_process(uid)
+        if guard is not None:guard({})
+        return
     while process.poll() is None:
         require(time.monotonic()<deadline,'prazo de backup excedido')
-        try:require_only_uid_process(uid,identity)
+        try:
+            require_only_uid_process(uid,identity)
+            if guard is not None:guard({process.pid:uid})
         except (OSError,RuntimeError):
             if process.poll() is None:raise
         time.sleep(.05)
     require(process.returncode==0,'filho de backup recusou operação')
     require_only_uid_process(uid)
+    if guard is not None:guard({})
 
-def poll_pair(a,site_uid,site_proof,b,cipher_uid,cipher_proof,*,deadline):
+def poll_pair(a,site_uid,site_proof,b,cipher_uid,cipher_proof,*,deadline,guard=None):
     # A valid producer and cipher must be the only two relevant UID processes
     # throughout the held gate, not merely after each one finishes.
     pending=[(a,site_uid,site_proof),(b,cipher_uid,cipher_proof)]
@@ -69,6 +76,19 @@ def poll_pair(a,site_uid,site_proof,b,cipher_uid,cipher_proof,*,deadline):
             if proc.poll() is not None:
                 require(proc.returncode==0,'filho de backup recusou operação')
                 require_only_uid_process(uid);pending.remove((proc,uid,proof))
+        if guard is not None:
+            try:guard({proc.pid:uid for proc,uid,_ in pending})
+            except (OSError,RuntimeError):
+                # A child can finish between the Popen poll and cgroup
+                # snapshot. Retry only upon observing that exact child exit
+                # successfully; never tolerate an unexpected running member.
+                completed=0
+                for proc,uid,proof in pending[:]:
+                    if proc.poll() is not None:
+                        require(proc.returncode==0,'filho de backup recusou operação')
+                        require_only_uid_process(uid);pending.remove((proc,uid,proof));completed+=1
+                require(completed>0,'fronteira de processo não comprovada')
+                guard({proc.pid:uid for proc,uid,_ in pending})
         if pending:time.sleep(.05)
     return True
 
@@ -79,12 +99,15 @@ def receipt(fd,*,limit=256):
     require(type(result) is dict,'recibo inválido')
     return result
 
-def capture(identity,job,admitted,*,site_ids,ring,keyid,boundary,cipher_fd,app=APP):
+def capture(identity,job,admitted,*,site_ids,ring,keyid,boundary,cipher_fd,app=APP,guard=None,deadline=None):
     """Produce encrypted candidate and verify manifest under nonroot UID.
     cipher_fd is a root-held exclusive, empty regular file. No output paths
     from web input. boundary(worker=None) must re-prove actual reserved site.
     """
     seal_flags=seals()
+    if deadline is None:deadline=time.monotonic()+120
+    require(deadline>time.monotonic(),'prazo de backup excedido')
+    if guard is not None:guard({})
     require(os.geteuid()==0 and callable(boundary),'backup exige coordenador root')
     validate(identity,job,admitted)
     require(site_ids[0]==identity['uid'] and site_ids[1]>0,'UID do site divergente')
@@ -103,6 +126,8 @@ def capture(identity,job,admitted,*,site_ids,ring,keyid,boundary,cipher_fd,app=A
     gate_r,gate_w=os.pipe();receipt_r,receipt_w=os.pipe();a=b=None;decoded=None
     def call(mode,output):
         require_only_uid_process(cipher_ids[0])
+        require(time.monotonic()<deadline,'prazo de backup excedido')
+        if guard is not None:guard({})
         key=ring.open_verified(identity,keyid);reader=None
         try:
             reader=os.open('/proc/self/fd/'+str(cipher_fd),os.O_RDONLY|os.O_CLOEXEC)
@@ -115,13 +140,14 @@ def capture(identity,job,admitted,*,site_ids,ring,keyid,boundary,cipher_fd,app=A
         finally:
             os.close(key)
             if reader is not None:os.close(reader)
-        try:poll_child(proc,cipher_ids[0],deadline=time.monotonic()+120)
+        try:poll_child(proc,cipher_ids[0],deadline=deadline,guard=guard)
         finally:terminate(proc)
     try:
         a=spawn(site_ids,(gate_r,receipt_w),[PYTHON,'-I','-B',worker,raw,job,str(admitted)],
                 limit=plain_limit,stdout=subprocess.PIPE)
         os.close(gate_r);gate_r=None;os.close(receipt_w);receipt_w=None
-        wait_ready(receipt_r,time.monotonic()+15)
+        wait_ready(receipt_r,min(deadline,time.monotonic()+15))
+        if guard is not None:guard({a.pid:site_ids[0]})
         proof=(a.pid,process_start(Path('/proc')/str(a.pid)))
         require(boundary(proof) is True,'processo de captura inconclusivo')
         key=ring.open_verified(identity,keyid)
@@ -130,9 +156,9 @@ def capture(identity,job,admitted,*,site_ids,ring,keyid,boundary,cipher_fd,app=A
         a.stdout.close()
         cipher_proof=(b.pid,process_start(Path('/proc')/str(b.pid)))
         require_only_uid_process(cipher_ids[0],cipher_proof)
+        if guard is not None:guard({a.pid:site_ids[0],b.pid:cipher_ids[0]})
         require(os.write(gate_w,b'1')==1,'prova de captura interrompida')
-        deadline=time.monotonic()+120
-        poll_pair(a,site_ids[0],proof,b,cipher_ids[0],cipher_proof,deadline=deadline)
+        poll_pair(a,site_ids[0],proof,b,cipher_ids[0],cipher_proof,deadline=deadline,guard=guard)
         recorded=receipt(receipt_r)
         require(set(recorded)=={'files','total_bytes'} and type(recorded['files']) is int and 0<=recorded['files']<=4096
                 and type(recorded['total_bytes']) is int and 0<=recorded['total_bytes']<=admitted,'recibo divergente')
@@ -150,10 +176,12 @@ def capture(identity,job,admitted,*,site_ids,ring,keyid,boundary,cipher_fd,app=A
         fcntl.fcntl(decoded,fcntl.F_ADD_SEALS,seal_flags)
         require(fcntl.fcntl(decoded,fcntl.F_GET_SEALS)==seal_flags,'arquivo decodificado não selado')
         os.lseek(decoded,0,os.SEEK_SET)
+        require(time.monotonic()<deadline,'prazo de backup excedido')
+        if guard is not None:guard({})
         proc=spawn(site_ids,(decoded,),[PYTHON,'-I','-B',verify,raw],limit=plain_limit,stdout=subprocess.PIPE)
         try:
             # Fixed verifier writes at most 256 bytes; wait before bounded read.
-            poll_child(proc,site_ids[0],deadline=time.monotonic()+120)
+            poll_child(proc,site_ids[0],deadline=deadline,guard=guard)
             result=receipt(proc.stdout.fileno())
         finally:terminate(proc);proc.stdout.close()
         require(set(result)=={'files','total_bytes','manifest_sha256'} and
@@ -162,6 +190,7 @@ def capture(identity,job,admitted,*,site_ids,ring,keyid,boundary,cipher_fd,app=A
         # Ciphertext is the only archive read by the privileged orchestrator.
         os.lseek(cipher_fd,0,os.SEEK_SET);h=hashlib.sha256();count=0
         while True:
+            require(time.monotonic()<deadline,'prazo de backup excedido')
             chunk=os.read(cipher_fd,65536)
             if not chunk:break
             count+=len(chunk);require(count<=current.st_size,'candidato cifrado mudou')
