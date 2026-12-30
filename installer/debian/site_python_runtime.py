@@ -175,15 +175,15 @@ class SocketRuntime:
         require(os.geteuid()==0 and Path('/proc/1/comm').read_text().strip()=='systemd','root/systemd obrigatorio')
         from provision_site_account import read_manifest,manifest_path,verify
         from site_publication_inventory import load
-        from activate_hosting_site import read_ips,hosting_budget
+        from activate_hosting_site import read_ips,hosting_capacity_budget
         from hosting_runtime import mixed_capacity,available_memory
         current,state,_=load(target.site.slug);require(current==target and state=='reserved','inventario Python divergente')
         app=app_for(target);account=read_manifest(manifest_path(app.site.slug));verify(app.site,account)
         directory(PREPARATION,private=True)
         require(read_record(PREPARATION/(app.site.slug+".json"))==preparation_record(target,"prepared"),"preparo Python nao comprovado")
         verify_app(app,account['uid']);clean_boundary(target,unit_dir=unit_dir)
-        workers,limits=hosting_budget(read_ips())
-        mixed_capacity(available_memory(),workers,[*limits,app.memory])
+        workers,limits,optional=hosting_capacity_budget(read_ips())
+        mixed_capacity(available_memory(),workers,[*limits,app.memory],optional_mib=optional)
 
     def start(self,app,definitions,unit_dir):
         from deploy_python import probe

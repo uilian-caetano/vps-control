@@ -235,9 +235,21 @@ def hosting_budget(ips,*,pool_dir=Path("/etc/php/8.4/fpm/pool.d"),state=STATE):
         return php_workers,python_limits
 
 
+def hosting_capacity_budget(ips,*,pool_dir=Path("/etc/php/8.4/fpm/pool.d"),state=STATE):
+    """Single verified DB snapshot with managed optional resource reservations."""
+    from site_python_runtime import configured_budget
+    from site_optional_database_inventory import managed_reservations
+    inventory.safe_database(inventory.DATABASE)
+    with closing(inventory.connect(inventory.DATABASE,True)) as db:
+        db.execute("BEGIN")
+        python_limits=configured_budget(db)
+        php_workers=pool_budget(db,ips,pool_dir=pool_dir,state=state,python_verified=True)
+        return php_workers,python_limits,managed_reservations(db)
+
+
 def select_workers(ips):
-    workers,limits=hosting_budget(ips)
-    return admission_profile(available_memory(),workers,prefer_light=total_memory()<=1024*1024,python_limits=limits)
+    workers,limits,optional=hosting_capacity_budget(ips)
+    return admission_profile(available_memory(),workers,prefer_light=total_memory()<=1024*1024,python_limits=limits,optional_mib=optional)
 
 
 def enable(slug,*,expected_fingerprint=None):
@@ -265,8 +277,8 @@ def enable(slug,*,expected_fingerprint=None):
             services()
             syntax()
             runtime_conflicts(site, names)
-            current,python_limits=hosting_budget(ips)
-            mixed_capacity(available_memory(),current+workers,python_limits)
+            current,python_limits,optional=hosting_capacity_budget(ips)
+            mixed_capacity(available_memory(),current+workers,python_limits,optional_mib=optional)
             require(plan(site, names, read_ips(), dns_answers(site, names), occupied,workers=workers) == candidate,
                     "DNS ou IP aprovado alterado")
 

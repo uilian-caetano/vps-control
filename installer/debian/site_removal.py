@@ -208,6 +208,10 @@ def remove_site(slug,fingerprint,job,*,public=True,expected_domain=None,resume=F
             require(expected_domain is None or expected_domain==site.domain,"dominio principal nao confirmado")
             pub=PublicationJournal(target).read()
             require(publication_removable(pub,state,site.local,python=python),"publicacao pendente ou incerta")
+            # Optional database records are checked before any HTTP, TLS,
+            # DNS, files or account mutation. Never discard a tenant cache implicitly.
+            from site_optional_database_inventory import require_unassigned
+            phase("inventory");require_unassigned(slug)
             phase("sftp")
             if python:
                 from site_sftp_identity import require_revoked

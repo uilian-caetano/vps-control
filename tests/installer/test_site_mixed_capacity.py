@@ -4,6 +4,12 @@ sys.path.insert(0,str(Path(__file__).resolve().parents[2]/'installer/debian'))
 from hosting_runtime import mixed_capacity,worker_capacity,admission_profile,CapacityError
 
 class MixedCapacityTests(unittest.TestCase):
+    def test_optional_cache_is_charged_in_addition_to_runtime(self):
+        mixed_capacity(704*1024,2,[192],optional_mib=64)
+        with self.assertRaises(CapacityError):mixed_capacity(703*1024,2,[192],optional_mib=64)
+        with self.assertRaises(CapacityError):admission_profile(704*1024,2,python_limits=[192],optional_mib=64)
+        with self.assertRaises(RuntimeError):mixed_capacity(704*1024,2,[192],optional_mib=-1)
+
     def test_charge_configured_maxima(self):
         mixed_capacity(640*1024,2,[192])
         with self.assertRaises(CapacityError):mixed_capacity(639*1024,2,[192])

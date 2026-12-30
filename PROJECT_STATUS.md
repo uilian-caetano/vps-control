@@ -1,5 +1,11 @@
 # Estado do projeto
 
+## Ciclo Redis por site e orçamento misto - build 000213
+
+212 SHA 8760d6932b64e0f8b2c20cdf004392df93901ad3, quatro PR e quatro push CI success, ativa confirmada em 29/12 23h40 por login, healthz e teste HTTPS 200. A interface de fuso espera verificacao e confirmacao pessoal; nenhuma mudanca real feita.
+
+213 prepara ciclo Redis root sem rota: cache volatil por UID, socket privado, config nao secreta em diretorio separado /etc/vps-control-redis, unidade limitada e global mascarada, prova PING/SET/GET/DEL e recusa administrativa. Diario privado e rollback dos recursos exatos; desativacao explicita sem apagar dados de sites, estado incerto exige revisao. Adaptador de plano/confirmacao revalida capacidade, pressao, inventario/locks, release compativel e orcamento apos operacao. Admissoes PHP/Python e ensaio passam a somar reservas opcionais comprovadas; legado sem artefatos gerenciados conserva orcamento, divergencia bloqueia. Remocao verifica cache antes de alterar recursos. Nenhuma ativacao na VPS; falta ensaio systemd QA e interface, MariaDB separado.
+
 ## Configuração do fuso pelo painel e inventário Redis - build 000212
 
 211 SHA 87157d2f0fbed9cad8ae533f58f674c529801fbc, quatro PR e tres push CI success, ativa 29/12 23h25, login HTTPS, healthz e teste HTTPS 200. Nenhum fuso alterado.

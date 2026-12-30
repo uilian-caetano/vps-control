@@ -106,6 +106,9 @@ class RuntimeTransactionTests(unittest.TestCase):
             targets[py.slug]=PublicationTarget(3,10,py,(py.domain,),"python-wsgi")
             with patch.object(site_python_runtime,"configured_budget",return_value=[192]):
                 self.assertEqual(hosting.hosting_budget(ips,pool_dir=pool,state=state),(3,[192]))
+                import site_optional_database_inventory as optional
+                with patch.object(optional,"managed_reservations",return_value=64):
+                    self.assertEqual(hosting.hosting_capacity_budget(ips,pool_dir=pool,state=state),(3,[192],64))
             with self.assertRaises(RuntimeError):hosting.active_worker_budget(ips,pool_dir=pool,state=state)
             targets.pop(py.slug)
 

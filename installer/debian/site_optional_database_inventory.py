@@ -12,7 +12,7 @@ from site_publication_inventory import snapshot
 from provision_site_account import manifest_path,read_manifest,verify
 
 STATE=Path('/var/lib/vps-control-optional-databases')
-CONFIG=Path('/etc/vps-control-sites/redis')
+CONFIG=Path('/etc/vps-control-redis')
 UNITS=Path('/etc/systemd/system')
 RUN=Path('/run')
 ENV={'PATH':'/usr/sbin:/usr/bin:/sbin:/bin','LC_ALL':'C.UTF-8'}
@@ -131,3 +131,17 @@ def require_unassigned(slug,*,registry=STATE,config=CONFIG,units=UNITS,run=RUN,r
     status=reader(name+'.service')
     require(status['LoadState']=='not-found' and status['ActiveState']=='inactive','runtime Redis exige revisao')
     return True
+
+
+def managed_reservations(db,*,registry=STATE,config=CONFIG,units=UNITS,run=RUN,proof=configured_reservations):
+    """Legacy QA with no managed optional resource keeps its current budget.
+
+    Once any managed boundary is present, prove the complete independent
+    ledger, stock absence and listeners. Unrecognized managed artifacts must
+    never count as zero. External engines are not activated by this adapter.
+    """
+    registry,config,units,run=map(Path,(registry,config,units,run))
+    if (not os.path.lexists(registry) and not os.path.lexists(config)
+            and not any(units.glob('vps-redis-*.service')) and not any(run.glob('vps-redis-*'))):
+        return 0
+    return proof(db,registry=registry,config=config,units=units,run=run)

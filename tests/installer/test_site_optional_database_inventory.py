@@ -2,7 +2,7 @@ import os,sys,tempfile,unittest
 from pathlib import Path
 from unittest.mock import patch
 sys.path.insert(0,str(Path(__file__).resolve().parents[2]/'installer/debian'))
-from site_optional_database_inventory import configured_reservations,require_unassigned,stock_absent,record_for
+from site_optional_database_inventory import configured_reservations,require_unassigned,stock_absent,record_for,managed_reservations
 from site_publication_plan import PublicationTarget
 from site_specs import SiteSpec
 from site_hosting_transaction import journal
@@ -28,6 +28,12 @@ class DBInventoryTests(unittest.TestCase):
         other=PublicationTarget(1,20,TARGET.site,('alias.example.com','example.com'),'php')
         self.assertEqual(record_for(TARGET,(1001,1001)),record_for(other,(1001,1001)))
         self.assertNotEqual(record_for(TARGET,(1001,1001)),record_for(TARGET,(1002,1002)))
+    def test_legacy_no_managed_boundary_preserves_budget(self):
+        self.registry.rmdir();self.config.rmdir()
+        args=dict(registry=self.registry,config=self.config,units=self.units,run=self.run,proof=lambda *a,**kw:64)
+        self.assertEqual(managed_reservations(None,**args),0)
+        (self.run/'vps-redis-sample').mkdir()
+        self.assertEqual(managed_reservations(None,**args),64)
     def test_unknown_stock_never_zero(self):
         with self.assertRaises(RuntimeError):stock_absent(lambda _: {'LoadState':'loaded','ActiveState':'active'})
         with self.assertRaises(RuntimeError):stock_absent(lambda _: {'LoadState':'loaded','ActiveState':'inactive'})

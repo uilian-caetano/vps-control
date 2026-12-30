@@ -69,7 +69,7 @@ class CapacityError(RuntimeError):
     """Insufficient verified memory headroom, before any configuration write."""
 
 
-def mixed_capacity(available_kib,workers,python_limits):
+def mixed_capacity(available_kib,workers,python_limits,*,optional_mib=0):
     """Charge all verified configured PHP and Python concurrency, no swap.
 
     Python limits represent the full MemoryMax of each registered app, not
@@ -79,8 +79,9 @@ def mixed_capacity(available_kib,workers,python_limits):
     require(type(available_kib) is int and available_kib>=0
             and type(workers) is int and 0<=workers<=200
             and isinstance(python_limits,(list,tuple)) and len(python_limits)<=100
-            and all(type(n) is int and 96<=n<=4096 for n in python_limits),"invalid capacity")
-    if available_kib < (320+64*workers+sum(python_limits))*1024:
+            and all(type(n) is int and 96<=n<=4096 for n in python_limits)
+            and type(optional_mib) is int and 0<=optional_mib<=6750,"invalid capacity")
+    if available_kib < (320+64*workers+sum(python_limits)+optional_mib)*1024:
         raise CapacityError("insufficient memory headroom")
 
 
@@ -94,7 +95,7 @@ def capacity(available_kib,pools):
     worker_capacity(available_kib,2*pools)
 
 
-def admission_profile(available_kib,existing_workers,*,prefer_light=False,python_limits=()):
+def admission_profile(available_kib,existing_workers,*,prefer_light=False,python_limits=(),optional_mib=0):
     """Pure recommendation; never changes existing pools or admits on swap.
 
     The caller must count independently verified, configured worker maxima,
@@ -104,7 +105,7 @@ def admission_profile(available_kib,existing_workers,*,prefer_light=False,python
     require(type(existing_workers) is int and 0<=existing_workers<=198
             and type(prefer_light) is bool,"invalid worker inventory")
     for workers in ((1,) if prefer_light else (2,1)):
-        try:mixed_capacity(available_kib,existing_workers+workers,python_limits)
+        try:mixed_capacity(available_kib,existing_workers+workers,python_limits,optional_mib=optional_mib)
         except CapacityError:continue
         return workers
     raise CapacityError("insufficient memory headroom")

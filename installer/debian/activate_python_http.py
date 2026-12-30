@@ -121,11 +121,11 @@ def enable(slug,fingerprint,*,confirm=False,retry=False):
             require(load(slug)==(target,current,occupied),"inventario Python alterado")
             verify_runtime(target)
             hosting.services();syntax();conflict(target)
-            workers,limits=hosting.hosting_budget(ips)
+            workers,limits,optional=hosting.hosting_capacity_budget(ips)
             # This already-configured socket is counted in limits. Recheck
             # capacity without charging the same runtime twice.
             require(app.memory in limits,"runtime Python ausente do orcamento")
-            mixed_capacity(available_memory(),workers,limits)
+            mixed_capacity(available_memory(),workers,limits,optional_mib=optional)
             require(plan(app,list(target.names),hosting.read_ips(),
                          hosting.dns_answers(target.site,list(target.names)),occupied,
                          contact=contact())==candidate,"DNS/IP/contato alterado")

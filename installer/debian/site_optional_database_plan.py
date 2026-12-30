@@ -97,7 +97,7 @@ class RedisPlan:
                 f'User={self.site.user}\nGroup={self.site.user}\n'
                 f'RuntimeDirectory={self.name}\nRuntimeDirectoryMode=0700\n'
                 f'WorkingDirectory=/run/{self.name}\n'
-                f'ExecStart=/usr/bin/redis-server /etc/vps-control-sites/redis/{self.site.slug}.conf\n'
+                f'ExecStart=/usr/bin/redis-server /etc/vps-control-redis/{self.site.slug}.conf\n'
                 'Restart=on-failure\nRestartSec=5\n'
                 f'MemoryMax={REDIS_MEMORY}M\nCPUQuota=25%\nTasksMax=16\n'
                 'UMask=0077\nPrivateTmp=yes\nPrivateDevices=yes\nProtectSystem=strict\n'

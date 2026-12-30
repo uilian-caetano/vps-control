@@ -9,7 +9,7 @@ from contextlib import closing
 from pathlib import Path
 import bind_site_inventory as inventory
 import provision_site_account as accounts
-from activate_hosting_site import hosting_budget,read_ips
+from activate_hosting_site import hosting_capacity_budget,read_ips
 from hosting_runtime import available_memory,mixed_capacity
 from prepare_python_site import packages,secure_environment,_SCRIPT,ENV_ROOT
 from site_specs import SiteSpec
@@ -109,8 +109,8 @@ def preflight(job,*,confirm=False,snapshot_confirmed=False):
             and isinstance(job,str) and JOB.fullmatch(job) and Path(__file__).resolve().parent==APP/'installer/debian',
             'homologacao Python exige autorizacao QA e snapshot')
     qa_boundary(True);queue_idle(job);pair=compatible_pair(MINIMUM);packages();schema_proof()
-    workers,limits=hosting_budget(read_ips())
-    mixed_capacity(available_memory(),workers,[*limits,192])
+    workers,limits,optional=hosting_capacity_budget(read_ips())
+    mixed_capacity(available_memory(),workers,[*limits,192],optional_mib=optional)
     if os.path.lexists(REPORTS):
         directory(REPORTS,private=True);require(len(list(REPORTS.iterdir()))<100,'historico Python exige revisao')
         for prior in REPORTS.iterdir():
@@ -173,7 +173,7 @@ def exercise(target,other,app,account,env,folder):
 def verify_under_locks(job,*,confirm=False,snapshot_confirmed=False):
     """Only the root component worker may call this with both locks held."""
     pair=preflight(job,confirm=confirm,snapshot_confirmed=snapshot_confirmed)
-    before=service_proof();budget=hosting_budget(read_ips());real_slugs=schema_proof()
+    before=service_proof();budget=hosting_capacity_budget(read_ips());real_slugs=schema_proof()
     directory(REPORTS.parent)
     if not os.path.lexists(REPORTS):REPORTS.mkdir(mode=0o700);sync_directory(REPORTS.parent)
     directory(REPORTS,private=True);folder=REPORTS/job;folder.mkdir(mode=0o700);directory(folder,private=True)
@@ -195,14 +195,14 @@ def verify_under_locks(job,*,confirm=False,snapshot_confirmed=False):
         prepared=[prepare_fixture(t,targets[1-i]) for i,t in enumerate(targets)]
         for i,target in enumerate(targets):
             queue_idle(job)
-            workers,limits=hosting_budget(read_ips());mixed_capacity(available_memory(),workers,[*limits,192])
+            workers,limits,optional=hosting_capacity_budget(read_ips());mixed_capacity(available_memory(),workers,[*limits,192],optional_mib=optional)
             exercise(target,targets[1-i],*prepared[i],folder/target.site.slug)
             value['flags'][target.runtime.removeprefix('python-')]=True
         for flag in ('uid','own_data','other_data_denied','app_readonly','inet_denied','socket_isolation','runtime_retired'):
             value['flags'][flag]=True
         for target in targets:retire(target)
         value['flags']['fixtures_retired']=True
-        require(service_proof()==before and hosting_budget(read_ips())==budget and schema_proof()==real_slugs,
+        require(service_proof()==before and hosting_capacity_budget(read_ips())==budget and schema_proof()==real_slugs,
                 'painel ou inventario mudou durante ensaio')
         value['flags']['panel_unchanged']=True;require(set(value['flags'])==FLAGS,'evidencia incompleta')
         journal(report,{**value,'status':'done'})
