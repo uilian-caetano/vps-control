@@ -4,7 +4,7 @@ from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 from site_python_bundle import MAX_ARCHIVE
 from site_python_stage import stage_archive,JOB
-from site_python_code_swap import snapshot,switch,restore
+from site_python_code_swap import snapshot,live_snapshot,switch,restore
 from site_specs import SiteSpec
 
 ROOT=Path('/srv/vps-control/sites')
@@ -13,7 +13,7 @@ SMALL=2048
 
 
 def execute(action,slug,job,payload,*,protocol=None,fingerprint=None,root=ROOT):
-    if action not in ('stage','snapshot','switch','restore') or not isinstance(job,str) or not JOB.fullmatch(job):
+    if action not in ('stage','snapshot','live','switch','restore') or not isinstance(job,str) or not JOB.fullmatch(job):
         raise ValueError('pedido de candidato invalido')
     # SiteSpec validates slug syntax; the fixed account and path never come
     # from user-supplied filesystem or command parameters.
@@ -27,9 +27,9 @@ def execute(action,slug,job,payload,*,protocol=None,fingerprint=None,root=ROOT):
         return stage_archive(payload,app,job,protocol,fingerprint,uid,gid)
     if protocol is not None or fingerprint is not None:raise ValueError('argumento inesperado')
     if not isinstance(payload,bytes) or len(payload)>SMALL:raise ValueError('manifesto candidato grande')
-    if action=='snapshot':
+    if action in ('snapshot','live'):
         if payload:raise ValueError('argumento inesperado')
-        return snapshot(app,job,uid,gid)
+        return (snapshot if action=='snapshot' else live_snapshot)(app,job,uid,gid)
     plan=json.loads(payload)
     if not isinstance(plan,dict) or set(plan)!={'previous','candidate'}:raise ValueError('manifesto candidato invalido')
     operation=switch if action=='switch' else restore
@@ -38,7 +38,7 @@ def execute(action,slug,job,payload,*,protocol=None,fingerprint=None,root=ROOT):
 
 def main():
     parser=argparse.ArgumentParser()
-    parser.add_argument('action',choices=('stage','snapshot','switch','restore'))
+    parser.add_argument('action',choices=('stage','snapshot','live','switch','restore'))
     parser.add_argument('slug');parser.add_argument('job')
     parser.add_argument('--protocol',choices=('wsgi','asgi'));parser.add_argument('--fingerprint')
     args=parser.parse_args();os.umask(0o077)

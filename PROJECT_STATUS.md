@@ -1,5 +1,11 @@
 # Estado do projeto
 
+## Adaptador privado de deploy Python - build 000208
+
+207 SHA 55da5101937c548561fcede0611a6a5fb84d10f8: quatro PR e tres push CI success, 29/12 22h25 confirmada ativa por HTTPS login, healthz 200 e teste HTTPS 200.
+
+208 prepara adaptador root QA para codigo inline UTF-8 de ate 2 KiB, hash e snapshot/TOTP obrigatorios no futuro chamador, par de releases compativel, gate Python, locks e fila exclusiva, prova de inventario/HTTP/TLS/certificado/alias. Staging e troca sob UID dedicado, suspende apenas socket e servico proprios, verifica codigo e HTTP 200/nonce HTTPS, rollback de codigo exato (nao restaura data). Historico privado limitado e recusa de transacao incerta. Sem rota ou execucao de deploy na VPS nesta build; futura 209 integra agente e painel. Pacotes e homologacao ainda aguardam mantenedor.
+
 ## Troca de codigo Python privada com rollback comprovado - build 000207
 
 206 SHA d2c69de4bd22c2c3a92e31b491838714d048fa73 CI quatro PR e tres push success; ativa confirmada 22h08 por login HTTPS, healthz 200 e site teste 200. Nenhuma instalacao de pacote ou ativacao de aplicacao, fila administrativa aguarda mantenedor amanha.

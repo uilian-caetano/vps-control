@@ -112,6 +112,12 @@ def move(name,source,dest):
     os.fsync(source);os.fsync(dest)
 
 
+def live_snapshot(app,job,uid,gid):
+    fd=app_fd(app,job,uid,gid)
+    try:return validate_parts(parts(fd,uid,gid))
+    finally:os.close(fd)
+
+
 def snapshot(app,job,uid,gid):
     fd=app_fd(app,job,uid,gid);stage=None
     try:
