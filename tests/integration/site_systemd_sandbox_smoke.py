@@ -102,6 +102,20 @@ ExecStart=/usr/sbin/sshd -D -e -f /etc/vps-control-sftp/sshd_config
                  "--property=NoNewPrivileges=yes","/usr/bin/python3","-I","-B","-c",code,timeout=40)
         print(proc.stdout,flush=True)
     finally:run("/usr/bin/systemctl","stop",unit)
+    # Only the exact fixture-created service/config and keys, never other paths.
+    (Path("/etc/systemd/system")/unit).unlink()
+    for path in (conf/"sshd_config",Path(HOSTKEY),Path(HOSTKEY+".pub")):path.unlink()
+    conf.rmdir();run("/usr/bin/systemctl","daemon-reload")
+
+def sftp_recovery():
+    fixed(APP/"tests/site_sftp_recovery_smoke.py",(BASE/"tests/integration/site_sftp_recovery_smoke.py").read_text())
+    run("/usr/bin/env","VPS_CONTROL_CI_DISPOSABLE=1","/usr/bin/python3","-I","-B",
+        str(APP/"tests/site_sftp_recovery_smoke.py"),"stage",timeout=70)
+    proc=run("/usr/bin/systemd-run","--wait","--pipe","--collect","--setenv=VPS_CONTROL_CI_DISPOSABLE=1",
+             "--property=CapabilityBoundingSet=CAP_CHOWN CAP_DAC_OVERRIDE CAP_DAC_READ_SEARCH CAP_FOWNER CAP_SETUID CAP_SETGID CAP_AUDIT_WRITE",
+             "--property=NoNewPrivileges=yes","/usr/bin/python3","-I","-B",
+             str(APP/"tests/site_sftp_recovery_smoke.py"),"recover",timeout=90)
+    print(proc.stdout,flush=True)
 
 def certbot_renewal_mode():
     # Real Debian ConfigObj parser, native Certbot locks and root-only
@@ -436,5 +450,5 @@ def backup_queue():
 def main():
     ensure_disposable();copy_code()
     sys.path.insert(0,str(APP/"installer/debian"))
-    firewall();sftp_restricted_worker();certbot_renewal_mode();maria();backup_cgroup();backup_transaction();backup_restore_scope();active_backup();backup_queue()
+    firewall();sftp_restricted_worker();certbot_renewal_mode();maria();backup_cgroup();backup_transaction();backup_restore_scope();active_backup();backup_queue();sftp_recovery()
 if __name__=="__main__":main()

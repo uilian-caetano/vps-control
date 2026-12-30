@@ -510,10 +510,10 @@ SFTP_RESULTS=Path("/var/lib/vps-control-sftp-worker")
 
 
 def validate_sftp(params):
-    if not isinstance(params,dict) or params.get("action") not in ("grant","grant-password","revoke"):return False
+    if not isinstance(params,dict) or params.get("action") not in ("grant","grant-password","revoke","recover-first"):return False
     expected={"action","slug","fingerprint"}|({"key"} if params["action"]=="grant" else ({"ciphertext"} if params["action"]=="grant-password" else set()))
     if set(params)!=expected or not isinstance(params.get("slug"),str) or not re.fullmatch(r"[a-z][a-z0-9-]{1,18}[a-z0-9]",params["slug"]) or not isinstance(params.get("fingerprint"),str) or not re.fullmatch(r"[a-f0-9]{64}",params["fingerprint"]):return False
-    if params["action"]=="revoke":return True
+    if params["action"] in {"revoke","recover-first"}:return True
     if params["action"]=="grant-password":
         cipher=params.get("ciphertext")
         return isinstance(cipher,str) and re.fullmatch(r"[A-Za-z0-9+/]{512}",cipher) is not None
@@ -561,7 +561,8 @@ def sftp_registry(slugs):
 def queue_sftp(request_id,params):
     if not validate_sftp(params):raise OSError("SFTP worker unavailable")
     status=sftp_registry([params["slug"]])
-    if not status["available"] or (params["action"]=="grant-password" and not status["password_available"]):raise OSError("SFTP worker unavailable")
+    if params["action"]!="recover-first" and (not status["available"] or (params["action"]=="grant-password" and not status["password_available"])):raise OSError("SFTP worker unavailable")
+    if params["action"]=="recover-first" and status["available"]:raise OSError("SFTP recovery not needed")
     return queue_site_job(request_id,params,SFTP_RESULTS,"sftp",1)
 
 

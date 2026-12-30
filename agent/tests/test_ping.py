@@ -172,6 +172,18 @@ class ProtocolTests(unittest.TestCase):
             with self.assertRaises(OSError):server.queue_sftp(REQUEST_ID,params)
             queue.assert_not_called()
 
+    def test_sftp_recovery_scope(self):
+        from unittest.mock import patch
+        params={"action":"recover-first","slug":"sample","fingerprint":"a"*64}
+        self.assertTrue(server.validate_sftp(params))
+        self.assertFalse(server.validate_sftp(params|{"ciphertext":"A"*512}))
+        with patch.object(server,"sftp_registry",return_value={"available":True}),patch.object(server,"queue_site_job") as queue:
+            with self.assertRaises(OSError):server.queue_sftp(REQUEST_ID,params)
+            queue.assert_not_called()
+        with patch.object(server,"sftp_registry",return_value={"available":False}),patch.object(server,"queue_site_job") as queue:
+            server.queue_sftp(REQUEST_ID,params)
+            queue.assert_called_once()
+
     def test_python_deploy_contract(self):
         import base64,hashlib
         raw=b"def app(environ, start_response): pass"

@@ -11,7 +11,7 @@ from site_sftp_identity import STATE as REGISTRY_STATE
 from site_sftp_store import read_registry
 from site_sftp_mixed_store import read_registry as read_mixed
 from site_sftp_password_store import read as read_passwords
-from site_sftp_mixed_lifecycle import mutate as mutate_mixed,Runtime as MixedRuntime,CONFIG
+from site_sftp_mixed_lifecycle import mutate as mutate_mixed,Runtime as MixedRuntime,CONFIG,recover_first_grant
 from site_sftp_password_ready import check as readiness
 from site_hosting_transaction import require,TransactionError
 
@@ -46,7 +46,9 @@ def process(path,uid):
     try:
         params=read_request(path,uid,validate_sftp);publish(result,{'status':'running'})
         ready=password_available();records=read_mixed(REGISTRY_STATE)
-        if params["action"]=="grant-password":
+        if params["action"]=="recover-first":
+            value=recover_first_grant(params["slug"],params["fingerprint"],confirm=True)
+        elif params["action"]=="grant-password":
             require(ready,"SFTP senha ainda nao homologado")
             value=mutate_mixed(params["slug"],params["fingerprint"],"password",params["ciphertext"],job,confirm=True,require_ready=True)
         elif ready or any(r["method"]=="password" for r in records):

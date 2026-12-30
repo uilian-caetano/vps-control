@@ -512,6 +512,7 @@ function authRequest(string $path, string $method): void
         if (($_POST['operation']??null)==='sftp.submit') {
             try {
                 $passwordMode=($_POST['action']??null)==='grant-password';
+                $recoveryMode=($_POST['action']??null)==='recover-first';
                 if ($passwordMode) {
                     if (!is_string($_POST['slug']??null)||($_POST['confirm']??null)!=='yes') throw new DomainException('Confirmação obrigatória.');
                     $site=\VpsControl\SiteInventory::publicationTarget($connection,$_POST['slug']);
@@ -522,7 +523,7 @@ function authRequest(string $path, string $method): void
                     $site=\VpsControl\SiteInventory::publicationTarget($connection,$params['slug']);
                 }
                 $info=\VpsControl\SiteDataJobs::sftpInfo([$site]);
-                if ($info===null||($passwordMode&&($info['password_available']??null)!==true)) throw new DomainException('SFTP ainda indisponível ou requer revisão.');
+                if ((!$recoveryMode&&$info===null)||($recoveryMode&&$info!==null)||($passwordMode&&($info['password_available']??null)!==true)) throw new DomainException('SFTP ainda indisponível ou requer revisão.');
                 if (!$mfa->authorizeOperation($session,$now)) { redirectTo('/login'); return; }
                 if ($passwordMode) $params=\VpsControl\SiteDataJobs::sftpParams($connection,$_POST);
                 if (!hash_equals($site['fingerprint'],$params['fingerprint'])) throw new DomainException('O cadastro do site mudou. Tente novamente.');

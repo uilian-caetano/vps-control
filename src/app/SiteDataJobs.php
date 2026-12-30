@@ -362,7 +362,7 @@ final class SiteDataJobs
     public static function sftpParams(\PDO $db,array $post): array
     {
         $action=$post['action']??null;$slug=$post['slug']??null;
-        if (!in_array($action,['grant','grant-password','revoke'],true)||!is_string($slug)||($post['confirm']??null)!=='yes') throw new \DomainException('Confirmação obrigatória.');
+        if (!in_array($action,['grant','grant-password','revoke','recover-first'],true)||!is_string($slug)||($post['confirm']??null)!=='yes') throw new \DomainException('Confirmação obrigatória.');
         $site=SiteInventory::publicationTarget($db,$slug);
         if (!in_array($site['state'],['reserved','active'],true)) throw new \DomainException('A conta do site ainda não foi criada.');
         $params=['action'=>$action,'slug'=>$slug,'fingerprint'=>$site['fingerprint']];

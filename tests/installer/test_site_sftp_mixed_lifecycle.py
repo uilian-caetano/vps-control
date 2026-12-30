@@ -60,6 +60,31 @@ class MixedLifecycleTests(unittest.TestCase):
         with self.assertRaises(RuntimeError):self.run_coordinator(runtime)
         self.assertEqual(json.loads(self.marker().read_text())["status"],"review")
         with self.assertRaises(RuntimeError):self.run_coordinator(Runtime(self.old,{}))
+    def test_recover_only_exact_uncommitted_first_password(self):
+        from types import SimpleNamespace
+        from site_sftp_mixed_inventory import projection
+        from site_sftp_files import manifest
+        from site_sftp_mixed_lifecycle import interrupted_first_grant
+        commit_registry(self.state,self.old,[])
+        folder=self.state/"transactions"/JOB;folder.parent.mkdir(mode=0o700);folder.mkdir(mode=0o700)
+        forward=folder/"forward";forward.mkdir(mode=0o700)
+        row={"status":"review","old":[],"new":self.new}
+        marker=folder/"lifecycle.json";marker.write_text(json.dumps(row));marker.chmod(0o600)
+        files=projection(self.new,self.hashes)
+        marker=forward/"transaction.json";marker.write_text(json.dumps({"status":"staged","old":manifest({}),"new":manifest(files)}));marker.chmod(0o600)
+        conf=forward/"sshd_config";conf.write_bytes(files["sshd_config"][0]);conf.chmod(0o600)
+        load=lambda _: (SimpleNamespace(site=self.a,fingerprint="a"*64),None,None)
+        lookup=lambda _: (self.a,1001,1001)
+        with patch("site_sftp_mixed_lifecycle.read_passwords",return_value=self.hashes):
+            self.assertEqual(interrupted_first_grant(self.state,self.a.slug,"a"*64,load=load,lookup=lookup),(folder,row,self.new,self.hashes))
+            with self.assertRaises(RuntimeError):interrupted_first_grant(self.state,self.a.slug,"b"*64,load=load,lookup=lookup)
+            conf.write_text("different")
+            with self.assertRaises(RuntimeError):interrupted_first_grant(self.state,self.a.slug,"a"*64,load=load,lookup=lookup)
+            conf.write_bytes(files["sshd_config"][0])
+            (folder/"rollback").mkdir()
+            with self.assertRaises(RuntimeError):interrupted_first_grant(self.state,self.a.slug,"a"*64,load=load,lookup=lookup)
+        self.assertEqual(read_registry(self.state),[])
+
     @unittest.skipUnless(shutil.which("sshd"),"OpenSSH unavailable")
     def test_real_candidate_proof_without_server_hostkey(self):
         # Dedicated config in disposable temp; no daemon/account mutation.

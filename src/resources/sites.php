@@ -316,6 +316,11 @@ $sftpInfo=\VpsControl\SiteDataJobs::sftpInfo($sftpSites);
 <p class="muted" data-live-notice aria-live="polite">O status é atualizado automaticamente.</p>
 <?php if(!$sftpSites): ?><p>Crie um domínio ou subdomínio primeiro.</p>
 <?php elseif($sftpInfo===null): ?><p role="status">SFTP indisponível: serviço ainda não homologado ou exige revisão.</p>
+<?php if(!$sftpBusy): ?><details><summary>Verificar e recuperar primeira tentativa de senha</summary>
+<p>Se a primeira configuração por senha falhou, o painel poderá retirar somente o acesso incompleto comprovado. Não toca nos arquivos ou nas contas de outros sites. Depois configure a senha novamente.</p>
+<form method="post" action="/sites?tab=sftp"><input type="hidden" name="csrf" value="<?= $token ?>"><input type="hidden" name="operation" value="sftp.submit"><input type="hidden" name="action" value="recover-first"><input type="hidden" name="confirm" value="yes">
+<label>Site <select name="slug" required><?php foreach($sftpSites as $s): ?><option value="<?= html($s['slug']) ?>"><?= html($s['primary_domain']) ?></option><?php endforeach ?></select></label>
+<label>Digite o domínio exato <input name="domain_confirm" required maxlength="253" autocomplete="off" spellcheck="false"></label><button>Verificar e recuperar</button></form></details><?php endif ?>
 <?php else: ?>
 <div class="table-wrap"><table><thead><tr><th>Site</th><th>Usuário</th><th>Autenticação</th><th>Ações</th></tr></thead><tbody>
 <?php foreach($sftpSites as $s): $entry=$sftpInfo['records'][$s['slug']]??null;$registered=$entry!==null;$passwordMode=($entry['method']??null)==='password';$passwordAvailable=$sftpInfo['password_available']; ?>

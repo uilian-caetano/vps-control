@@ -215,6 +215,10 @@ try {
     ensure($grant===['action'=>'grant','slug'=>'fase4a','fingerprint'=>$pub['fingerprint'],'key'=>$key],'Grant sem fingerprint correto.');
     $revoke=\VpsControl\SiteDataJobs::sftpParams($db,['action'=>'revoke','slug'=>'fase4a','confirm'=>'yes','domain_confirm'=>'fase4a.test']);
     ensure($revoke===['action'=>'revoke','slug'=>'fase4a','fingerprint'=>$pub['fingerprint']],'Revogacao SFTP invalida.');
+    $recover=\VpsControl\SiteDataJobs::sftpParams($db,['action'=>'recover-first','slug'=>'fase4a','confirm'=>'yes','domain_confirm'=>'fase4a.test']);
+    ensure($recover===['action'=>'recover-first','slug'=>'fase4a','fingerprint'=>$pub['fingerprint']],'Recuperacao SFTP invalida.');
+    try {\VpsControl\SiteDataJobs::sftpParams($db,['action'=>'recover-first','slug'=>'fase4a','confirm'=>'yes','domain_confirm'=>'fase4b.test']);throw new RuntimeException('Recuperacao sem dominio exato.');}catch(DomainException){}
+
     foreach ([['action'=>'revoke','slug'=>'fase4a','confirm'=>'yes','domain_confirm'=>'fase4b.test'],
         ['action'=>'grant','slug'=>'fase4b','confirm'=>'yes','public_key'=>$key],
         ['action'=>'grant','slug'=>'fase4a','confirm'=>'no','public_key'=>$key]] as $invalidSftp) {

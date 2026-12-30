@@ -146,6 +146,80 @@ class Runtime:
         return self.verify(old,old_hashes)
 
 
+def interrupted_first_grant(state,slug,fingerprint,*,lookup=live_identity,load=None):
+    """Prove only one fully staged, never-committed initial password grant.
+
+    Do not infer credentials or replay grant. Return exact root-private
+    journal + in-memory current projection for rollback; refuse ambiguity.
+    """
+    from site_sftp_store import read_bytes
+    from site_sftp_files import manifest
+    if load is None:
+        from site_publication_inventory import load as load_inventory
+        load=load_inventory
+    state=Path(state);directory(state,private=True)
+    require(read_registry(state)==[],"registro SFTP nao vazio")
+    history=state/"transactions";directory(history,private=True)
+    pending=[]
+    rows=list(history.iterdir());require(len(rows)<=128,"historico SFTP extenso")
+    for folder in rows:
+        require(JOB.fullmatch(folder.name),"historico SFTP invalido");directory(folder,private=True)
+        row=json.loads(read_bytes(folder/"lifecycle.json",0o600))
+        require(type(row) is dict and row.get("status") in {"done","rolled_back","review"},"historico SFTP inconclusivo")
+        if row["status"]=="review":pending.append((folder,row))
+    require(len(pending)==1,"revisao SFTP ambigua")
+    folder,row=pending[0]
+    require(set(row)=={"status","old","new"} and row["old"]==[] and len(validate(row["new"]))==1,
+            "somente primeira concessao SFTP nao confirmada recuperavel")
+    new=row["new"];record=new[0];require(record["slug"]==slug and record["method"]=="password","site SFTP divergente")
+    target,_,_=load(slug);site,uid,gid=lookup(slug)
+    require(target.site==site and target.fingerprint==fingerprint,"inventario mudou")
+    verify_identities(new,lookup)
+    require(not os.path.lexists(folder/"rollback"),"rollback anterior exige revisao")
+    forward=folder/"forward";directory(forward,private=True)
+    require({p.name for p in forward.iterdir()}=={"transaction.json","sshd_config"},"projecao anterior inconclusiva")
+    hashes=read_passwords(CONFIG,new)
+    old_files=projection([],{});new_files=projection(new,hashes)
+    value=json.loads(read_bytes(forward/"transaction.json",0o600))
+    require(value=={"status":"staged","old":manifest(old_files),"new":manifest(new_files)}
+            and read_bytes(forward/"sshd_config",0o600)==new_files["sshd_config"][0],"projecao SFTP anterior mudou")
+    return folder,row,new,hashes
+
+
+def recover_first_grant_locked(slug,fingerprint,*,runtime=None):
+    folder,row,new,hashes=interrupted_first_grant(STATE,slug,fingerprint)
+    active=Runtime() if runtime is None else runtime
+    active.verify(new,hashes)
+    system.assert_idle()
+    verify_policy()
+    active.admin_users=[new[0]["user"]];active.admin_before=admin_snapshot(active.admin_users)
+    # No state changes before the exact projection and idle proof above.
+    # The rollback folder is exclusive and a second attempt is forbidden.
+    active.restore([],new,{},hashes,folder/"rollback")
+    active.verify([],{});active.admin_unchanged()
+    require(read_registry(STATE)==[],"registro SFTP alterado")
+    journal(folder/"lifecycle.json",{**row,"status":"rolled_back"})
+    return {"status":"done","changed":True}
+
+
+def recover_first_grant(slug,fingerprint,*,confirm=False):
+    require(confirm is True and os.geteuid()==0 and isinstance(fingerprint,str) and FP.fullmatch(fingerprint),
+            "confirmacao root obrigatoria")
+    from activate_hosting_site import LOCK
+    from provision_site_account import state_lock
+    fd=os.open(LOCK,os.O_RDWR|os.O_CREAT|os.O_NOFOLLOW,0o600)
+    try:
+        info=os.fstat(fd)
+        require(stat.S_ISREG(info.st_mode) and info.st_uid==0 and info.st_nlink==1 and not info.st_mode&0o022,"trava insegura")
+        fcntl.flock(fd,fcntl.LOCK_EX|fcntl.LOCK_NB);account=state_lock()
+        try:
+            from site_backup_active_request import require_clear
+            require_clear()
+            return recover_first_grant_locked(slug,fingerprint)
+        finally:os.close(account)
+    finally:os.close(fd)
+
+
 def mutate_locked(slug,fingerprint,method,credential,job,*,confirm=False,require_ready=False):
     """Only a trusted caller already holding maintenance/account locks.
 
