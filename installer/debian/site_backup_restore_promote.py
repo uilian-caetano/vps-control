@@ -48,7 +48,11 @@ def promote(live,candidate,identity,site_gid,www_gid,*,guard):
             public=parts[0]=="public"
             gid=www_gid if public else site_gid
             mode=(0o750 if is_dir else 0o640) if public else (0o700 if is_dir else 0o600)
-            os.fchown(fd,uid,gid);os.fchmod(fd,mode);os.fsync(fd)
+            # The service has CAP_CHOWN but deliberately not CAP_FOWNER.
+            # The site has no processes and the candidate is private. Adopt
+            # each pinned inode temporarily, set its mode, then restore the
+            # exact site owner. No capability expansion or live inode change.
+            os.fchown(fd,0,0);os.fchmod(fd,mode);os.fchown(fd,uid,gid);os.fsync(fd)
             after=os.fstat(fd);named=os.stat(name,dir_fd=parent,follow_symlinks=False)
             require((after.st_dev,after.st_ino,after.st_uid,after.st_gid,stat.S_IMODE(after.st_mode))==
                     (before.st_dev,before.st_ino,uid,gid,mode) and named.st_ino==after.st_ino
