@@ -1,7 +1,7 @@
 import os,sys,tempfile,unittest
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[2]/'installer/debian'))
-from site_mariadb_vendor import tree_proof,VENDOR,CONFIG
+from site_mariadb_vendor import tree_proof,VENDOR,CONFIG,package_paths,PACKAGES
 from site_hosting_transaction import TransactionError
 class Tests(unittest.TestCase):
     def setUp(self):
@@ -26,6 +26,21 @@ class Tests(unittest.TestCase):
         with self.assertRaises(TransactionError):self.proof()
         p.unlink();p.symlink_to('/etc/alternatives/my.cnf');self.path(VENDOR).chmod(0o666)
         with self.assertRaises(TransactionError):self.proof()
+    def test_generated_legacy_client_config_restricted(self):
+        p=self.path(CONFIG/'debian.cnf')
+        p.write_text('[client]\nhost=localhost\nuser=root\n[mysql_upgrade]\nhost=localhost\nuser=root\n');p.chmod(0o600)
+        self.assertGreater(self.proof()['entries'],0)
+        p.write_text(p.read_text()+'password=unexpected\n')
+        with self.assertRaises(TransactionError):self.proof()
+    def test_package_listing_one_package_at_a_time(self):
+        from types import SimpleNamespace
+        calls=[]
+        def run(args,**kwargs):
+            self.assertEqual(len(args),3)
+            calls.append(args[2])
+            return SimpleNamespace(stdout=str(VENDOR)+'\n'+str(CONFIG/'mariadb.cnf')+'\n')
+        self.assertIn(VENDOR,package_paths(runner=run))
+        self.assertEqual(calls,list(PACKAGES))
     def test_vendor_unrecorded_refused(self):
         self.allowed.remove(VENDOR)
         with self.assertRaises(TransactionError):self.proof()

@@ -174,8 +174,10 @@ def smoke():
         import stat
         for p in sorted(Path('/etc/mysql').rglob('*')):
             i=p.lstat()
+            ownership=run('/usr/bin/dpkg-query','-S',str(p),success=None)
             print('Fixture config metadata:',str(p),oct(stat.S_IMODE(i.st_mode)),i.st_uid,
-                  'link' if p.is_symlink() else 'dir' if p.is_dir() else 'file',flush=True)
+                  'link' if p.is_symlink() else 'dir' if p.is_dir() else 'file',
+                  'package='+ownership.stdout.strip() if ownership.returncode==0 else 'generated/unowned',flush=True)
         raise
     require(proof['entries']>0 and len(proof['sha256'])==64,'vendor package identity missing')
     print('OK packaged MariaDB configuration proof (read-only).',flush=True)

@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Correção da leitura de inventário de pacotes MariaDB - build 000235
+
+234 SHA d98707b71c214af990bd9d4b46cef0320d0b5a85 rejeitada em Fase04 PR/push, push52713774399/job163142201223: parser de dpkg-query -L de vários pacotes recusou saída que não era caminho. Não foi instalada. 235 consulta cada pacote separadamente, mantém recusa de entradas desconhecidas e acrescenta prova estrita do debian.cnf legado gerado pelo postinst: root 0600, tamanho limitado, somente dois grupos locais com host localhost/user root, nenhuma senha ou include. Referência Debian #1056395; CI real irá identificar proprietário dos arquivos apenas no ambiente descartável em caso de falha. Nenhuma alteração em configuração, banco ou serviço da VPS.
+
 ## Ativos exclusivos e prova de pacote MariaDB - build 000234
 
 233 SHA 468ff02ace0b13cd726d8ab33c2a8be763cc97eb, quatro PR e três push aprovados; ativa em 30/12 às 05h40 BRT (login Build 233, healthz e teste HTTPS 200). Fase04 push52710043711/job163129740721 comprovou UID real descartável, identidade PID/starttime, recusa de segundo processo e estado ocioso. 234 prepara ativos fixos de configuração, drop-in e marcador MariaDB, com criação exclusiva, recibos inode/dispositivo/modo e rollback condicionado à prova de interrupção; preserva diretórios prévios e dados persistentes. Prova somente leitura da configuração original do pacote, árvore limitada, links Debian conhecidos, arquivos registrados, SHA e metadados; CI ensaia pacote Debian real descartável, sem iniciar serviço global. 452 testes de sites (13 skips) e 19 release (1 skip) locais passaram. Admissão mínima 1800MiB; nenhuma ativação MariaDB na VPS Lite, nenhuma alteração em serviço, banco, firewall ou backup de site real. Adaptador host/tenant e CI pendentes.

@@ -22,20 +22,44 @@ UNIT_DIR=Path('/usr/lib/systemd/system')
 FOLDERS=('mariadb.service.d','mysql.service.d','mysqld.service.d')
 
 def package_paths(*,runner=subprocess.run):
-    result=runner(['/usr/bin/dpkg-query','-L',*PACKAGES],check=True,capture_output=True,text=True,timeout=15,env=ENV)
-    require(len(result.stdout)<=1024*1024,'inventário de pacotes extenso')
     paths=set()
-    for line in result.stdout.splitlines():
-        p=Path(line)
-        require(line.startswith('/') and not any(c in line for c in ('\x00','\r')) and '..' not in p.parts,
-                'caminho de pacote inconclusivo')
-        paths.add(p)
+    for package in PACKAGES:
+        # dpkg-query -L several packages emits separator lines; one package
+        # per invocation keeps a strict path-only result, no arbitrary skip.
+        result=runner(['/usr/bin/dpkg-query','-L',package],check=True,capture_output=True,text=True,timeout=15,env=ENV)
+        require(len(result.stdout)<=1024*1024,'inventário de pacote extenso')
+        for line in result.stdout.splitlines():
+            p=Path(line)
+            require(line.startswith('/') and not any(c in line for c in ('\x00','\r')) and '..' not in p.parts,
+                    'caminho de pacote inconclusivo')
+            paths.add(p)
+        require(len(paths)<=16384,'inventário de pacotes extenso')
     require(VENDOR in paths and CONFIG/'mariadb.cnf' in paths,'arquivos do pacote MariaDB não comprovados')
     return paths
 
 def package_unmodified(*,runner=subprocess.run):
     result=runner(['/usr/bin/dpkg','--verify',*PACKAGES],check=True,capture_output=True,text=True,timeout=30,env=ENV)
     require(not result.stdout.strip() and not result.stderr.strip(),'arquivos de pacote MariaDB modificados')
+    return True
+
+def generated_client_config(data):
+    # The Debian maintainer postinst generates this legacy client file, not
+    # a dpkg-owned conffile. Accept only two local root socket client groups,
+    # exactly these keys; no includes, password, host override or executable
+    # configuration. See Debian maintainer's fresh-install proof #1056395.
+    try:lines=data.decode('ascii').splitlines()
+    except UnicodeError:require(False,'configuração gerada MariaDB inválida')
+    values=[];group=None
+    for line in lines:
+        line=line.strip()
+        if not line or line.startswith('#'):continue
+        if line in ('[client]','[mysql_upgrade]'):
+            group=line;values.append((group,));continue
+        require(group is not None and line.count('=')==1,'configuração gerada MariaDB inválida')
+        key,value=map(str.strip,line.split('=',1));values.append((group,key,value))
+    require(values==[('[client]',),('[client]','host','localhost'),('[client]','user','root'),
+                     ('[mysql_upgrade]',),('[mysql_upgrade]','host','localhost'),('[mysql_upgrade]','user','root')],
+            'configuração gerada MariaDB divergente')
     return True
 
 def tree_proof(allowed,*,base=Path('/'),owner=0):
@@ -56,8 +80,10 @@ def tree_proof(allowed,*,base=Path('/'),owner=0):
             p,i=metadata(parent)
             require(stat.S_ISDIR(i.st_mode) and p.resolve()==p,'diretório de configuração não canônico')
     def file(relative):
-        require(relative in allowed,'arquivo MariaDB fora do pacote')
+        generated=relative==CONFIG/'debian.cnf'
+        require(relative in allowed or generated,'arquivo MariaDB fora do pacote')
         p,i=metadata(relative)
+        if generated:require(stat.S_IMODE(i.st_mode)==0o600 and i.st_size<=4096,'configuração gerada MariaDB insegura')
         require(stat.S_ISREG(i.st_mode) and i.st_nlink==1 and 0<i.st_size<=MAX_FILE,
                 'arquivo de configuração MariaDB inseguro')
         fd=os.open(p,os.O_RDONLY|os.O_NOFOLLOW)
@@ -66,6 +92,7 @@ def tree_proof(allowed,*,base=Path('/'),owner=0):
             require(stable(before)==stable(i),'arquivo MariaDB mudou')
             with os.fdopen(os.dup(fd),'rb') as handle:data=handle.read(MAX_FILE+1)
             after=os.fstat(fd);require(len(data)==i.st_size and stable(before)==stable(after),'arquivo MariaDB mudou')
+            if generated:require(generated_client_config(data),'configuração gerada MariaDB divergente')
             rows.append([str(relative),'file',stat.S_IMODE(i.st_mode),hashlib.sha256(data).hexdigest()])
         finally:os.close(fd)
     def symlink(relative):
