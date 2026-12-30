@@ -14,6 +14,13 @@ from site_mariadb_contract import host_queries,tenant_queries,verify_host_sql,ve
 from site_mariadb_inventory import baseline,tenant_record,verify_inventory
 from site_mariadb_runtime import verify_socket
 from site_mariadb_vendor import prove_vendor
+from site_mariadb_tenant_maintenance import material,create_transaction,ddl
+from site_mariadb_inventory import digest
+from site_hosting_transaction import journal
+from site_hosting_tls_transaction import read_record
+import uuid
+sys.path.insert(0,str(Path(__file__).resolve().parent))
+from site_backup_keyring_smoke import smoke as keyring_smoke
 from site_mariadb_prepared import metadata_tree,package_versions,issue,verify,prove_private_group
 from site_publication_plan import PublicationTarget
 
@@ -105,7 +112,34 @@ def mariadb(stack,root,a,b):
     print("MariaDB fixture baseline:",schemas,accounts,flush=True)
     base=baseline(schemas,accounts);records=[]
     for index,plan in enumerate((a,b),1):
-        for statement in plan.sql():sql(query=statement)
+        # Same transaction and fixed DDL executor used in the root adapter;
+        # only fixture identity, socket, protection proof and private journal
+        # paths differ. No real installed systemd/runtime boundary is implied.
+        identity=uid(plan.site)
+        target=PublicationTarget(index,100,plan.site,(plan.site.domain,),'php')
+        pair={'active':236,'rollback':235}
+        services={'fixture':'disposable'}
+        value=material(target,(identity.pw_uid,identity.pw_gid),pair,base,records,*full_inventory(),services)
+        job=str(uuid.uuid4())
+        marker=root/('tenant-'+str(index)+'.json');log=root/('transaction-'+str(index)+'.json')
+        def fixture_runner(args,**kwargs):
+            require(args.count('--socket='+MARIADB_SOCKET)==1,'fixture SQL socket argument missing')
+            args=[('--socket='+sock) if x=='--socket='+MARIADB_SOCKET else x for x in args]
+            return subprocess.run(args,**kwargs)
+        class TenantFixture:
+            def before(self,v):
+                return material(target,(identity.pw_uid,identity.pw_gid),pair,base,records,*full_inventory(),services)==v
+            def objects(self):return full_inventory()
+            def protected(self,v):return verify_host_sql([rows(q) for q in host_queries()],expected_socket=sock)
+            def record(self,r,*,initial):journal(log,r,initial=initial)
+            def ddl(self,p,i):return ddl(p,i,runner=fixture_runner)
+            def tenant_proof(self,p):return verify_tenant(p,[rows(q) for q in tenant_queries(p)])
+            def commit(self,r):journal(marker,r,initial=True);return read_record(marker)==r
+            def complete(self,v):
+                return read_record(marker)==v['target'] and verify_inventory(base,records+[v['target']],*full_inventory())==350
+        row=create_transaction(TenantFixture(),target,value,job,digest(value),confirmed=True,snapshot=True)
+        require(read_record(log)['phase']=='done' and row==value['target'],'tenant transaction incomplete')
+        print('OK journaled tenant creation via real disposable SQL.',flush=True)
         proof=[rows(query) for query in tenant_queries(plan)]
         print("MariaDB fixture tenant proof:",proof,flush=True)
         require(verify_tenant(plan,proof),"tenant SQL contract mismatch")
@@ -118,8 +152,7 @@ def mariadb(stack,root,a,b):
         else:raise RuntimeError("unexpected global privilege passed proof")
         sql(query=f"REVOKE PROCESS ON *.* FROM {plan.account};")
         require(verify_tenant(plan,[rows(query) for query in tenant_queries(plan)]),"restored fixture proof mismatch")
-        identity=uid(plan.site)
-        records.append(tenant_record(PublicationTarget(index,100,plan.site,(plan.site.domain,),'php'),(identity.pw_uid,identity.pw_gid)))
+        records.append(row)
         schemas,accounts=full_inventory()
         require(verify_inventory(base,records,schemas,accounts)==350,"shared MariaDB inventory mismatch")
         sql(plan,f'CREATE TABLE `{plan.database}`.items (value INT NOT NULL); INSERT INTO `{plan.database}`.items VALUES (42);')
@@ -191,6 +224,7 @@ def smoke():
             else:raise RuntimeError('fixture identity exists')
             run('/usr/sbin/useradd','--system','--user-group','--no-create-home','--shell','/usr/sbin/nologin',site.user)
             stack.callback(run,'/usr/sbin/userdel',site.user)
+        keyring_smoke(a.user)
         mariadb(stack,directory,MariaDBPlan(a),MariaDBPlan(b))
         redis(stack,directory,RedisPlan(a),RedisPlan(b))
 
