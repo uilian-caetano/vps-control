@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Homologação HTTPS das páginas separadas — build 000291
+
+290 passou Fase04 e Fases01/03, mas Fase02 real jobs 163645052455 e 163645082624 recusaram assert legado que exigia id=backups na página Visão geral após autenticação. Login HTTPS com logo/CSP, QR, TOTP e cadastro já passaram. 291 atualiza o teste para preservar a verificação de integridade da Visão geral e exige as quatro páginas separadas por HTTPS autenticado, menu ativo, CSP/logo e fechamento completo. Nenhuma regra de autenticação ou aplicação mudou. CI pendente; VPS 289 preservada.
+
 ## Design CDNS e navegação por páginas — build 000290
 
 289 SHA ca0b2a4a65f2eddf3bbf584a9ae2f452702249ca aprovada nos seis fluxos CI. Jobs 163638587386 e 163638612878 comprovaram restauração autenticada real de PHP/SQLite, retenção de originais, retomada e recuperação parental após interrupção, preservando recusa de histórico inconclusivo, além da regressão SFTP. VPS 289 instalada automaticamente 20h22 BRT; painel autenticado e healthz/login289/teste HTTPS200 às 20h24. 290 aplica logo original CDNS em rendição otimizada, paleta observada, menu responsivo e páginas separadas para Componentes, Backups, Segurança e Configurações, preservando rotas e operações, CSP restrita e TOTP no login. Candidato CI; se instalado com rollback 289 a restauração PHP ativa passa a ter par compatível. Nenhuma operação real de restauração ou credencial executada. Prova visual real pendente.

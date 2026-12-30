@@ -370,8 +370,19 @@ def auth_flow(port, tls, username, password, app, database, mfa_key):
     active = active_cookie(challenges[winner], results[winner][2])
     status, body, _ = request("/admin", token=active)
     require(status == 200 and username in body, "sessão válida não abriu a área administrativa")
-    require('id="backups"' in body and 'Entrega experimental</footer>' in body
+    require('id="metrics"' in body and 'id="backups"' not in body and 'Entrega experimental</footer>' in body
             and body.rstrip().endswith("</script></body></html>"), "área administrativa truncada")
+    # The branded layout intentionally separates these panels from the
+    # overview. Verify each real authenticated HTTPS route remains complete.
+    for section,element in (("components","componentes"),("backups","backups"),
+                            ("security","seguranca"),("settings","timezone")):
+        section_status,section_body,section_headers=request("/admin?section="+section,token=active)
+        require(section_status==200 and f'id="{element}"' in section_body
+                and f'href="/admin?section={section}" aria-current="page"' in section_body
+                and 'id="metrics"' not in section_body and 'alt="CDNS"' in section_body
+                and 'img-src data:' in section_headers.get("content-security-policy","")
+                and section_body.rstrip().endswith("</script></body></html>"),
+                "página administrativa incompleta: "+section)
     csrf = csrf_token(body)
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     from dashboard_smoke import check_dashboard
