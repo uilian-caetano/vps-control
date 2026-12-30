@@ -35,7 +35,8 @@ def test(old, candidate):
         legacy=load_old_release(old)
         legacy.stage(old,app)
         original=release.tree(app)
-        old_names=tuple(n for n in panel.UNITS if n not in panel.HOSTING_UNITS)
+        added_names=(*panel.HOSTING_UNITS,*panel.FIREWALL_STATUS_UNITS)
+        old_names=tuple(n for n in panel.UNITS if n not in added_names)
         for name in old_names:
             template=old/"installer/templates"/name
             unit=unit_dir/name
@@ -54,16 +55,16 @@ def test(old, candidate):
             return {p:hashlib.sha256(p.read_bytes()).hexdigest() for p in (db,mfa)}
         before=state()
         fake=Mock(APP=app,CONFIG=config,UNIT_DIR=unit_dir,SOURCE=candidate,UNITS=old_names,
-                  HOSTING_UNITS=panel.HOSTING_UNITS,MONITORS=panel.MONITORS)
+                  HOSTING_UNITS=panel.HOSTING_UNITS,FIREWALL_STATUS_UNITS=panel.FIREWALL_STATUS_UNITS,MONITORS=panel.MONITORS)
         fake.listeners.return_value=[]
         fake.systemctl.return_value=Mock(stdout="not-found\n")
         backup=release.transition("update",fake)
         assert release.build(app)==release.build(candidate)
-        assert all((unit_dir/n).is_file() for n in panel.HOSTING_UNITS)
+        assert all((unit_dir/n).is_file() for n in added_names)
         assert release.tree(backup/"app")==original and state()==before
         release.transition("rollback",fake)
         assert release.tree(app)==original and fake.UNITS==old_names
-        assert all(not (unit_dir/n).exists() for n in panel.HOSTING_UNITS)
+        assert all(not (unit_dir/n).exists() for n in added_names)
         assert state()==before
         # Rehearse failed health in the upgrade itself, not just the explicit rollback.
         fake.activate.side_effect=[RuntimeError("simulated health failure"),None]
@@ -74,7 +75,7 @@ def test(old, candidate):
         else:
             raise AssertionError("failed health accepted")
         assert release.tree(app)==original and state()==before
-        assert fake.UNITS==old_names and all(not (unit_dir/n).exists() for n in panel.HOSTING_UNITS)
+        assert fake.UNITS==old_names and all(not (unit_dir/n).exists() for n in added_names)
     print("OK exact 000074 application tree -> candidate, rollback and failed-health recovery; synthetic data unchanged (service callbacks simulated).")
 
 if __name__=="__main__":

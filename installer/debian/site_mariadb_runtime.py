@@ -7,7 +7,7 @@ import os,pwd,grp,re,stat,subprocess
 from pathlib import Path
 from site_specs import SiteSpec
 from site_mariadb_deadline import timeout as bounded_timeout,guard as budget_guard
-from site_optional_database_plan import MariaDBPlan,MARIADB_MEMORY,MARIADB_SOCKET
+from site_optional_database_plan import MariaDBPlan,MARIADB_MEMORY,MARIADB_SOCKET,MARIADB_PID
 from site_mariadb_contract import CONFIG,DROP_IN,SERVICE,host_config,service_drop_in,host_queries,tenant_queries,verify_host,verify_tenant
 from site_mariadb_inventory import baseline,tenant_record,verify_inventory
 from site_hosting_transaction import directory,check_file,require
@@ -73,18 +73,36 @@ def verify_socket(path=Path(MARIADB_SOCKET),*,uid=None,gid=None):
             and stat.S_IMODE(info.st_mode)==0o777,'socket MariaDB inseguro ou inacessivel')
     return True
 
+def verify_pid(main_pid,path=Path(MARIADB_PID),*,uid=None,gid=None):
+    """PID file must be in the private runtime, owned by mysql and match systemd."""
+    require(type(main_pid) is int and main_pid>0,'PID MariaDB inconclusivo')
+    path=Path(path);uid=pwd.getpwnam('mysql').pw_uid if uid is None else uid;gid=grp.getgrnam('mysql').gr_gid if gid is None else gid
+    parent=path.parent.lstat()
+    require(path.parent.resolve()==path.parent and stat.S_ISDIR(parent.st_mode)
+            and parent.st_uid==uid and parent.st_gid==gid and stat.S_IMODE(parent.st_mode)==0o755,
+            'runtime MariaDB inseguro')
+    fd=os.open(path,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK|os.O_CLOEXEC)
+    try:
+        info=os.fstat(fd)
+        require(stat.S_ISREG(info.st_mode) and info.st_uid==uid and info.st_gid==gid and info.st_nlink==1
+                and not info.st_mode&0o022 and 1<=info.st_size<=32,'arquivo PID MariaDB inseguro')
+        require(os.read(fd,33)==(str(main_pid)+'\n').encode('ascii'),'PID MariaDB divergente')
+    finally:os.close(fd)
+    return True
+
 def all_objects(query=_rows):
     schemas=query("SELECT SCHEMA_NAME FROM information_schema.SCHEMATA ORDER BY SCHEMA_NAME;")
     accounts=query("SELECT User,Host FROM mysql.user ORDER BY User,Host;")
     require(all(isinstance(row,tuple) and len(row)==1 for row in schemas),'schemas MariaDB inconclusivos')
     return [row[0] for row in schemas],accounts
 
-def verified_host(*,query=_rows,unit=_unit,ports=no_public_database_ports,socket_check=verify_socket,file_check=check_file):
+def verified_host(*,query=_rows,unit=_unit,ports=no_public_database_ports,socket_check=verify_socket,pid_check=verify_pid,file_check=check_file):
     budget_guard()
     # Plan config does not depend on customer identity.
     plan=MariaDBPlan(SiteSpec('dbproof','dbproof.example.net'))
     file_check(Path(CONFIG),host_config(plan).encode('ascii'));file_check(Path(DROP_IN),service_drop_in().encode('ascii'))
     values=unit();verify_unit(values);require(socket_check() is True,'socket MariaDB nao comprovado')
+    require(pid_check(int(values['MainPID'])) is True,'PID MariaDB nao comprovado')
     return verify_host([query(q) for q in host_queries()],memory_max=int(values['MemoryMax']),tcp_free=ports())
 
 def verify_managed(db,*,host=HOST,tenants=TENANTS,query=_rows,host_proof=verified_host,tenant_proof=verify_tenant):

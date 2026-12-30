@@ -1,10 +1,12 @@
-import sys,unittest
+import os,sys,tempfile,unittest
 from pathlib import Path
 from unittest.mock import patch
 sys.path.insert(0,str(Path(__file__).resolve().parents[2]/'installer/debian'))
 from site_mariadb_host_maintenance import read_material
 from site_mariadb_contract import SERVICE,DROP_IN,service_drop_in
-from site_optional_database_plan import MARIADB_SOCKET
+from site_optional_database_plan import MARIADB_PID,MARIADB_SOCKET,MariaDBPlan
+from site_specs import SiteSpec
+from site_mariadb_runtime import verify_pid
 from site_hosting_transaction import TransactionError
 class Tests(unittest.TestCase):
     def test_lite_refused_before_packages_or_service(self):
@@ -25,4 +27,13 @@ class Tests(unittest.TestCase):
                      'ExecStart=/usr/sbin/mariadbd --defaults-file=/etc/mysql/mariadb.cnf'):
             self.assertIn(line+'\n',body)
         self.assertNotIn('$MYSQLD_OPTS',body)
+    def test_private_pid_and_exact_process(self):
+        self.assertIn('pid-file='+MARIADB_PID+'\n',MariaDBPlan(SiteSpec('sample','sample.example.net')).config())
+        with tempfile.TemporaryDirectory() as folder:
+            root=Path(folder);root.chmod(0o755);path=root/'mariadb.pid'
+            path.write_bytes(b'1234\n');path.chmod(0o644)
+            self.assertTrue(verify_pid(1234,path,uid=os.getuid(),gid=os.getgid()))
+            with self.assertRaises(TransactionError):verify_pid(5678,path,uid=os.getuid(),gid=os.getgid())
+            path.chmod(0o666)
+            with self.assertRaises(TransactionError):verify_pid(1234,path,uid=os.getuid(),gid=os.getgid())
 if __name__=='__main__':unittest.main()

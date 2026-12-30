@@ -9,7 +9,7 @@ from contextlib import ExitStack
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[2]/'installer/debian'))
 from site_specs import SiteSpec
-from site_optional_database_plan import MariaDBPlan,RedisPlan,MARIADB_SOCKET
+from site_optional_database_plan import MariaDBPlan,RedisPlan,MARIADB_SOCKET,MARIADB_PID
 from site_mariadb_contract import host_queries,tenant_queries,verify_host_sql,verify_tenant,CONFIG as MANAGED_CONFIG,SERVICE,service_drop_in,host_config
 from site_mariadb_inventory import baseline,tenant_record,verify_inventory
 from site_mariadb_runtime import verify_socket
@@ -224,7 +224,7 @@ def smoke():
         require(prove_vendor(candidate=True)==proof,'vendor candidate altered package identity')
         options=run('/usr/sbin/mariadbd','--defaults-file=/etc/mysql/mariadb.cnf','--print-defaults').stdout.split()
         require('--skip-networking' in options and '--socket='+MARIADB_SOCKET in options
-                and '--max_connections=25' in options and '--local_infile=0' in options,
+                and '--pid-file='+MARIADB_PID in options and '--max_connections=25' in options and '--local_infile=0' in options,
                 'dedicated candidate effective options missing')
         with tempfile.TemporaryDirectory(prefix='cdns-unit-',dir='/run') as name:
             path=Path(name)/SERVICE;path.write_text(service_drop_in())

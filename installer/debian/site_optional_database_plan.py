@@ -14,6 +14,7 @@ REDIS_CACHE=32
 MIN_RESERVE=192
 MAX_SITES=100
 MARIADB_SOCKET='/run/vps-control-mariadb/mariadb.sock'
+MARIADB_PID='/run/vps-control-mariadb/mariadb.pid'
 # No global, FILE, PROCESS, GRANT OPTION, CREATE USER or administrative rights.
 PRIVILEGES=('SELECT','INSERT','UPDATE','DELETE','CREATE','ALTER','INDEX','DROP','REFERENCES','CREATE TEMPORARY TABLES','LOCK TABLES','CREATE VIEW','SHOW VIEW')
 
@@ -60,6 +61,7 @@ class MariaDBPlan:
         return ('[mariadbd]\n'
                 'skip-networking\n'
                 'socket='+MARIADB_SOCKET+'\n'
+                'pid-file='+MARIADB_PID+'\n'
                 'innodb_buffer_pool_size=64M\n'
                 'max_connections=25\n'
                 'tmp_table_size=8M\n'

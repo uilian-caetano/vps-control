@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Corrige prova systemd real MariaDB e migração legada - build 000245
+
+244 SHA f5fff366d50955b23cee4faf7db1fd63932c1cc7 recusada na Fase02 (push52759920910/job163297784531: fixture 000074 não incluiu FIREWALL_STATUS_UNITS) e Fase04 (push52759921009/job163297785814: serviço MariaDB herdou PID /run/mysqld/mysqld.pid, protegido somente leitura). Demais jobs Fase04 Debian/restauração, bancos descartáveis e firewall namespace passaram; status firewall real passou antes do MariaDB. Mantém isolamento: PID no runtime específico, prova PID/UID/GID e MainPID, sem ampliar escrita; fixture legada inclui os dois pares e verifica rollback. CI obrigatório, 244 não será instalada.
+
 ## Diagnóstico firewall, MariaDB isolado e preparação de restauração - build 000244
 
 Integra três trabalhos preparados separadamente, sem alterar VPS ainda. Diagnóstico dedicado firewall somente leitura, tabela CDNS/estado/idade, sem regras de terceiros ou alteração de SSH/8443; proteção de endereços da Cloudflare por prefixos e recusa de origem não comprovada. Fluxo MariaDB host e tenant via planos exatos com HMAC/fingerprint, snapshot/TOTP, reserva 350MiB, mínimo 1800MiB verificado antes de qualquer mutador; Lite mantém SQLite. Socket local, não TCP; limite de tempo compartilhado com reserva de recuperação no worker, falha inconclusiva preserva dados. Restauração candidata autenticada: cifra/manifesto/UID/inode, stage privado, contrato reversível de escopos reservados sem troca real/endpoint. CI descartável ampliado com fixture Debian13 systemd PID1 rede isolada para unidade firewall de leitura e serviço MariaDB/socket/tenants reais; ainda não executado localmente. Testes locais 492 sites (14 skips), 21 release (1 skip), 35 protocolo/conexão, 27 atualizador (4 skips). PHP e systemd real obrigatórios no CI. CI e instalação deste build pendentes; sem firewall mutável, restauração live ou ativação MariaDB na VPS Lite.
