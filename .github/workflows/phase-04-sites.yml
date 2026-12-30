@@ -153,3 +153,16 @@ jobs:
         env:
           VPS_CONTROL_CI_DISPOSABLE: "1"
         run: python3 -I -B tests/integration/site_optional_database_smoke.py
+
+  firewall-inventory:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+      - name: Provar JSON nftables somente em namespace descartável
+        run: |
+          sudo apt-get update --error-on=any
+          sudo apt-get install -y --no-install-recommends nftables
+          sudo unshare --net env GITHUB_ACTIONS=true VPS_CONTROL_CI_DISPOSABLE=1 python3 -I -B tests/integration/site_firewall_inventory_smoke.py

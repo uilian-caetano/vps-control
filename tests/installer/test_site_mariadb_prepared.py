@@ -3,7 +3,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
 sys.path.insert(0,str(Path(__file__).resolve().parents[2]/'installer/debian'))
-from site_mariadb_prepared import metadata_tree,issue,verify,material,PACKAGES,MASKS,package_versions,mask_states,verify_prepared
+from site_mariadb_prepared import metadata_tree,issue,verify,material,PACKAGES,MASKS,package_versions,mask_states,verify_prepared,prove_private_group
 from site_hosting_transaction import TransactionError
 
 class ReceiptTests(unittest.TestCase):
@@ -36,6 +36,13 @@ class ReceiptTests(unittest.TestCase):
             with self.assertRaises(TransactionError):mask_states(folder=root,runner=runner)
             (root/MASKS[0]).unlink();(root/MASKS[0]).symlink_to('/tmp/untrusted')
             with self.assertRaises(TransactionError):mask_states(folder=root,runner=runner)
+    def test_mysql_group_separately_proved(self):
+        mysql=SimpleNamespace(pw_name='mysql',pw_uid=1234,pw_gid=1234)
+        def group(_):return SimpleNamespace(gr_name='mysql',gr_gid=1234,gr_mem=['mysql'])
+        self.assertTrue(prove_private_group(mysql,group=group,accounts=lambda:[mysql]))
+        intruder=SimpleNamespace(pw_name='other',pw_gid=1234)
+        with self.assertRaises(TransactionError):prove_private_group(mysql,group=group,accounts=lambda:[mysql,intruder])
+        with self.assertRaises(TransactionError):prove_private_group(mysql,group=lambda _:SimpleNamespace(gr_name='mysql',gr_gid=1234,gr_mem=['other']),accounts=lambda:[mysql])
     def test_missing_receipt_never_inspects_or_mints(self):
         with tempfile.TemporaryDirectory() as tmp:
             path=Path(tmp)/'receipt.json';probe=Mock(side_effect=AssertionError('unexpected proof'))
@@ -54,6 +61,12 @@ class ReceiptTests(unittest.TestCase):
             with self.assertRaises(TransactionError):metadata_tree(root,uid=uid,gid=gid)
             link.unlink();os.link(file,link)
             with self.assertRaises(TransactionError):metadata_tree(root,uid=uid,gid=gid)
-            link.unlink();file.chmod(0o666)
+            link.unlink();file.chmod(0o660)
             with self.assertRaises(TransactionError):metadata_tree(root,uid=uid,gid=gid)
+            self.assertEqual(metadata_tree(root,uid=uid,gid=gid,private_group=True)['entries'],2)
+            sub=root/'unsafe';sub.mkdir(mode=0o770);sub.chmod(0o770)
+            if os.geteuid()==0:os.chown(sub,uid,gid)
+            with self.assertRaises(TransactionError):metadata_tree(root,uid=uid,gid=gid,private_group=True)
+            sub.rmdir();file.chmod(0o666)
+            with self.assertRaises(TransactionError):metadata_tree(root,uid=uid,gid=gid,private_group=True)
 if __name__=='__main__':unittest.main()

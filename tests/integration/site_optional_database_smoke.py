@@ -13,7 +13,7 @@ from site_optional_database_plan import MariaDBPlan,RedisPlan,MARIADB_SOCKET
 from site_mariadb_contract import host_queries,tenant_queries,verify_host_sql,verify_tenant
 from site_mariadb_inventory import baseline,tenant_record,verify_inventory
 from site_mariadb_runtime import verify_socket
-from site_mariadb_prepared import metadata_tree,package_versions,issue,verify
+from site_mariadb_prepared import metadata_tree,package_versions,issue,verify,prove_private_group
 from site_publication_plan import PublicationTarget
 
 ENV={'PATH':'/usr/sbin:/usr/bin:/sbin:/bin','LC_ALL':'C.UTF-8','HOME':'/nonexistent'}
@@ -66,11 +66,20 @@ def mariadb(stack,root,a,b):
         '--auth-root-authentication-method=socket','--skip-test-db',timeout=75)
     # Prove the actual freshly initialized Debian datadir metadata; the
     # fixture is not systemd, so mask values here are explicitly synthetic.
-    meta=metadata_tree(data,uid=mysql.pw_uid,gid=mysql.pw_gid)
+    # Output metadata categories only for the disposable freshly initialized
+    # fixture, not production names, credentials, or data. This identifies
+    # the packaged mode/owner if an unsupported shape is encountered.
+    require(prove_private_group(mysql),'fixture mysql group not private')
+    from collections import Counter
+    import stat
+    print('Synthetic MariaDB metadata modes:',dict(Counter(
+        (str(oct(stat.S_IMODE(x.lstat().st_mode))), 'dir' if x.is_dir() else 'file',
+        x.lstat().st_uid,x.lstat().st_gid) for x in data.rglob('*'))),flush=True)
+    meta=metadata_tree(data,uid=mysql.pw_uid,gid=mysql.pw_gid,private_group=True)
     receipt=root/'prepared.json'
     fields={'packages':package_versions(),'masks':{'mariadb.service':'masked-inactive','mariadb.socket':'masked-inactive'},'tree':meta}
     issue(receipt,fresh_before=True,**fields)
-    require(verify(receipt,**{**fields,'tree':metadata_tree(data,uid=mysql.pw_uid,gid=mysql.pw_gid)}),'fresh MariaDB receipt mismatch')
+    require(verify(receipt,**{**fields,'tree':metadata_tree(data,uid=mysql.pw_uid,gid=mysql.pw_gid,private_group=True)}),'fresh MariaDB receipt mismatch')
     print('OK fresh MariaDB metadata receipt (synthetic masks; disposable data only).',flush=True)
 
     def sql(plan=None,query='SELECT 1;',success=True,login=None):

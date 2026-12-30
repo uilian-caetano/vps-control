@@ -5,7 +5,7 @@ whose preflight proved both the package and data directory absent. Later
 activation must reprobe these exact metadata, package versions and masks.
 No existing/untracked database may be adopted merely because it is stopped.
 """
-import hashlib,json,os,pwd,re,stat,subprocess
+import grp,hashlib,json,os,pwd,re,stat,subprocess
 from pathlib import Path
 from site_hosting_transaction import require,directory,journal
 from site_hosting_tls_transaction import read_record
@@ -24,9 +24,9 @@ ENV={'PATH':'/usr/sbin:/usr/bin:/sbin:/bin','LC_ALL':'C.UTF-8'}
 def hash_value(value):
     return hashlib.sha256(json.dumps(value,ensure_ascii=True,sort_keys=True,separators=(',',':')).encode('ascii')).hexdigest()
 
-def metadata_tree(root=DATA,*,uid,gid):
+def metadata_tree(root=DATA,*,uid,gid,private_group=False):
     root=Path(root)
-    require(type(uid) is int and uid>0 and type(gid) is int and gid>0,'identidade MariaDB inválida')
+    require(type(uid) is int and uid>0 and type(gid) is int and gid>0 and type(private_group) is bool,'identidade MariaDB inválida')
     directory(root.parent)
     require(root.resolve()==root,'raiz MariaDB não canônica')
     top=root.lstat();require(stat.S_ISDIR(top.st_mode) and (top.st_uid,top.st_gid)==(uid,gid)
@@ -38,8 +38,14 @@ def metadata_tree(root=DATA,*,uid,gid):
     def walk(parent,name,parts,depth):
         require(depth<=MAX_DEPTH and len(records)<MAX_ENTRIES,'dados MariaDB exigem revisão')
         info=os.stat(name,dir_fd=parent,follow_symlinks=False);mode=stat.S_IMODE(info.st_mode)
+        # A regular server file may be group-writable when both owner and
+        # GID are the dedicated mysql identity and its group is independently
+        # proved private. Never permit group-write on directories, root-owned
+        # files, external groups, or any world-writable/special-mode entry.
+        own_group_file=private_group and stat.S_ISREG(info.st_mode) and (info.st_uid,info.st_gid)==(uid,gid)
         require(info.st_dev==top.st_dev and info.st_uid in (0,uid) and info.st_gid in (0,gid)
-                and not mode&0o022 and not mode&0o7000,'metadados MariaDB inseguros')
+                and not mode&0o002 and (not mode&0o020 or own_group_file)
+                and not mode&0o7000,'metadados MariaDB inseguros')
         is_dir=stat.S_ISDIR(info.st_mode)
         require(is_dir or (stat.S_ISREG(info.st_mode) and info.st_nlink==1),'entrada MariaDB inesperada')
         rel='/'.join(parts) or '.'
@@ -119,10 +125,20 @@ def mask_states(*,folder=MASK_DIR,runner=subprocess.run):
     return values
 
 
-def current(*,packages=package_versions,masks=mask_states,tree=metadata_tree,account=lambda:pwd.getpwnam('mysql')):
+def prove_private_group(mysql,*,group=grp.getgrgid,accounts=pwd.getpwall):
+    require(mysql.pw_name=='mysql' and mysql.pw_uid>0 and mysql.pw_gid>0,'identidade MariaDB inválida')
+    row=group(mysql.pw_gid)
+    require(row.gr_name=='mysql' and row.gr_gid==mysql.pw_gid and set(row.gr_mem)<={'mysql'}
+            and all(a.pw_name=='mysql' or a.pw_gid!=mysql.pw_gid for a in accounts()),
+            'grupo de dados MariaDB não exclusivo')
+    return True
+
+
+def current(*,packages=package_versions,masks=mask_states,tree=metadata_tree,account=lambda:pwd.getpwnam('mysql'),group_proof=prove_private_group):
     require(os.geteuid()==0,'prova MariaDB exige root')
     mysql=account()
-    return {'packages':packages(),'masks':masks(),'tree':tree(uid=mysql.pw_uid,gid=mysql.pw_gid)}
+    require(group_proof(mysql) is True,'grupo de dados MariaDB não exclusivo')
+    return {'packages':packages(),'masks':masks(),'tree':tree(uid=mysql.pw_uid,gid=mysql.pw_gid,private_group=True)}
 
 
 def verify_prepared(path=RECEIPT,*,inspect=current):
