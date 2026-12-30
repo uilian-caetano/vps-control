@@ -38,6 +38,7 @@ try {\VpsControl\ComponentJobs::pythonSmoke('no','yes');throw new RuntimeExcepti
 $reviewPlan=['blocked'=>true,'safe'=>true,'cause'=>'before-mutation','approval'=>str_repeat('a',64)];
 ensure(\VpsControl\ComponentJobs::validReview($reviewPlan),'Plano de revisao invalido.');
 ensure(!\VpsControl\ComponentJobs::validReview(array_replace($reviewPlan,['cause'=>'apt-review'])),'Revisao parcial aceita.');
+ensure(\VpsControl\ComponentJobs::validReviewFailure('stale-plan')&&!\VpsControl\ComponentJobs::validReviewFailure('raw private output'),'Motivo de revisao nao controlado.');
 try {\VpsControl\ComponentJobs::reviewApply($reviewPlan,str_repeat('b',64),'yes');throw new RuntimeException('Liberacao sem plano exato aceita.');}catch(DomainException){}
 
 function dashboardContent(string $range): void
@@ -93,6 +94,9 @@ try {
     $qa=\VpsControl\SiteDataJobs::qaEnvelope('github_pat_'.str_repeat('A',50),$testPublic);
     ensure($qa['action']==='configure'&&strlen($qa['ciphertext'])===512,'Envelope QA inválido.');
     $sha=str_repeat('a',40);
+    ensure(\VpsControl\SiteDataJobs::qaScheduleParams(['mode'=>'daily','time'=>'23:30','confirm'=>'yes'])===['action'=>'auto-schedule','mode'=>'daily','time'=>'23:30'],'Horario diario invalido.');
+    ensure(\VpsControl\SiteDataJobs::qaScheduleParams(['mode'=>'interval','time'=>'23:30','confirm'=>'yes'])===['action'=>'auto-schedule','mode'=>'interval','time'=>null],'Intervalo invalido.');
+    try {\VpsControl\SiteDataJobs::qaScheduleParams(['mode'=>'daily','time'=>'24:30','confirm'=>'yes']);throw new RuntimeException('Hora invalida aceita.');}catch(DomainException){}
     ensure(\VpsControl\SiteDataJobs::qaDeployParams(['sha'=>$sha,'sha_confirm'=>$sha,'confirm'=>'yes'])===['action'=>'deploy','sha'=>$sha],'Revisão QA inválida.');
     try {\VpsControl\SiteDataJobs::qaDeployParams(['sha'=>$sha,'sha_confirm'=>str_repeat('b',40),'confirm'=>'yes']);throw new RuntimeException('Revisão divergente aceita.');}catch(DomainException){}
     $job='4a1be4bf-8a33-4511-82fa-e9b6ce567193';

@@ -1,5 +1,5 @@
 """Independent, bounded QA updater queue. Never replay interrupted mutations."""
-import json,os,pwd,stat,sys,time
+import fcntl,json,os,pwd,stat,sys,time
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[2]
 sys.path.insert(0,str(Path(__file__).resolve().parent))
@@ -7,10 +7,13 @@ from server import QA_RESULTS,COMPONENT_QUEUE,JOB_ID,validate_qa
 from site_data_worker import publish,read_request
 sys.path.insert(0,str(ROOT/"installer/debian"))
 from site_hosting_transaction import directory,require
-from github_qa_deploy import deploy
+from github_qa_deploy import deploy,LOCK,pending_jobs
 from github_qa_credential import save,read_token
 from github_qa_client import GithubQA
 from github_qa_auto_runtime import configure_runtime,install_dropin,auto_tick,read,marker,RUNNING_NAME,report
+from github_qa_schedule_config import change_schedule
+from github_qa_schedule import default as default_schedule,daily
+from release_compatibility import compatible_pair
 
 STATE=QA_RESULTS;QUEUE=COMPONENT_QUEUE
 
@@ -21,6 +24,22 @@ def review_block(history):
         if not marker.exists():continue
         i=marker.lstat();require(stat.S_ISREG(i.st_mode) and i.st_uid==0 and stat.S_IMODE(i.st_mode)==0o600 and i.st_size<=4096,"diario inseguro")
         value=json.loads(marker.read_text());require(value.get("status") in {"done","rolled_back"},"atualizacao anterior requer revisao")
+
+
+def configure_schedule(params,history):
+    # Same protected installation lock as the deploy operation. Both retained
+    # releases must understand daily schedules before allowing this option.
+    fd=os.open(LOCK,os.O_RDWR|os.O_CREAT|os.O_NOFOLLOW,0o600)
+    try:
+        i=os.fstat(fd);require(stat.S_ISREG(i.st_mode) and i.st_uid==0 and i.st_nlink==1 and not i.st_mode&0o022,"trava insegura")
+        fcntl.flock(fd,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        def preflight():
+            require(not pending_jobs(),"operacoes pendentes")
+            compatible_pair(203)
+            review_block(history)
+        value=default_schedule() if params["mode"]=="interval" else daily(params["time"])
+        return change_schedule(STATE,value,publish,preflight,confirm=True)
+    finally:os.close(fd)
 
 
 def process(path,uid):
@@ -43,6 +62,8 @@ def process(path,uid):
             configure_runtime(STATE,params["action"]=="auto-enable",publish,
                 lambda:install_dropin(ROOT),lambda:GithubQA(read_token()).verify_access(),lambda:review_block(history))
             value={"status":"done"}
+        elif params["action"]=="auto-schedule":
+            configure_schedule(params,history);value={"status":"done"}
         else:
             review_block(history)
             approved=deploy(params["sha"],jobdir);value={"status":"done",**approved}

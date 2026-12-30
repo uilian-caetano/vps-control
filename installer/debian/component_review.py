@@ -113,7 +113,8 @@ def inspect(job,*,state=STATE):
         proofs['pam']=flags
     except Exception:return public(True,False,'sftp-bootstrap')
     try:
-        histories(SFTP_STATE)
+        directory(SFTP_STATE,private=True)
+        if os.path.lexists(SFTP_STATE/'transactions'):histories(SFTP_STATE)
         if read_registry(SFTP_STATE):return public(True,False,'sftp-active')
         SftpRuntime().verify([],{})
     except Exception:return public(True,False,'sftp-review')
@@ -131,7 +132,7 @@ def inspect(job,*,state=STATE):
 def clear(job,approval,*,confirm=False,snapshot=False,state=STATE):
     require(confirm is True and snapshot is True and isinstance(approval,str) and DIGEST.fullmatch(approval),
             'confirmacao e snapshot obrigatorios')
-    qa_boundary(True);state=Path(state);account=state_lock()
+    qa_boundary(True,review_only=True);state=Path(state);account=state_lock()
     try:
         plan=inspect(job,state=state)
         require(plan['safe'] is True and plan['approval']==approval,'prova de revisao mudou')

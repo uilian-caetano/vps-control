@@ -162,9 +162,22 @@ def dependency_summary(value,component,now):
     return value
 
 
+REVIEW_FAILURES={"stale-plan","queue","window","qa-state","unknown"}
+
+
+def review_attempt(value,now):
+    if not isinstance(value,dict) or set(value)!={"job","status","reason","checked_at"}:return None
+    if (not isinstance(value["job"],str) or not JOB_ID.fullmatch(value["job"])
+            or value["status"] not in ("review-cleared","review-refused")
+            or (value["status"]=="review-cleared" and value["reason"] is not None)
+            or (value["status"]=="review-refused" and (not isinstance(value["reason"],str) or value["reason"] not in REVIEW_FAILURES))
+            or type(value["checked_at"]) is not int or not 0<value["checked_at"]<=now+300):return None
+    return value
+
+
 def dependencies_overview():
     """Read only root-owned summaries, package gate projections and queue age."""
-    now=int(time.time());last={};pending=None
+    now=int(time.time());last={};pending=None;review_last=None
     try:
         info=COMPONENT_RESULTS.lstat()
         if not stat.S_ISDIR(info.st_mode) or info.st_uid!=0 or info.st_mode&0o022:return {"available":False}
@@ -182,13 +195,20 @@ def dependencies_overview():
                             value=dependency_summary(json.load(source),component,now)
                         if value is not None:last[component]=value
                     except (OSError,ValueError,TypeError):continue
+                try:
+                    fd=os.open(directory/"review-apply.json",os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK)
+                    with os.fdopen(fd) as source:
+                        i=os.fstat(source.fileno())
+                        if stat.S_ISREG(i.st_mode) and i.st_uid==0 and i.st_nlink==1 and stat.S_IMODE(i.st_mode)==0o644 and 0<i.st_size<=2048:
+                            review_last=review_attempt(json.load(source),now)
+                except (OSError,ValueError,TypeError):pass
         ages=[]
         for request in COMPONENT_QUEUE.glob("*.component-request"):
             i=request.lstat()
             if JOB_ID.fullmatch(request.name.removesuffix(".component-request")) and stat.S_ISREG(i.st_mode) and i.st_uid==os.geteuid():
                 ages.append(max(0,min(86400,now-int(i.st_mtime))))
         if ages:pending=max(ages)
-        return {"available":True,"blocked":blocked,"pending_age":pending,"last":last,
+        return {"available":True,"blocked":blocked,"pending_age":pending,"last":last,"review_last":review_last,
                 "sftp_ready":sftp_registry([]).get("password_available") is True,
                 "python_ready":python_readiness().get("available") is True}
     except (OSError,ValueError,TypeError):return {"available":False}
@@ -257,6 +277,10 @@ def queue_component(request_id, component):
     if not stat.S_ISDIR(info.st_mode) or info.st_uid != 0 or info.st_mode & 0o022:
         raise OSError("component worker unavailable")
     with COMPONENT_LOCK:
+        # A blocker is visible even when its contents are root-only. Do not
+        # let ordinary jobs enter the queue until the separate review clears.
+        if os.path.lexists(COMPONENT_RESULTS/"needs-review") and not (maintenance and component["component"]=="review"):
+            raise OSError("component review required")
         target = COMPONENT_QUEUE / (request_id + ".component-request")
         if (os.path.lexists(QA_RESULTS/"auto-running") or any(COMPONENT_QUEUE.glob("*.qa-request")) or any(COMPONENT_QUEUE.glob("*.sftp-request")) or len(list(COMPONENT_QUEUE.glob("*.component-request"))) >= 1 or
                 (maintenance and any(any(COMPONENT_QUEUE.glob(pattern)) for pattern in ("*.hosting-request","*.data-request","*.request"))) or
@@ -288,6 +312,8 @@ def component_status(job):
         status = value.get("status") if isinstance(value, dict) else None
         if status in ("running", "prepared", "sftp-ready", "python-ready", "review-cleared", "refused", "review") and set(value)=={"status"}:
             return {"status": status}
+        if status=="review-refused" and set(value)=={"status","reason"} and isinstance(value["reason"],str) and value["reason"] in REVIEW_FAILURES:
+            return {"status":status,"reason":value["reason"]}
         if status=="plan" and set(value)=={"status","plan"}:
             return {"status":"plan","plan":dependency_plan(value["plan"])}
         if status=="review-plan" and set(value)=={"status","review"}:
@@ -478,6 +504,8 @@ def valid_qa_schedule(mode,slot):
 def validate_qa(params):
     if not isinstance(params,dict):return False
     if params.get("action") in ("check","auto-enable","auto-disable"):return set(params)=={"action"}
+    if params.get("action")=="auto-schedule":
+        return set(params)=={"action","mode","time"} and valid_qa_schedule(params["mode"],params["time"])
     if params.get("action")=="configure":
         return set(params)=={"action","ciphertext"} and isinstance(params["ciphertext"],str) and re.fullmatch(r"[A-Za-z0-9+/]{512}",params["ciphertext"]) is not None
     if params.get("action")=="deploy":

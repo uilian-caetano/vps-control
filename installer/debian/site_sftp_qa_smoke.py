@@ -31,12 +31,25 @@ REPORTS=Path('/var/lib/vps-control-sftp-smoke')
 def job():return str(uuid.uuid4())
 
 
-def qa_boundary(confirm):
+def qa_boundary(confirm,*,review_only=False):
     require(confirm is True and os.geteuid()==0 and Path(__file__).resolve().parent==APP/'installer/debian','ensaio exige release QA instalada e confirmacao root')
     require(Path('/proc/1/comm').read_text().strip()=='systemd','systemd obrigatorio')
-    auto=Path('/var/lib/vps-control-qa-updater/auto.json');info=auto.lstat()
-    require(stat.S_ISREG(info.st_mode) and info.st_uid==0 and info.st_nlink==1 and stat.S_IMODE(info.st_mode)==0o640 and info.st_size<=4096,'estado QA invalido')
-    value=json.loads(auto.read_text());require(value.get('status')=='waiting' and value.get('enabled') is True and type(value.get('next_check')) is int and value['next_check']>=int(time.time())+180,'aguarde proxima atualizacao QA antes do ensaio')
+    qa_update_window(Path('/var/lib/vps-control-qa-updater/auto.json'),review_only=review_only)
+
+
+def qa_update_window(auto,*,review_only=False,now=None):
+    auto=Path(auto);info=auto.lstat();now=int(time.time()) if now is None else now
+    owner=os.geteuid()
+    require(stat.S_ISREG(info.st_mode) and info.st_uid==owner and info.st_nlink==1 and stat.S_IMODE(info.st_mode)==0o640 and 0<info.st_size<=4096,'estado QA invalido')
+    value=json.loads(auto.read_text());require(isinstance(value,dict) and value.get('status')=='waiting' and value.get('enabled') is True and type(value.get('next_check')) is int and value['next_check']>=0,'estado QA invalido')
+    if review_only is True:
+        # Clear of the proved marker never changes a package or service. The
+        # worker holds both maintenance locks and also checks queue_idle.
+        flag=auto.parent/'auto-enabled';info=flag.lstat()
+        require(stat.S_ISREG(info.st_mode) and info.st_uid==owner and info.st_nlink==1
+                and stat.S_IMODE(info.st_mode)==0o640 and info.st_size==8 and flag.read_bytes()==b'qa-only\n'
+                and not os.path.lexists(auto.parent/'auto-running'),'atualizacao QA em curso ou desativada')
+    else:require(value['next_check']>=now+180,'aguarde proxima atualizacao QA antes do ensaio')
 
 
 def preflight(confirm):

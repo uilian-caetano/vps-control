@@ -136,6 +136,19 @@ class ComponentWorkerTests(unittest.TestCase):
             self.assertEqual(json.loads((state/(job+".json")).read_text()),{"status":"review-plan","review":plan})
             self.assertEqual(block.read_text(),"old job")
 
+    def test_review_apply_failure_persists_fixed_reason(self):
+        job="12345678-1234-1234-1234-123456789012"
+        with tempfile.TemporaryDirectory() as tmp:
+            state=Path(tmp);path=state/(job+".component-request");block=state/"needs-review"
+            block.write_text("old job");block.chmod(0o600)
+            path.write_text(json.dumps({"component":"review","action":"review-apply","approval":"a"*64,"snapshot":True}));path.chmod(0o600)
+            with patch.object(worker,"STATE",state),patch("component_review.clear",side_effect=RuntimeError("prova de revisao mudou")):
+                worker.process(path,os.geteuid())
+            self.assertEqual(json.loads((state/(job+".json")).read_text()),{"status":"review-refused","reason":"stale-plan"})
+            summary=json.loads((state/"dependency-status/review-apply.json").read_text())
+            self.assertEqual(summary["status"],"review-refused");self.assertEqual(summary["reason"],"stale-plan")
+            self.assertEqual(block.read_text(),"old job");self.assertFalse(path.exists())
+
 
 if __name__=="__main__":
     unittest.main()

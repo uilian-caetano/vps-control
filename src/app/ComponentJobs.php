@@ -148,8 +148,21 @@ final class ComponentJobs
             $last[$component]=['component'=>$component,'action'=>$row['action'],'job'=>$row['job'],'status'=>$row['status'],
                 'reason'=>$reason,'checked_at'=>$row['checked_at']];
         }
-        return ['available'=>true,'blocked'=>$value['blocked'],'pending_age'=>$value['pending_age'],'last'=>$last,
+        $review=$value['review_last']??null;
+        if (!is_array($review)||!isset($review['job'],$review['status'],$review['checked_at'])||!array_key_exists('reason',$review)
+            ||!is_string($review['job'])||!preg_match('/\A[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\z/D',$review['job'])
+            ||!in_array($review['status'],['review-cleared','review-refused'],true)
+            ||!is_int($review['checked_at'])||$review['checked_at']<=0||$review['checked_at']>time()+300
+            ||($review['status']==='review-cleared'&&$review['reason']!==null)
+            ||($review['status']==='review-refused'&&!self::validReviewFailure($review['reason']))) $review=null;
+        else $review=['job'=>$review['job'],'status'=>$review['status'],'reason'=>$review['reason'],'checked_at'=>$review['checked_at']];
+        return ['available'=>true,'blocked'=>$value['blocked'],'pending_age'=>$value['pending_age'],'last'=>$last,'review_last'=>$review,
             'sftp_ready'=>$value['sftp_ready'],'python_ready'=>$value['python_ready']];
+    }
+
+    public static function validReviewFailure(mixed $reason): bool
+    {
+        return in_array($reason,['stale-plan','queue','window','qa-state','unknown'],true);
     }
 
     private static function request(string $operation, array $params,bool $detailed=false): string|array
@@ -173,10 +186,11 @@ final class ComponentJobs
                 if ($status!=='queued' || ($reply['result']['request_id']??null)!==$id) throw new \RuntimeException();
                 return $id;
             }
-            if (!in_array($status,['queued','running','prepared','sftp-ready','python-ready','review-plan','review-cleared','refused','review','unknown','plan'],true)) throw new \RuntimeException();
+            if (!in_array($status,['queued','running','prepared','sftp-ready','python-ready','review-plan','review-cleared','review-refused','refused','review','unknown','plan'],true)) throw new \RuntimeException();
             if ($detailed) return match($status) {
                 'plan'=>['status'=>$status,'plan'=>$reply['result']['plan']??null],
                 'review-plan'=>['status'=>$status,'review'=>$reply['result']['review']??null],
+                'review-refused'=>['status'=>$status,'reason'=>self::validReviewFailure($reply['result']['reason']??null)?$reply['result']['reason']:'unknown'],
                 default=>['status'=>$status]};
             if ($status==='plan') throw new \RuntimeException();
             return $status;

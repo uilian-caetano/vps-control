@@ -517,6 +517,15 @@ final class SiteDataJobs
         return self::qaEnvelope($secret,$publicKey);
     }
 
+    public static function qaScheduleParams(array $post): array
+    {
+        $mode=$post['mode']??null;$slot=$post['time']??null;
+        if (($post['confirm']??null)!=='yes'||!in_array($mode,['interval','daily'],true)) throw new \DomainException();
+        if ($mode==='interval') $slot=null;
+        if ($mode==='daily'&&(!is_string($slot)||!preg_match('/\A(?:[01][0-9]|2[0-3]):[0-5][0-9]\z/D',$slot))) throw new \DomainException('Informe um horário válido.');
+        return ['action'=>'auto-schedule','mode'=>$mode,'time'=>$slot];
+    }
+
     public static function qaSubmit(array $params): string
     {
         $reply=self::request('qa.submit',$params);

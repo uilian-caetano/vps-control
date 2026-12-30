@@ -108,6 +108,32 @@ class ProtocolTests(unittest.TestCase):
                     valid|{"reason":None},valid|{"checked_at":1000},valid|{"component":"python"}):
             self.assertIsNone(server.dependency_summary(bad,"sftp-password",now))
 
+    @unittest.skipUnless(os.name=="posix","protected queue")
+    def test_component_blocker_only_accepts_review(self):
+        from types import SimpleNamespace
+        with tempfile.TemporaryDirectory() as folder:
+            root=Path(folder);state=root/"state";queue=root/"queue";qa=root/"qa"
+            state.mkdir();queue.mkdir();qa.mkdir();(state/"needs-review").write_text("blocked")
+            original=Path.lstat
+            def metadata(path):
+                if path==state:return SimpleNamespace(st_mode=0o40755,st_uid=0)
+                return original(path)
+            with patch.object(server,"COMPONENT_RESULTS",state),patch.object(server,"COMPONENT_QUEUE",queue),patch.object(server,"QA_RESULTS",qa),patch.object(Path,"lstat",metadata):
+                with self.assertRaises(OSError):server.queue_component(REQUEST_ID,{"component":"python","action":"plan"})
+                with self.assertRaises(OSError):server.queue_component(REQUEST_ID,{"component":"sftp-password","action":"sftp-smoke","snapshot":True})
+                with self.assertRaises(OSError):server.queue_component(REQUEST_ID,"redis")
+                self.assertEqual(list(queue.iterdir()),[])
+                result=server.queue_component(REQUEST_ID,{"component":"review","action":"review-plan"})
+                self.assertEqual(result["status"],"queued")
+
+    def test_review_attempt_projection(self):
+        value={"job":REQUEST_ID,"status":"review-refused","reason":"stale-plan","checked_at":99}
+        self.assertEqual(server.review_attempt(value,100),value)
+        self.assertIsNone(server.review_attempt(value|{"reason":"raw private text"},100))
+        self.assertIsNone(server.review_attempt(value|{"approval":"a"*64},100))
+        self.assertIsNone(server.review_attempt(value|{"status":"review-cleared"},100))
+        self.assertEqual(server.review_attempt(value|{"status":"review-cleared","reason":None},100)["status"],"review-cleared")
+
     def test_site_data_contract(self):
         valid={"kind":"files","action":"upload","slug":"sample","path":"hello.txt","content":"aGk="}
         request=PING|{"operation":"site.data.submit","params":valid}

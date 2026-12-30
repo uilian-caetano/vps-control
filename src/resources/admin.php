@@ -89,6 +89,11 @@ if ($job!==null):
 <?php
 require_once __DIR__.'/../app/DisplayTime.php';
 $overview=\VpsControl\ComponentJobs::overview();
+$canPrepare=($overview['available']??false)===true&&!$overview['blocked']&&$overview['pending_age']===null;
+$reviewFailures=['stale-plan'=>'O diagnóstico mudou (por exemplo, após atualizar o painel). Verifique novamente antes de confirmar.',
+    'queue'=>'Outra operação está na fila. Aguarde antes de confirmar.','window'=>'A atualização QA está próxima. Aguarde a conclusão.',
+    'qa-state'=>'A atualização QA está em curso, desativada ou seu estado não foi comprovado.',
+    'unknown'=>'A liberação não pôde ser comprovada. O histórico foi preservado; não repita sem novo diagnóstico.'];
 $summaryLabels=['running'=>'Em manutenção','plan'=>'Plano pronto para revisar','prepared'=>'Pacotes preparados',
     'sftp-ready'=>'Homologado','python-ready'=>'Homologado','refused'=>'Recusado','review'=>'Revisão necessária'];
 $summaryActions=['plan'=>'Verificação do plano','apply'=>'Preparação dos pacotes','sftp-smoke'=>'Homologação SFTP','python-smoke'=>'Homologação Python'];
@@ -104,7 +109,10 @@ $summaryReasons=['request'=>'Pedido inválido','queue'=>'Outra operação está 
 <p><b>SFTP por senha:</b> <?= html($states['sftp-password']??'Indeterminado') ?> · <?= ($overview['sftp_ready']??false)?'Homologado (local)':'Ainda não homologado' ?></p>
 <p><b>Python:</b> <?= html($states['python']??'Indeterminado') ?> · <?= ($overview['python_ready']??false)?'Homologado':'Ainda não homologado' ?></p>
 <?php if(($overview['available']??false)===true): ?>
-<?php if($overview['blocked']): ?><p class="warn" role="alert">Uma manutenção anterior exige revisão. Não repita operações de instalação ou homologação.</p><?php endif ?>
+<?php if($overview['blocked']): ?><p class="warn" role="alert">Uma manutenção anterior exige revisão. Siga somente os dois passos de Revisão administrativa abaixo; instalação e homologação estão bloqueadas.</p><?php endif ?>
+<?php if(is_array($overview['review_last']??null)): $lastReview=$overview['review_last']; ?>
+<p role="status"><b>Última liberação da fila:</b> <?= $lastReview['status']==='review-cleared'?'Concluída.':html($reviewFailures[$lastReview['reason']]??'Não comprovada.') ?> <small><?= html(\VpsControl\DisplayTime::format('d/m H:i',$lastReview['checked_at'])) ?> (Brasília)</small></p>
+<?php endif ?>
 <?php if($overview['pending_age']!==null): ?><p role="status">Pedido na fila há <?= (int)$overview['pending_age'] ?> s. <?= $overview['pending_age']>=120?'A fila está demorando; não envie novamente.':'Aguarde a conclusão.' ?></p><?php endif ?>
 <?php foreach($overview['last'] as $component=>$row): ?>
 <p><b><?= $component==='python'?'Python':'SFTP por senha' ?></b> · <?= html($summaryActions[$row['action']]) ?>: <?= html($summaryLabels[$row['status']]) ?>
@@ -118,24 +126,27 @@ $summaryReasons=['request'=>'Pedido inválido','queue'=>'Outra operação está 
 </section>
 <h4>Revisão administrativa</h4>
 <p>Se uma manutenção anterior estiver bloqueada, verifique o histórico sem instalar, remover ou reiniciar serviços. A fila só pode ser liberada quando for possível provar que a falha ocorreu antes de alterações.</p>
+<p><b>1.</b> Verifique a revisão administrativa. <b>2.</b> Se o diagnóstico comprovar segurança, confirme a liberação da fila com snapshot e TOTP no resultado logo abaixo.</p>
 <form method="post" action="/admin"><input type="hidden" name="csrf" value="<?= $token ?>"><input type="hidden" name="operation" value="components.review-plan"><button>Verificar revisão administrativa</button></form>
 <p>Primeiro simule o plano de pacotes e versões. A instalação só começa após confirmar o plano exato, o snapshot de recuperação e o TOTP. Não inicia aplicações nem abre portas. Uso exclusivo no ambiente de homologação.</p>
-<?php if (isset($_GET['maintenance_error'])): ?><p id="maintenance-error" class="warn" role="alert">Não foi possível iniciar a manutenção. Verifique a fila, o snapshot e simule novamente.</p><?php endif ?>
+<?php if (isset($_GET['maintenance_error'])): ?><p id="maintenance-error" class="warn" role="alert"><?= ($_GET['maintenance_error']??null)==='totp'?'TOTP inválido ou reutilizado. Gere um novo código e refaça o diagnóstico antes de confirmar.':'Não foi possível iniciar a manutenção. Verifique a fila, o snapshot e simule novamente.' ?></p><?php endif ?>
+<?php if($canPrepare): ?>
 <form method="post" action="/admin">
 <input type="hidden" name="csrf" value="<?= $token ?>">
 <input type="hidden" name="operation" value="components.maintenance-plan">
 <label>Componente <select name="component"><option value="python">Python (venv, Gunicorn, Uvicorn)</option><option value="sftp-password">SFTP por senha (PAM dedicado)</option></select></label>
 <button>Verificar plano de pacotes</button>
 </form>
+<?php endif ?>
 <?php
 $maintenanceJob=$_GET['maintenance_job']??null;$maintenanceProof=$_GET['proof']??null;
 if ($maintenanceJob!==null):
     try {$maintenance=\VpsControl\ComponentJobs::maintenanceStatus($maintenanceJob,$maintenanceProof,$session);}
     catch (Throwable) {$maintenance=['status'=>'unknown'];}
-    $maintenanceLabel=['queued'=>'Na fila','running'=>'Em manutenção','plan'=>'Plano pronto para revisar','prepared'=>'Pacotes preparados, sem ativação','sftp-ready'=>'SFTP por senha homologado e disponível em loopback','python-ready'=>'Runtime Python homologado; cadastro disponível conforme memória','review-plan'=>'Diagnóstico da revisão concluído','review-cleared'=>'Fila de componentes liberada; nenhum pacote alterado','refused'=>'Operação recusada: capacidade, dependências ou fila exigem revisão','review'=>'Revisão administrativa necessária; não repita a operação','unknown'=>'Indisponível'][$maintenance['status']];
+    $maintenanceLabel=['queued'=>'Na fila','running'=>'Em manutenção','plan'=>'Plano pronto para revisar','prepared'=>'Pacotes preparados, sem ativação','sftp-ready'=>'SFTP por senha homologado e disponível em loopback','python-ready'=>'Runtime Python homologado; cadastro disponível conforme memória','review-plan'=>'Diagnóstico da revisão concluído','review-cleared'=>'Fila de componentes liberada; nenhum pacote alterado','review-refused'=>'Liberação não confirmada','refused'=>'Operação recusada: capacidade, dependências ou fila exigem revisão','review'=>'Revisão administrativa necessária; não repita a operação','unknown'=>'Indisponível'][$maintenance['status']];
 ?>
 <section id="maintenance-result" aria-label="Resultado da manutenção"><h4>Resultado da manutenção</h4><p role="status" aria-live="polite" id="maintenance-state"<?= in_array($maintenance['status'],['queued','running'],true) ? ' data-poll="1" data-job="'.html($maintenanceJob).'" data-proof="'.html($maintenanceProof).'"' : '' ?>><?= html($maintenanceLabel) ?></p>
-<?php if ($maintenance['status']==='plan'):
+<?php if($maintenance['status']==='review-refused'): ?><p class="warn"><?= html($reviewFailures[$maintenance['reason']??'unknown']??$reviewFailures['unknown']) ?></p><?php elseif ($maintenance['status']==='plan'):
     $plan=$maintenance['plan'];
 ?>
 <p><b><?= $plan['component']==='python'?'Python':'SFTP por senha' ?></b> · Build ativa <?= (int)$plan['active_build'] ?> · Rollback <?= (int)$plan['rollback_build'] ?></p>
@@ -145,13 +156,13 @@ if ($maintenanceJob!==null):
 <h4>Novos pacotes</h4><ul>
 <?php foreach ($plan['installations'] as $pkg): ?><li><?= html($pkg['name']) ?>: <?= html($pkg['to']) ?></li><?php endforeach ?>
 </ul><p>O plano será revalidado antes de instalar. Se alguma versão ou estado mudar, a operação será recusada.</p>
-<form method="post" action="/admin">
+<?php if($canPrepare): ?><form method="post" action="/admin">
 <input type="hidden" name="csrf" value="<?= $token ?>"><input type="hidden" name="operation" value="components.maintenance-apply">
 <input type="hidden" name="plan_job" value="<?= html($maintenanceJob) ?>"><input type="hidden" name="plan_proof" value="<?= html($maintenanceProof) ?>"><input type="hidden" name="approval" value="<?= html($plan['approval']) ?>">
 <p><label><input type="checkbox" name="snapshot" value="yes" required> Revisei as versões e possuo snapshot do provedor para recuperação.</label></p>
 <p><label>Código TOTP atual <input name="code" inputmode="numeric" required maxlength="6" pattern="[0-9]{6}" autocomplete="one-time-code"></label></p>
 <button>Confirmar e preparar pacotes</button>
-</form><?php elseif($maintenance['status']==='review-plan'):
+</form><?php endif; elseif($maintenance['status']==='review-plan'):
     $review=$maintenance['review'];
     $reviewReasons=['no-block'=>'Não há bloqueio global na fila de componentes.',
         'before-mutation'=>'Histórico e estado atual comprovam uma falha antes de alterar os recursos. A fila pode ser liberada sem instalar ou remover pacotes.',
@@ -166,28 +177,29 @@ if ($maintenanceJob!==null):
         'services'=>'Não foi possível comprovar todos os serviços e limites.',
         'unknown'=>'A situação exige análise administrativa independente.'];
 ?><p><?= html($reviewReasons[$review['cause']]??$reviewReasons['unknown']) ?></p>
-<?php if($review['safe']): ?>
+<?php if($review['safe']&&($overview['blocked']??false)&&($overview['pending_age']??null)===null): ?>
 <form method="post" action="/admin"><input type="hidden" name="csrf" value="<?= $token ?>"><input type="hidden" name="operation" value="components.review-apply">
 <input type="hidden" name="plan_job" value="<?= html($maintenanceJob) ?>"><input type="hidden" name="plan_proof" value="<?= html($maintenanceProof) ?>"><input type="hidden" name="approval" value="<?= html($review['approval']) ?>">
 <p><label><input type="checkbox" name="snapshot" value="yes" required> Possuo snapshot de recuperação e confirmo liberar somente a fila comprovada.</label></p>
 <p><label>Código TOTP atual <input name="code" inputmode="numeric" required maxlength="6" pattern="[0-9]{6}" autocomplete="one-time-code"></label></p><button>Confirmar liberação da fila</button></form>
 <?php endif; endif; ?></section><?php endif ?>
+<?php if($canPrepare): ?>
 <h4>Homologar SFTP por senha na VPS de teste</h4>
 <p>Depois de preparar o pacote PAM, confirme este ensaio. Ele usa duas contas fictícias, testa chave e senha, isolamento, transferência e revogação. Exige nenhuma conta SFTP ativa; se tudo passar, libera o método por senha no painel, somente em loopback. Não abre acesso externo nem modifica SSH administrativo.</p>
-<form method="post" action="/admin">
+<?php if(($states['sftp-password']??null)==='Pacote instalado'): ?><form method="post" action="/admin">
 <input type="hidden" name="csrf" value="<?= $token ?>"><input type="hidden" name="operation" value="components.sftp-smoke">
 <p><label><input type="checkbox" name="snapshot" value="yes" required> Possuo snapshot de recuperação.</label></p>
 <p><label><input type="checkbox" name="confirm" value="yes" required> Autorizo o ensaio isolado e a liberação por senha apenas se todos os testes passarem.</label></p>
 <p><label>Código TOTP atual <input name="code" inputmode="numeric" required maxlength="6" pattern="[0-9]{6}" autocomplete="one-time-code"></label></p><button>Homologar SFTP (local)</button>
-</form>
+</form><?php else: ?><p>Prepare primeiro o pacote PAM pelo plano de pacotes.</p><?php endif ?>
 <h4>Homologar hospedagem Python na VPS</h4>
 <p>Depois de preparar o inventário e os pacotes Python, o ensaio usa duas contas fictícias para testar WSGI e ASGI com systemd, UID, socket e dados privados. O cadastro Python só será liberado se o ensaio passar. Não publica endereços na internet.</p>
-<form method="post" action="/admin">
+<?php if(($states['python']??null)==='Pacote instalado'): ?><form method="post" action="/admin">
 <input type="hidden" name="csrf" value="<?= $token ?>"><input type="hidden" name="operation" value="components.python-smoke">
 <p><label><input type="checkbox" name="snapshot" value="yes" required> Possuo snapshot de recuperação.</label></p>
 <p><label><input type="checkbox" name="confirm" value="yes" required> Autorizo o ensaio e a liberação do cadastro Python somente se todos os testes passarem.</label></p>
 <p><label>Código TOTP atual <input name="code" inputmode="numeric" required maxlength="6" pattern="[0-9]{6}" autocomplete="one-time-code"></label></p><button>Homologar Python (local)</button>
-</form>
+</form><?php else: ?><p>Prepare primeiro os pacotes Python pelo plano de pacotes.</p><?php endif ?>
 
 <form method="post" action="/admin">
 <input type="hidden" name="csrf" value="<?= $token ?>">
@@ -197,6 +209,7 @@ if ($maintenanceJob!==null):
 <p><label>Código TOTP atual <input name="code" inputmode="numeric" required maxlength="6" pattern="[0-9]{6}" autocomplete="one-time-code"></label></p>
 <button>Preparar componente</button>
 </form>
+<?php endif ?>
 </details>
 <details id="seguranca"><summary>Segurança da conta</summary>
 <form method="post" action="/sessions/revoke-others"><input type="hidden" name="csrf" value="<?= $token ?>"><button>Encerrar outras sessões</button></form>
@@ -229,7 +242,7 @@ async function maintenancePoll(){
         const value=await response.json();
         if(value.status==='queued'||value.status==='running'){
             node.textContent=value.status==='queued'?'Na fila':'Em manutenção';
-        }else if(['plan','prepared','sftp-ready','python-ready','review-plan','review-cleared','refused','review'].includes(value.status)){location.reload();return;}
+        }else if(['plan','prepared','sftp-ready','python-ready','review-plan','review-cleared','review-refused','refused','review'].includes(value.status)){location.reload();return;}
     }catch{node.textContent='Não foi possível consultar o status; tentando novamente.';}
     setTimeout(maintenancePoll,3000);
 }

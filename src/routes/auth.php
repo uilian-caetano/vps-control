@@ -416,7 +416,7 @@ function authRequest(string $path, string $method): void
         if (($_POST['operation']??null)==='qa.submit') {
             try {
                 $action=$_POST['action']??null;$info=\VpsControl\SiteDataJobs::qaInfo();
-                if (!$info['enabled']||!in_array($action,['configure','deploy','check','auto-enable','auto-disable'],true)||(in_array($action,['deploy','check','auto-enable'],true)&&!$info['configured'])||($action==='configure'&&$info['configured'])) throw new DomainException();
+                if (!$info['enabled']||!in_array($action,['configure','deploy','check','auto-enable','auto-disable','auto-schedule'],true)||(in_array($action,['deploy','check','auto-enable','auto-schedule'],true)&&!$info['configured'])||($action==='configure'&&$info['configured'])) throw new DomainException();
                 if ($action==='check') {
                     $job=\VpsControl\SiteDataJobs::qaSubmit(['action'=>'check']);
                     redirectTo('/sites?tab=updates&qa_job='.$job.'&qa_proof='.\VpsControl\SiteDataJobs::qaProof($job,$session));return;
@@ -433,7 +433,7 @@ function authRequest(string $path, string $method): void
                         if (($selection['latest']??false)!==true||!is_string($_POST['sha']??null)||!hash_equals($selection['sha'],$_POST['sha'])) throw new DomainException();
                         $_POST['sha_confirm']=$selection['sha'];
                     }
-                    $params=match($action){'configure'=>\VpsControl\SiteDataJobs::qaConfigureParams($_POST),'auto-enable','auto-disable'=>['action'=>$action],default=>\VpsControl\SiteDataJobs::qaDeployParams($_POST)};
+                    $params=match($action){'configure'=>\VpsControl\SiteDataJobs::qaConfigureParams($_POST),'auto-enable','auto-disable'=>['action'=>$action],'auto-schedule'=>\VpsControl\SiteDataJobs::qaScheduleParams($_POST),default=>\VpsControl\SiteDataJobs::qaDeployParams($_POST)};
                 }
                 finally {unset($_POST['github_token']);}
                 $job=\VpsControl\SiteDataJobs::qaSubmit($params);
@@ -655,6 +655,10 @@ function authRequest(string $path, string $method): void
         if (in_array($operation,['components.maintenance-plan','components.maintenance-apply','components.sftp-smoke','components.python-smoke',
             'components.review-plan','components.review-apply'],true)) {
             try {
+                if (!in_array($operation,['components.review-plan','components.review-apply'],true)) {
+                    $componentOverview=\VpsControl\ComponentJobs::overview();
+                    if (($componentOverview['available']??false)!==true||$componentOverview['blocked']||$componentOverview['pending_age']!==null) throw new DomainException();
+                }
                 if ($operation==='components.maintenance-plan') {
                     $job=\VpsControl\ComponentJobs::maintenancePlan($_POST['component']??null);
                 } elseif ($operation==='components.review-plan') {
@@ -667,7 +671,7 @@ function authRequest(string $path, string $method): void
                     if (temporarilyLimited($limits->factor($session['username'],$origin,$now,(int)$session['administrator_id']))) return;
                     $code=$_POST['code']??null;
                     if (!is_string($code)||!preg_match('/\A[0-9]{6}\z/D',$code)||!$mfa->authorizeComponent($session,$code,$now)) {
-                        http_response_code(401);echo '{"status":"invalid_factor"}';return;
+                        redirectTo('/admin?maintenance_error=totp#maintenance-error');return;
                     }
                     $job=\VpsControl\ComponentJobs::reviewApply($plan,$approval,$_POST['snapshot']);
                     error_log('VPS Control: component review administrator='.(int)$session['administrator_id'].' job='.$job);
@@ -681,7 +685,7 @@ function authRequest(string $path, string $method): void
                     if (temporarilyLimited($limits->factor($session['username'],$origin,$now,(int)$session['administrator_id']))) return;
                     $code=$_POST['code']??null;
                     if (!is_string($code)||!preg_match('/\A[0-9]{6}\z/D',$code)||!$mfa->authorizeComponent($session,$code,$now)) {
-                        http_response_code(401);echo '{"status":"invalid_factor"}';return;
+                        redirectTo('/admin?maintenance_error=totp#maintenance-error');return;
                     }
                     $job=\VpsControl\ComponentJobs::maintenanceApply($plan,$approval,$_POST['snapshot']);
                     error_log('VPS Control: dependency maintenance administrator='.(int)$session['administrator_id'].' job='.$job);
@@ -690,7 +694,7 @@ function authRequest(string $path, string $method): void
                     if (temporarilyLimited($limits->factor($session['username'],$origin,$now,(int)$session['administrator_id']))) return;
                     $code=$_POST['code']??null;
                     if (!is_string($code)||!preg_match('/\A[0-9]{6}\z/D',$code)||!$mfa->authorizeComponent($session,$code,$now)) {
-                        http_response_code(401);echo '{"status":"invalid_factor"}';return;
+                        redirectTo('/admin?maintenance_error=totp#maintenance-error');return;
                     }
                     $job=$operation==='components.sftp-smoke'
                         ?\VpsControl\ComponentJobs::sftpSmoke($_POST['snapshot'],$_POST['confirm'])

@@ -18,7 +18,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "installer/debian"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from prepare_host import APT, ENV, changes, require, run
-from server import validate_dependency_request,dependency_plan,dependency_summary,DEPENDENCY_REASONS,review_plan
+from server import validate_dependency_request,dependency_plan,dependency_summary,DEPENDENCY_REASONS,review_plan,review_attempt
 
 QUEUE = Path("/var/lib/vps-control-agent-jobs")
 STATE = Path("/var/lib/vps-control-component-worker")
@@ -185,6 +185,28 @@ def safe_summary(component,job,status,reason=None):
     except (OSError,RuntimeError,ValueError,TypeError):print("component summary unavailable",flush=True)
 
 
+def record_review_attempt(job,status,reason=None):
+    value={"job":job,"status":status,"reason":reason,"checked_at":int(time.time())}
+    require(review_attempt(value,int(time.time())) is not None,"resultado revisao invalido")
+    folder=STATE/"dependency-status"
+    if not os.path.lexists(folder):
+        folder.mkdir(mode=0o755);folder.chmod(0o755);sync_dir(STATE)
+    i=folder.lstat()
+    require(stat.S_ISDIR(i.st_mode) and i.st_uid==os.geteuid() and stat.S_IMODE(i.st_mode)==0o755,"resumo revisao inseguro")
+    target=folder/"review-apply.json"
+    if os.path.lexists(target):
+        i=target.lstat()
+        require(stat.S_ISREG(i.st_mode) and i.st_uid==os.geteuid() and i.st_nlink==1 and stat.S_IMODE(i.st_mode)==0o644 and 0<i.st_size<=2048,"resumo revisao inseguro")
+    publish(target,value)
+
+
+def review_failure(error):
+    return {"prova de revisao mudou":"stale-plan","marcador de revisao mudou":"stale-plan",
+            "fila QA ocupada":"queue","operacoes pendentes":"queue",
+            "aguarde proxima atualizacao QA antes do ensaio":"window",
+            "estado QA invalido":"qa-state","atualizacao QA em curso ou desativada":"qa-state"}.get(str(error),"unknown")
+
+
 def process(path, uid):
     job = path.name.split(".")[0]
     result = STATE / (job + ".json")
@@ -205,8 +227,13 @@ def process(path, uid):
                 if component["action"]=="review-plan":
                     status={"status":"review-plan","review":review_plan(inspect(job))}
                 else:
-                    status=clear(job,component["approval"],confirm=True,snapshot=component["snapshot"])
-                    require(status=={"status":"review-cleared"},"liberacao nao confirmada")
+                    try:
+                        status=clear(job,component["approval"],confirm=True,snapshot=component["snapshot"])
+                        require(status=={"status":"review-cleared"},"liberacao nao confirmada")
+                    except (OSError,RuntimeError,ValueError,subprocess.SubprocessError) as exc:
+                        status={"status":"review-refused","reason":review_failure(exc)}
+                    try:record_review_attempt(job,status["status"],status.get("reason"))
+                    except (OSError,RuntimeError,ValueError,TypeError):print("review summary unavailable",flush=True)
                 publish(result,status);path.unlink(missing_ok=True)
                 print("component review",job,status["status"],flush=True)
                 return
