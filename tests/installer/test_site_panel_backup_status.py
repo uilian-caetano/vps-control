@@ -2,7 +2,7 @@ import os,sys,tempfile,unittest
 from pathlib import Path
 from datetime import datetime,timezone
 sys.path.insert(0,str(Path(__file__).resolve().parents[2]/'installer/debian'))
-from site_panel_backup_status import archives,project
+from site_panel_backup_status import archives,project,status
 
 class BackupStatusTests(unittest.TestCase):
     def test_exact_archive_metadata_no_content(self):
@@ -23,4 +23,17 @@ class BackupStatusTests(unittest.TestCase):
     def test_missing_and_running_not_verified(self):
         self.assertEqual(project([],{ 'LoadState':'not-found'},{},now=10000,mono=1000)['status'],'not-installed')
         self.assertEqual(project([],{ 'LoadState':'loaded','ActiveState':'activating'},{'LoadState':'loaded'},now=10000,mono=1000)['status'],'running')
+    def test_failure_category_does_not_expose_private_data(self):
+        def fail(*args):raise PermissionError("private fixture filename")
+        self.assertEqual(status(read_unit=fail)['status'],'service-query')
+        svc={'LoadState':'loaded','ActiveState':'inactive'}
+        timer={'LoadState':'loaded','ActiveState':'active','UnitFileState':'enabled'}
+        def read_timer_failure(name,props):
+            if 'timer' in name:fail()
+            return svc
+        self.assertEqual(status(read_unit=read_timer_failure)['status'],'timer-query')
+        result=status(read_unit=lambda name,props:timer if 'timer' in name else svc,read_archives=fail)
+        self.assertEqual(result['status'],'archive-inventory')
+        self.assertTrue(result['timer_ready']);self.assertIsNone(result['latest_at'])
+        self.assertNotIn('private',repr(result))
 if __name__=='__main__':unittest.main()

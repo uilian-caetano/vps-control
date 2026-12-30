@@ -79,10 +79,21 @@ def project(rows,service,timer,*,now,mono):
         result['status']='recent' if now-latest['created_at']<=30*3600 else 'stale'
     return result
 
-def status():
-    service=unit(SERVICE,('LoadState','ActiveState','Result','ExecMainStatus','ExecMainStartTimestampMonotonic','ExecMainExitTimestampMonotonic'))
-    timer=unit(TIMER,('LoadState','ActiveState','UnitFileState'))
-    # Avoid inspecting transient files mid-backup.
-    if service.get('ActiveState') in ('activating','active','deactivating'):
+def status(*,read_unit=unit,read_archives=archives):
+    # Report only a fixed category, never the service stderr or filenames.
+    # A metadata failure must not be confused with an absent service or archive.
+    empty={'status':'unknown','timer_ready':False,'count':0,'latest_at':None,'latest_bytes':None,'last_service_at':None}
+    errors=(OSError,ValueError,RuntimeError,subprocess.SubprocessError,KeyError)
+    service=None;timer=None
+    try:service=read_unit(SERVICE,('LoadState','ActiveState','Result','ExecMainStatus','ExecMainStartTimestampMonotonic','ExecMainExitTimestampMonotonic'))
+    except errors:return {**empty,'status':'service-query'}
+    try:timer=read_unit(TIMER,('LoadState','ActiveState','UnitFileState'))
+    except errors:return {**empty,'status':'timer-query'}
+    # Avoid inspecting transient files mid-backup or absent unit.
+    if service.get('ActiveState') in ('activating','active','deactivating') or 'not-found' in (service.get('LoadState'),timer.get('LoadState')):
         return project([],service,timer,now=int(time.time()),mono=time.monotonic())
-    return project(archives(),service,timer,now=int(time.time()),mono=time.monotonic())
+    try:rows=read_archives()
+    except errors:
+        # Preserve the independently verified timer signal but never fabricate a count.
+        return {**empty,'status':'archive-inventory','timer_ready':timer.get('LoadState')=='loaded' and timer.get('ActiveState')=='active' and timer.get('UnitFileState')=='enabled'}
+    return project(rows,service,timer,now=int(time.time()),mono=time.monotonic())

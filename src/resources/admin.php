@@ -220,11 +220,11 @@ if($bkJob!==null){try{$bkStatus=\VpsControl\SiteDataJobs::backupStatus($bkJob,$b
 $bkPending=in_array($bkStatus['status'],['queued','running'],true);$bk=$bkStatus['backup']??null;
 $bkLabels=['recent'=>'Serviço concluiu e a cópia recente correspondente está presente.','stale'=>'A última cópia correspondente tem mais de 30 horas.',
     'running'=>'Serviço diário em execução.','review'=>'O serviço ou inventário exige revisão.','unknown'=>'Não foi possível correlacionar uma execução bem-sucedida.',
-    'not-installed'=>'Serviço ou timer não instalado.'];
+    'not-installed'=>'Serviço ou timer não instalado.','service-query'=>'Não foi possível consultar o serviço de backups.','timer-query'=>'Não foi possível consultar o timer de backups.','archive-inventory'=>'Não foi possível comprovar o inventário privado de backups.'];
 ?>
 <?php if(isset($_GET['backup_error'])): ?><p class="warn" role="alert">Diagnóstico indisponível.</p><?php endif ?>
 <?php if($bkPending): ?><p id="backup-state" role="status" data-job="<?= html($bkJob) ?>" data-proof="<?= html($bkProof) ?>">Consultando...</p>
-<?php elseif(is_array($bk)): ?><p role="status"><?= html($bkLabels[$bk['status']]) ?></p><p>Timer diário: <?= $bk['timer_ready']?'Ativo e habilitado':'Não comprovado' ?> · Cópias: <?= $bk['count'] ?></p>
+<?php elseif(is_array($bk)): ?><p role="status"><?= html($bkLabels[$bk['status']]) ?></p><p>Timer diário: <?= $bk['timer_ready']?'Ativo e habilitado':'Não comprovado' ?> · Cópias: <?= in_array($bk['status'],['service-query','timer-query','archive-inventory','running'],true)?'Não verificada':$bk['count'] ?></p>
 <?php if($bk['latest_at']!==null): ?><p>Última cópia: <?= html(\VpsControl\DisplayTime::format('d/m/Y H:i',$bk['latest_at'])) ?> (Brasília) · <?= html(number_format($bk['latest_bytes']/1048576,2,',','.')) ?> MiB</p><?php endif ?>
 <?php if($bk['last_service_at']!==null): ?><p>Última conclusão do serviço: <?= html(\VpsControl\DisplayTime::format('d/m/Y H:i',$bk['last_service_at'])) ?> (Brasília).</p><?php endif ?>
 <?php elseif($bkJob!==null): ?><p role="status">Diagnóstico inconclusivo; nenhuma alteração foi realizada.</p><?php endif ?>

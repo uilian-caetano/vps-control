@@ -438,7 +438,7 @@ final class SiteDataJobs
     {
         if(!is_array($value))return false;$keys=array_keys($value);sort($keys);
         if($keys!==['count','last_service_at','latest_at','latest_bytes','status','timer_ready']
-            ||!in_array($value['status'],['unknown','not-installed','running','review','recent','stale'],true)
+            ||!in_array($value['status'],['unknown','not-installed','running','review','recent','stale','service-query','timer-query','archive-inventory'],true)
             ||!is_bool($value['timer_ready'])||!is_int($value['count'])||$value['count']<0||$value['count']>7)return false;
         foreach(['latest_at','latest_bytes','last_service_at'] as $name)if($value[$name]!==null&&(!is_int($value[$name])||$value[$name]<=0))return false;
         return ($value['latest_at']===null)===($value['latest_bytes']===null)

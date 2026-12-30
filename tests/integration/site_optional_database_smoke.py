@@ -12,6 +12,7 @@ from site_specs import SiteSpec
 from site_optional_database_plan import MariaDBPlan,RedisPlan,MARIADB_SOCKET
 from site_mariadb_contract import host_queries,tenant_queries,verify_host_sql,verify_tenant
 from site_mariadb_inventory import baseline,tenant_record,verify_inventory
+from site_mariadb_runtime import verify_socket
 from site_publication_plan import PublicationTarget
 
 ENV={'PATH':'/usr/sbin:/usr/bin:/sbin:/bin','LC_ALL':'C.UTF-8','HOME':'/nonexistent'}
@@ -69,6 +70,8 @@ def mariadb(stack,root,a,b):
         return run(*args,success=success)
     start(stack,['/usr/sbin/mariadbd','--defaults-file='+str(conf),'--user=mysql'],lambda:sql(success=None).returncode==0)
     tcp_closed(3306)
+    require(verify_socket(Path(sock),uid=mysql.pw_uid,gid=mysql.pw_gid),"MariaDB fixture socket ownership/mode mismatch")
+    print("MariaDB fixture socket metadata verified",flush=True)
     def rows(query):
         return [tuple(line.split("\t")) for line in sql(query=query).stdout.splitlines()]
     host=[rows(query) for query in host_queries()]

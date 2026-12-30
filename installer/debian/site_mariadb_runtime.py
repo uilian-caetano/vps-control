@@ -1,0 +1,97 @@
+"""Root read-only MariaDB runtime proof for managed host and tenant records.
+
+No SQL write, daemon change, package installation or arbitrary SQL endpoint.
+Caller must establish maintenance locks and trusted inventory identity.
+"""
+import os,pwd,grp,re,stat,subprocess
+from pathlib import Path
+from site_specs import SiteSpec
+from site_optional_database_plan import MariaDBPlan,MARIADB_MEMORY,MARIADB_SOCKET
+from site_mariadb_contract import CONFIG,DROP_IN,SERVICE,host_config,service_drop_in,host_queries,tenant_queries,verify_host,verify_tenant
+from site_mariadb_inventory import baseline,tenant_record,verify_inventory
+from site_hosting_transaction import directory,check_file,require
+from site_hosting_tls_transaction import read_record
+from site_optional_database_inventory import no_public_database_ports
+from site_publication_inventory import snapshot
+from provision_site_account import manifest_path,read_manifest,verify
+
+ROOT=Path('/var/lib/vps-control-hosting/mariadb')
+HOST=ROOT/'host.json'
+TENANTS=ROOT/'tenants'
+ENV={'PATH':'/usr/sbin:/usr/bin:/sbin:/bin','LC_ALL':'C.UTF-8','HOME':'/nonexistent'}
+SLUG=re.compile(r'[a-z][a-z0-9-]{1,18}[a-z0-9]\Z')
+VENDOR=Path('/usr/lib/systemd/system/mariadb.service')
+MAX_OUTPUT=65536
+
+def require_root():
+    require(os.geteuid()==0,'prova MariaDB exige root')
+
+def _rows(query):
+    # Only internal contract methods call this function with fixed SELECT/SHOW
+    # strings; no API accepts SQL, paths, credentials or connection flags.
+    require_root();require(isinstance(query,str) and len(query)<=1024 and query.endswith(';')
+                         and query.startswith(('SELECT ','SHOW CREATE USER ','SHOW GRANTS FOR ')),'consulta MariaDB invalida')
+    cmd=['/usr/bin/mariadb','--no-defaults','--protocol=socket','--socket='+MARIADB_SOCKET,'--user=root',
+         '--batch','--skip-column-names','--execute',query]
+    result=subprocess.run(cmd,check=True,capture_output=True,text=True,timeout=10,env=ENV)
+    require(len(result.stdout.encode('utf-8'))<=MAX_OUTPUT,'prova MariaDB extensa')
+    return [tuple(line.split('\t')) for line in result.stdout.splitlines()]
+
+def _unit():
+    properties=('LoadState','ActiveState','UnitFileState','FragmentPath','DropInPaths','MemoryMax','TasksMax','RestrictAddressFamilies')
+    result=subprocess.run(['/usr/bin/systemctl','show',*[f'--property={p}' for p in properties],SERVICE],
+                         check=True,capture_output=True,text=True,timeout=10,env=ENV)
+    pairs=[line.split('=',1) for line in result.stdout.splitlines() if '=' in line];values=dict(pairs)
+    require(len(pairs)==len(values) and set(values)==set(properties),'unidade MariaDB inconclusiva')
+    return values
+
+def verify_unit(values,*,vendor=VENDOR,drop_in=DROP_IN):
+    require(isinstance(values,dict) and values['LoadState']=='loaded' and values['ActiveState']=='active'
+            and values['UnitFileState']=='enabled' and Path(values['FragmentPath']).resolve()==Path(vendor).resolve()
+            and values['DropInPaths'].split()==[str(drop_in)]
+            and values['MemoryMax']==str(MARIADB_MEMORY*1024*1024)
+            and values['TasksMax']=='64'
+            and values['RestrictAddressFamilies'].split()==['AF_UNIX'],'configuracao systemd MariaDB divergente')
+    return True
+
+def verify_socket(path=Path(MARIADB_SOCKET),*,uid=None,gid=None):
+    path=Path(path);uid=pwd.getpwnam('mysql').pw_uid if uid is None else uid;gid=grp.getgrnam('mysql').gr_gid if gid is None else gid
+    parent=path.parent.lstat();info=path.lstat()
+    require(path.parent.resolve()==path.parent and stat.S_ISDIR(parent.st_mode) and parent.st_uid==uid and parent.st_gid==gid
+            and stat.S_IMODE(parent.st_mode)==0o755 and stat.S_ISSOCK(info.st_mode) and info.st_uid==uid and info.st_gid==gid
+            and stat.S_IMODE(info.st_mode)==0o777,'socket MariaDB inseguro ou inacessivel')
+    return True
+
+def all_objects(query=_rows):
+    schemas=query("SELECT SCHEMA_NAME FROM information_schema.SCHEMATA ORDER BY SCHEMA_NAME;")
+    accounts=query("SELECT User,Host FROM mysql.user ORDER BY User,Host;")
+    require(all(isinstance(row,tuple) and len(row)==1 for row in schemas),'schemas MariaDB inconclusivos')
+    return [row[0] for row in schemas],accounts
+
+def verified_host(*,query=_rows,unit=_unit,ports=no_public_database_ports,socket_check=verify_socket,file_check=check_file):
+    # Plan config does not depend on customer identity.
+    plan=MariaDBPlan(SiteSpec('dbproof','dbproof.example.net'))
+    file_check(Path(CONFIG),host_config(plan).encode('ascii'));file_check(Path(DROP_IN),service_drop_in().encode('ascii'))
+    values=unit();verify_unit(values);require(socket_check() is True,'socket MariaDB nao comprovado')
+    return verify_host([query(q) for q in host_queries()],memory_max=int(values['MemoryMax']),tcp_free=ports())
+
+def verify_managed(db,*,host=HOST,tenants=TENANTS,query=_rows,host_proof=verified_host,tenant_proof=verify_tenant):
+    require_root();host,tenants=Path(host),Path(tenants)
+    directory(host.parent,private=True);directory(tenants,private=True)
+    marker=read_record(host)
+    require(set(marker)=={'version','status','baseline'} and type(marker['version']) is int and marker['version']==1
+            and marker['status']=='active','host MariaDB nao comprovado')
+    base=marker['baseline'];require(host_proof() is True,'host MariaDB divergente')
+    files=sorted(tenants.iterdir());require(len(files)<=100,'inventario MariaDB extenso')
+    records=[]
+    for path in files:
+        require(path.name.endswith('.json') and SLUG.fullmatch(path.stem),'registro MariaDB desconhecido')
+        slug=path.stem;target,state,_=snapshot(db,slug)
+        require(state=='active' and not target.site.local,'site MariaDB nao ativo')
+        manifest=read_manifest(manifest_path(slug));verify(target.site,manifest);user=pwd.getpwnam(target.site.user)
+        expected=tenant_record(target,(user.pw_uid,user.pw_gid));value=read_record(path)
+        require(value==expected,'identidade MariaDB divergente')
+        plan=MariaDBPlan(target.site);require(tenant_proof(plan,[query(q) for q in tenant_queries(plan)]) is True,'tenant MariaDB divergente')
+        records.append(value)
+    schemas,accounts=all_objects(query)
+    return verify_inventory(base,records,schemas,accounts)

@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Diagnóstico de backup por etapa e prova MariaDB local - build 000219
+
+218 SHA 7fd8df7292443796bf1f5b48cf3c8296895c9131, CI quatro PR/quatro push aprovado, ativa 30/12 01h30 BRT (login, healthz e teste HTTPS 200). Diagnóstico autenticado de backup 01h31 retornou inconclusivo sem alteração. 219 distingue falha na consulta de serviço, timer e inventário privado com categorias fixas, sem divulgar dados/arquivos nem alegar cópia verificada. Acrescenta adaptador root somente leitura para prova MariaDB de unidade, socket, configuração e inventário completo; ensaio CI verifica propriedade e modo real do socket descartável. Nenhuma instalação, ativação, SQL de escrita, restauração ou alteração de firewall na VPS.
+
 ## Diagnóstico de backup e plano estreito de firewall - build 000218
 
 217 SHA 510875df12f8e7fbdde9c4c901c8a53d2d962be7, quatro PR e tres push CI success, ativa 30/12 01h09, login HTTPS, healthz e teste HTTPS 200. Ensaio push Debian 13 Fase04 run52674915504 job163014789460 provou contrato real MariaDB: skip-networking/socket, plugin unix_socket, baseline exata quatro schemas/tres contas locais, dois tenants com SHOW CREATE/GRANTS, privilegios literais e recusa de privilegio global ampliado, inventario compartilhado. PHP/PDO e isolamento cruzado continuam aprovados. Nenhum MariaDB ativado na VPS Lite.
