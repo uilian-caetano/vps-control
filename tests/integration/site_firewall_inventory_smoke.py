@@ -32,6 +32,8 @@ def smoke():
         nft('-c','-f','-',body=body)
         require(read_owned(protected)==old,'syntax check mutated firewall')
         nft('-f','-',body=body)
+        if new['present']:
+            print('Synthetic transition JSON:',nft('-j','-n','list','table','inet',TABLE),flush=True)
         require(read_owned(protected)==new,'unexpected after state')
         require(nft('-j','-n','list','table','inet',sentinel)==before,'unrelated table changed')
     # Same-name competing table must not be adopted or modified by create.

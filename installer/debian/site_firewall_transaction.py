@@ -6,7 +6,7 @@ provider snapshot/console, verified protected origins and service continuity
 must be proved independently. No external or SSH rules may be changed.
 """
 import hashlib,json,re
-from site_firewall_plan import TABLE,canonical,validate,plan,render
+from site_firewall_plan import TABLE,canonical,validate,plan
 from site_hosting_transaction import require
 
 SHA=re.compile(r'[a-f0-9]{64}\Z')
@@ -43,8 +43,17 @@ def batch(before,after,protected):
         require(new['present'] and len(added)==1 and not removed,'criação firewall inválida')
         # create (not add) makes an externally created same-name table an
         # atomic error. Everything else belongs to this new table only.
-        body=render(new['addresses'],protected)
-        return body.replace('table inet '+TABLE+' {','create table inet '+TABLE+' {',1)
+        prefix='inet '+TABLE
+        lines=['create table '+prefix,
+               'add set '+prefix+' blocked4 { type ipv4_addr; }',
+               'add set '+prefix+' blocked6 { type ipv6_addr; }',
+               'add chain '+prefix+' input { type filter hook input priority -5; policy accept; }',
+               'add rule '+prefix+' input ip saddr @blocked4 tcp dport { 80, 443 } counter drop',
+               'add rule '+prefix+' input ip6 saddr @blocked6 tcp dport { 80, 443 } counter drop']
+        address=canonical(next(iter(added)))
+        name='blocked4' if address.version==4 else 'blocked6'
+        lines.append('add element '+prefix+' '+name+' { '+str(address)+' }')
+        return '\n'.join(lines)+'\n'
     if not new['present']:
         # Only rollback of our just-created exact one-address table may use
         # this branch; caller must independently prove full candidate.

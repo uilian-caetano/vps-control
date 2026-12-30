@@ -27,7 +27,13 @@ class Runtime:
 class Tests(unittest.TestCase):
     def approval(self):return digest(material(A,'block','1.1.1.1',P,ownership=False,release=R,services=S))
     def test_fixed_narrow_batches_and_ownership(self):
-        self.assertTrue(batch(A,B,P).startswith('create table inet vps_control_guard'))
+        self.assertEqual(batch(A,B,P).splitlines(),['create table inet vps_control_guard',
+            'add set inet vps_control_guard blocked4 { type ipv4_addr; }',
+            'add set inet vps_control_guard blocked6 { type ipv6_addr; }',
+            'add chain inet vps_control_guard input { type filter hook input priority -5; policy accept; }',
+            'add rule inet vps_control_guard input ip saddr @blocked4 tcp dport { 80, 443 } counter drop',
+            'add rule inet vps_control_guard input ip6 saddr @blocked6 tcp dport { 80, 443 } counter drop',
+            'add element inet vps_control_guard blocked4 { 1.1.1.1 }'])
         self.assertEqual(batch(B,A,P),'delete table inet vps_control_guard\n')
         after={'present':True,'addresses':['1.1.1.1','9.9.9.9']}
         self.assertEqual(batch(B,after,P),'add element inet vps_control_guard blocked4 { 9.9.9.9 }\n')
