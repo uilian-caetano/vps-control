@@ -429,6 +429,21 @@ final class SiteDataJobs
         return ['status'=>$value,'result'=>in_array($value,['done','failed'],true)?$result:null];
     }
 
+    public static function redisProof(string $job,array $session): string
+    {
+        return hash_hmac('sha256','redis:'.$job,$session['csrf_token']);
+    }
+
+    public static function redisStatus(mixed $job,mixed $proof,array $session): array
+    {
+        if (!is_string($job)||!preg_match('/\A[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\z/D',$job)
+            ||!is_string($proof)||!hash_equals(self::redisProof($job,$session),$proof)) throw new \DomainException();
+        $reply=self::request('hosting.status',['id'=>$job]);$status=$reply['status']??null;$result=$reply['redis_result']??null;
+        if ($status==='done'&&in_array($result,['ready','not-ready'],true)) return ['status'=>'done','result'=>$result];
+        if ($status==='failed'&&in_array($result,['window','busy','blocked','capacity'],true)) return ['status'=>'failed','result'=>$result];
+        return ['status'=>in_array($status,['queued','running','review'],true)?$status:'unknown'];
+    }
+
     public static function timezoneProof(string $job,array $session): string
     {
         return hash_hmac('sha256','timezone:'.$job,$session['csrf_token']);

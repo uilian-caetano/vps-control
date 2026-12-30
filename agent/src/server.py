@@ -403,6 +403,8 @@ def validate_site_data(p):
 
 def validate_hosting(params):
     if not isinstance(params,dict):return False
+    if params.get("action")=="redis-status":return set(params)=={"action"}
+    if params.get("action")=="redis-smoke":return set(params)=={"action","snapshot"} and params["snapshot"] is True
     if params.get("action")=="timezone-plan":return set(params)=={"action"}
     if params.get("action")=="timezone-apply":
         return (set(params)=={"action","approval","snapshot"} and params["snapshot"] is True
@@ -606,7 +608,7 @@ def queue_site_job(request_id, params, results, suffix, limit):
         raise OSError("site data worker unavailable")
     with COMPONENT_LOCK:
         if os.path.lexists(QA_RESULTS/"auto-running"):raise OSError("QA automatic update pending")
-        if suffix in ("qa","sftp") or (suffix=="hosting" and params.get("action") in {"schema-plan","schema-apply","python-deploy","timezone-plan","timezone-apply"}):
+        if suffix in ("qa","sftp") or (suffix=="hosting" and params.get("action") in {"schema-plan","schema-apply","python-deploy","timezone-plan","timezone-apply","redis-status","redis-smoke"}):
             if any(any(COMPONENT_QUEUE.glob(pattern)) for pattern in ("*.hosting-request","*.data-request","*.component-request","*.request","*.qa-request","*.sftp-request")):raise OSError("operations pending")
         elif any(COMPONENT_QUEUE.glob("*.qa-request")) or any(COMPONENT_QUEUE.glob("*.sftp-request")):raise OSError("QA/SFTP update pending")
         target=COMPONENT_QUEUE/(request_id+"."+suffix+"-request")

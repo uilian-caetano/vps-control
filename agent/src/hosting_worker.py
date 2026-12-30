@@ -22,7 +22,7 @@ ENV = {"PATH": "/usr/sbin:/usr/bin:/sbin:/bin", "LC_ALL": "C.UTF-8"}
 
 
 def command(params):
-    if not validate_hosting(params) or params["action"] in {"publish","remove","remove-resume","schema-plan","schema-apply","python-deploy","timezone-plan","timezone-apply"}:
+    if not validate_hosting(params) or params["action"] in {"publish","remove","remove-resume","schema-plan","schema-apply","python-deploy","timezone-plan","timezone-apply","redis-status","redis-smoke"}:
         raise ValueError("invalid single-stage hosting request")
     base = ROOT / "installer/debian"
     if params["action"] in ("dns-zone-configure","dns-zone-enable"):
@@ -192,6 +192,26 @@ def execute_timezone(params,job):
             else {"status":"review","timezone_result":"unknown"})
 
 
+def execute_redis_smoke(params,job):
+    if not validate_hosting(params) or params["action"] not in {"redis-status","redis-smoke"} or not JOB_ID.fullmatch(job):
+        raise ValueError("invalid Redis request")
+    sys.path.insert(0,str(ROOT/"installer/debian"))
+    from site_redis_ready import check,verify_and_enable
+    if params["action"]=="redis-status":
+        try:ready=check()
+        except (OSError,ValueError,RuntimeError,subprocess.SubprocessError):return {"status":"review"}
+        return {"status":"done","redis_result":"ready" if ready is True else "not-ready"}
+    try:value=verify_and_enable(job,confirm=True,snapshot=params["snapshot"])
+    except RuntimeError as error:
+        fixed={"aguarde proxima atualizacao QA antes do ensaio":"window",
+               "outra operacao pendente":"busy","manutencao anterior exige revisao":"blocked",
+               "memoria insuficiente para cache Redis":"capacity","insufficient memory headroom":"capacity"}.get(str(error))
+        if fixed:return {"status":"failed","redis_result":fixed}
+        raise
+    return ({"status":"done","redis_result":"ready"} if value=={"status":"done","redis_ready":True}
+            else {"status":"review"})
+
+
 def continuation_value(params,stage):
     return {"status":"running","stage":stage,"continuation":True,"slug":params["slug"],
             "fingerprint":params["fingerprint"],"retry":params["retry"]}
@@ -274,6 +294,8 @@ def process(path, uid):
         elif params["action"]=="python-deploy":
             # Never persist the source in group-readable results.
             publish(result,{"status":"running","action":"python-deploy"});value=execute_python_deploy(params,job)
+        elif params["action"] in {"redis-status","redis-smoke"}:
+            publish(result,{"status":"running"});value=execute_redis_smoke(params,job)
         elif params["action"] in {"timezone-plan","timezone-apply"}:
             publish(result,{"status":"running"});value=execute_timezone(params,job)
         elif params["action"] in {"schema-plan","schema-apply"}:

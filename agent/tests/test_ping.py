@@ -197,6 +197,13 @@ class ProtocolTests(unittest.TestCase):
         self.assertEqual(server.parse_request(wire(request|{"params":{"id":"../secret"}})),(REQUEST_ID,"invalid_request"))
 
 
+    def test_redis_smoke_contract(self):
+        request=PING|{"operation":"hosting.submit"}
+        for params in ({"action":"redis-status"},{"action":"redis-smoke","snapshot":True}):
+            self.assertEqual(server.parse_request(wire(request|{"params":params})),(REQUEST_ID,"hosting_submit"))
+        for bad in ({"action":"redis-status","slug":"sample"},{"action":"redis-smoke"},{"action":"redis-smoke","snapshot":False},{"action":"redis-smoke","snapshot":True,"command":"flushall"}):
+            self.assertEqual(server.parse_request(wire(request|{"params":bad})),(REQUEST_ID,"invalid_request"))
+
     def test_timezone_maintenance_contract(self):
         request=PING|{"operation":"hosting.submit"}
         for params in ({"action":"timezone-plan"},{"action":"timezone-apply","approval":"a"*64,"snapshot":True}):

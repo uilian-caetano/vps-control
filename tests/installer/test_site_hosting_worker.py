@@ -27,6 +27,16 @@ class HostingWorkerTests(unittest.TestCase):
             self.assertEqual(worker.execute_python_deploy(params,job),{"status":"failed","python_result":"window"})
         with self.assertRaises(ValueError):worker.command(params)
 
+    def test_redis_smoke_fixed_gate(self):
+        job="4a1be4bf-8a33-4511-82fa-e9b6ce567193"
+        sys.path.insert(0,str(Path(__file__).resolve().parents[2]/"installer/debian"))
+        with patch("site_redis_ready.check",return_value=False):
+            self.assertEqual(worker.execute_redis_smoke({"action":"redis-status"},job),{"status":"done","redis_result":"not-ready"})
+        with patch("site_redis_ready.verify_and_enable",return_value={"status":"done","redis_ready":True}) as call:
+            self.assertEqual(worker.execute_redis_smoke({"action":"redis-smoke","snapshot":True},job),{"status":"done","redis_result":"ready"})
+            call.assert_called_once_with(job,confirm=True,snapshot=True)
+        with self.assertRaises(ValueError):worker.execute_redis_smoke({"action":"redis-smoke","snapshot":False},job)
+
     def test_timezone_fixed_plan_and_apply(self):
         job="4a1be4bf-8a33-4511-82fa-e9b6ce567193"
         sys.path.insert(0,str(Path(__file__).resolve().parents[2]/"installer/debian"))

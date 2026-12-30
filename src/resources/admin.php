@@ -211,6 +211,34 @@ if ($maintenanceJob!==null):
 </form>
 <?php endif ?>
 </details>
+<details id="redis-qa"<?= isset($_GET['redis_job'])||isset($_GET['redis_error'])?' open':'' ?>><summary>Redis · Homologação local</summary>
+<p>Cache opcional em memória por site, sem persistência ou porta TCP. SQLite continua sendo a opção padrão. Cada cache reservará 64 MiB; o servidor verifica capacidade e isolamento antes de permitir ativação.</p>
+<?php
+require_once __DIR__.'/../app/SiteDataJobs.php';
+$rdJob=$_GET['redis_job']??null;$rdProof=$_GET['proof']??null;$rdStatus=['status'=>'unknown'];
+if($rdJob!==null){try {$rdStatus=\VpsControl\SiteDataJobs::redisStatus($rdJob,$rdProof,$session);} catch(Throwable) {}}
+$rdPending=in_array($rdStatus['status'],['queued','running'],true);$rdResult=$rdStatus['result']??null;
+$rdLabels=['ready'=>'Redis homologado localmente. A ativação por site será uma operação separada.',
+    'not-ready'=>'Redis ainda não homologado. Prepare os pacotes e execute o ensaio.',
+    'window'=>'A atualização automática está próxima; aguarde.',
+    'busy'=>'Outra operação está na fila; aguarde.',
+    'blocked'=>'Libere primeiro a revisão de componentes.',
+    'capacity'=>'Capacidade insuficiente para este ensaio; mantenha SQLite.'];
+?>
+<?php if(isset($_GET['redis_error'])): ?><p role="alert" class="warn"><?= $_GET['redis_error']==='totp'?'Código TOTP inválido ou reutilizado.':'Pedido recusado ou indisponível.' ?></p><?php endif ?>
+<?php if($rdPending): ?><p id="redis-state" role="status" data-job="<?= html($rdJob) ?>" data-proof="<?= html($rdProof) ?>"><?= $rdStatus['status']==='queued'?'Na fila':'Em execução' ?></p>
+<?php elseif(isset($rdLabels[$rdResult??''])): ?><p role="status"><?= html($rdLabels[$rdResult]) ?></p>
+<?php elseif($rdStatus['status']==='review'): ?><p class="warn" role="status">Revisão necessária. Não repita o ensaio; o histórico foi preservado.</p>
+<?php elseif($rdJob!==null): ?><p role="status">Resultado indisponível.</p><?php endif ?>
+<?php if(!$rdPending): ?>
+<form method="post" action="/admin"><input type="hidden" name="csrf" value="<?= $token ?>"><input type="hidden" name="operation" value="redis.status"><button>Verificar homologação (somente leitura)</button></form>
+<?php if(($overview['available']??false)===true&&!$overview['blocked']&&$overview['pending_age']===null&&in_array($states['redis']??'',['Pacote instalado','Bloqueado pelo systemd'],true)&&$rdResult!=='ready'&&$rdStatus['status']!=='review'): ?>
+<form method="post" action="/admin"><input type="hidden" name="csrf" value="<?= $token ?>"><input type="hidden" name="operation" value="redis.smoke">
+<p><label><input type="checkbox" name="snapshot" value="yes" required> Possuo snapshot de recuperação.</label></p>
+<p><label><input type="checkbox" name="confirm" value="yes" required> Autorizo o ensaio local em duas contas fictícias, sem alterar os sites nem abrir portas.</label></p>
+<p><label>Código TOTP <input name="code" inputmode="numeric" required maxlength="6" pattern="[0-9]{6}" autocomplete="one-time-code"></label></p><button>Homologar Redis localmente</button></form>
+<?php else: ?><p>Conclua a revisão administrativa e prepare Redis em Componentes, se a capacidade permitir.</p><?php endif ?>
+<?php endif ?></details>
 <details id="timezone"<?= isset($_GET['timezone_job'])||isset($_GET['timezone_error'])?' open':'' ?>><summary>Sistema · Fuso horário do servidor</summary>
 <p>O horário apresentado no painel já usa Brasília. Verifique o fuso do próprio servidor para ajustar os serviços e agendamentos locais, sem alterar o relógio real.</p>
 <?php
@@ -304,6 +332,20 @@ async function timezonePoll(){
     setTimeout(timezonePoll,3000);
 }
 setTimeout(timezonePoll,3000);
+async function redisPoll(){
+    const node=document.getElementById('redis-state');if(!node)return;
+    try {
+        const url='/admin?redis_status='+encodeURIComponent(node.dataset.job)+'&proof='+encodeURIComponent(node.dataset.proof);
+        const response=await fetch(url,{redirect:'manual',cache:'no-store'});
+        if(response.type==='opaqueredirect'){location.replace('/login');return;}
+        if(!response.ok)throw Error();
+        const value=await response.json();
+        if(['done','failed','review','unknown'].includes(value.status)){location.reload();return;}
+        node.textContent=value.status==='queued'?'Na fila':'Em execução';
+    }catch{node.textContent='Não foi possível consultar; tentando novamente.';}
+    setTimeout(redisPoll,3000);
+}
+setTimeout(redisPoll,3000);
 function openSection(){const section=document.getElementById(location.hash.slice(1));if(section instanceof HTMLDetailsElement){section.open=true;section.scrollIntoView();}}
 window.addEventListener('hashchange',openSection);openSection();
 </script></body></html>

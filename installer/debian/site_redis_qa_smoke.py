@@ -99,5 +99,5 @@ def verify_under_locks(job,*,confirm=False,snapshot=False):
         require(service_proof()==before and hosting_capacity_budget(read_ips())==budget and schema_proof()==real_sites,'painel ou inventario alterado')
         value['flags']['panel_unchanged']=True;require(set(value['flags'])==FLAGS,'prova Redis incompleta')
         journal(report,{**value,'status':'done'});return job
-    except BaseException:
-        journal(report,{**value,'status':'review'});raise
+    except BaseException as error:
+        journal(report,{**value,'status':'review'});raise RuntimeError('ensaio Redis exige revisao') from error

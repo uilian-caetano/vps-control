@@ -1,5 +1,11 @@
 # Estado do projeto
 
+## Homologação local Redis pelo painel - build 000215
+
+214 SHA 0d2ac7ae6ad3315d8a35c64409200219e6b0f8e5, quatro PR e tres push CI success, ativa em 30/12 00h24 login HTTPS, healthz e teste HTTPS 200. Busca anterior 00h09 ainda nao encontrara versao aprovada; proxima busca 00h23 instalou sem intervencao.
+
+215 integra verificacao Redis somente leitura e ensaio local mediante TOTP/snapshot reais, fila exclusiva, gate de capacidade e componentes, estado fixo e polling HMAC. Falhas depois de iniciar diario exigem revisao, nao repeticao. Nenhum cache real ativado; pacote ausente na VPS, mantenedor precisa primeiro liberar revisao e optar por preparar Redis se capacidade permitir. Proxima: plano e confirmacao por site, com descarte explicito de cache volatil ao desativar; SQLite padrao.
+
 ## Homologação Redis por dois UIDs e fuso verificado - build 000214
 
 213 SHA 24d1e5c59973f40e073574a3c917b7ca48588dc2, quatro PR e tres push CI success, ativa em 29/12 23h56, login HTTPS, healthz e teste HTTPS 200. Na 212, diagnostico real autenticado confirmou fuso America/Sao_Paulo ja correto, nenhuma alteracao necessaria. RAM total 963MiB, componentes PAM/Python/Redis/MariaDB ausentes e revisao de componentes pendente; nenhum runtime opcional ativado.
