@@ -268,11 +268,33 @@ function authRequest(string $path, string $method): void
     $signedIn = $session !== null && $session['administrator_id'] !== null;
     $challenge = $session !== null && !$signedIn ? $auth->challenge($session, $now) : null;
 
+    // A browser/password manager can repeat the preceding password POST
+    // after the successful response has already rotated the anonymous cookie.
+    // The old form's CSRF is then stale. With the exact live pending MFA
+    // session, render only its existing challenge, as GET /mfa would. Never
+    // re-check credentials, create a challenge, consume TOTP, or grant access.
+    if ($path === '/login' && $method === 'POST' && $challenge !== null) {
+        mfaForm($challenge, $mfa->enrollment($challenge));
+        return;
+    }
+
     if ($method === 'POST') {
         $csrf = $_POST['csrf'] ?? null;
         if ($session === null || !is_string($csrf) || !hash_equals($session['csrf_token'], $csrf)) {
             http_response_code(403);
-            echo '{"status":"invalid_csrf"}';
+            if ($path === '/login') {
+                // No approved challenge: reject the stale request and show
+                // a safe way to load a fresh form. No session mutation here.
+                header('Content-Type: text/html; charset=UTF-8');
+                $nonce=base64_encode(random_bytes(18));
+                header("Content-Security-Policy: default-src 'none'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'; style-src 'nonce-$nonce'");
+                echo '<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
+                    . '<title>Entre novamente</title>'.authAppearance($nonce)
+                    . '<main><h1>Seu formulário expirou</h1><p>Abra a tela de login novamente para continuar com segurança.</p>'
+                    . '<p><a href="/login">Voltar ao login</a></p></main></html>';
+            } else {
+                echo '{"status":"invalid_csrf"}';
+            }
             return;
         }
     }
@@ -317,8 +339,15 @@ function authRequest(string $path, string $method): void
             loginForm($session['csrf_token'], true);
             return;
         }
+        // Render the second factor in the accepted password response itself.
+        // Some browsers replay the POST instead of following a 303. The
+        // newly rotated cookie still represents only the pending challenge.
+        $pending=$auth->session($active['token'],$now);
+        $next=$pending===null?null:$auth->challenge($pending,$now);
+        if ($next===null) throw new RuntimeException('Desafio de MFA indisponível.');
         sessionCookie($active['token']);
-        redirectTo('/mfa');
+        header('Content-Location: /mfa');
+        mfaForm($next,$mfa->enrollment($next));
         return;
     }
 

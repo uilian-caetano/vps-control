@@ -137,7 +137,7 @@ def enroll_accounts(port, tls, source_user, password, database, count):
     enrolled = []
     for user in accounts:
         (status, _, headers), _ = password_flow(port, tls, user, password, "127.0.0.2")
-        require(status == 303 and headers.get("location") == "/mfa", f"senha de preparação respondeu HTTP {status}")
+        require(status == 200 and headers.get("content-location") == "/mfa", f"senha de preparação respondeu HTTP {status}")
 
         def enrollment_code(page):
             match = re.search(r'id="totp-secret">([A-Z2-7]{32})</code>', page)
@@ -181,7 +181,7 @@ def paired_load(port, tls, password, accounts, start, spacing):
             require(status == 401, f"senha inválida respondeu HTTP {status}, esperava 401")
             return False, password_ms, (time.monotonic() - began) * 1000
 
-        require(status == 303 and headers.get("location") == "/mfa", f"senha válida respondeu HTTP {status}")
+        require(status == 200 and headers.get("content-location") == "/mfa", f"senha válida respondeu HTTP {status}")
         status, _, headers = submit_totp(port, tls, headers, lambda _: fixture_code(seed, int(time.time()) // 30), source)
         require(status == 303 and headers.get("location") == "/admin", f"TOTP de teste respondeu HTTP {status}")
         token = get_cookie(headers).value

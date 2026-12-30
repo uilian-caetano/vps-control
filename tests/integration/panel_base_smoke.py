@@ -271,15 +271,36 @@ def auth_flow(port, tls, username, password, app, database, mfa_key):
             require(request("/login", "POST", anonymous, wrong_csrf)[0] == 403, "login aceitou CSRF inválido")
             wrong_password = fields | {"password": "invalid fixture"}
             require(request("/login", "POST", anonymous, wrong_password)[0] == 401, "login aceitou senha inválida")
-        status, _, headers = request("/login", "POST", anonymous, fields)
-        require(status == 303 and headers.get("location") == "/mfa", "senha válida não abriu desafio de MFA")
+        status, initial_mfa, headers = request("/login", "POST", anonymous, fields)
+        require(status == 200 and headers.get("content-location") == "/mfa"
+                and 'autocomplete="one-time-code"' in initial_mfa and 'action="/mfa"' in initial_mfa,
+                "senha válida não exibiu desafio de MFA diretamente")
         pending = get_cookie(headers).value
         require(pending != anonymous, "ID da pré-sessão foi reutilizado")
         require(request("/admin", token=anonymous)[2].get("location") == "/login", "pré-sessão manteve acesso")
         require(request("/admin", token=pending)[2].get("location") == "/mfa", "senha isolada liberou a administração")
         require(request("/admin?refresh=1", token=pending)[2].get("location") == "/mfa", "consulta antes do MFA")
         status, page, _ = request("/mfa", token=pending)
-        require(status == 200, "formulário de MFA indisponível em HTTPS")
+        require(status == 200 and csrf_token(page)==csrf_token(initial_mfa), "formulário de MFA indisponível em HTTPS")
+        # Reproduce a browser sending the old password form a second time
+        # with the freshly rotated pending challenge cookie. It must render
+        # the existing MFA form, without accepting a credential or creating
+        # a new session, and the old anonymous cookie must remain invalid.
+        with sqlite3.connect(f"file:{database}?mode=ro", uri=True) as db:
+            counts_before=tuple(db.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
+                                for table in ("administrator_sessions","administrator_mfa_challenges","security_audit_events"))
+        repeated, repeated_page, repeat_headers = request("/login", "POST", pending, fields)
+        require(repeated == 200 and csrf_token(repeated_page) == csrf_token(page)
+                and 'autocomplete="one-time-code"' in repeated_page
+                and "set-cookie" not in repeat_headers, "reenvio da senha não mostrou o mesmo desafio")
+        stale, stale_page, stale_headers = request("/login", "POST", anonymous, fields)
+        require(stale == 403 and 'href="/login"' in stale_page and "set-cookie" not in stale_headers,
+                "cookie anônimo revogado não foi recusado com retorno ao login")
+        require(request("/admin", token=pending)[2].get("location") == "/mfa", "reenvio liberou administração sem TOTP")
+        with sqlite3.connect(f"file:{database}?mode=ro", uri=True) as db:
+            counts_after=tuple(db.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
+                               for table in ("administrator_sessions","administrator_mfa_challenges","security_audit_events"))
+        require(counts_before==counts_after, "reenvio do formulário alterou estado de autenticação")
         return pending, csrf_token(page), page
 
     def send(challenge, code, factor="totp", csrf=None):
