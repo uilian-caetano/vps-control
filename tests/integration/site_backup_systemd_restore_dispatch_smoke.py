@@ -36,7 +36,7 @@ def main():
     def dispatch(params):
         job=str(uuid.uuid4());path=QUEUE/(job+".hosting-request")
         with path.open("x") as f:json.dump(params,f)
-        os.chown(path,agent.pw_uid,agent.pw_gid);path.chmod(0o600)
+        path.chmod(0o600);os.chown(path,agent.pw_uid,agent.pw_gid)
         parsed,q=read_exact(path,agent.pw_uid,lambda p:bool(contract(p)))
         with exclusive(BASE/"dispatch.lock") as acquired:
             require(acquired,"dispatch lock unavailable")

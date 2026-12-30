@@ -953,3 +953,5 @@ Build 257 recusada no CI Fase 04 (systemd): arquivo candidato pertencente ao UID
 
 ### QA 000259 — despacho e painel de restauração de site reservado (30/12/2026)
 258 instalada automaticamente às 12h55:56 BRT, journal done 256→258 e artifact18254824226. Quatro serviços e dois timers ativos, sem unidades com falha; readiness not-prepared, site e painel HTTPS200. 258 passou sete CI e prova real descartável de materialização autenticada, troca/rollback e originais retidos; outro site somente leitura. 259 integra contrato root single-use, unidade transitória por site a partir do worker de backup, verificação após troca sob UID, inventário exato dos originais retidos, nova ação de restauração reservada com confirmação específica, snapshot e TOTP. Prova CI real descartável pendente; nenhuma restauração de usuário, nenhum preparo real.
+
+259 recusada Fase04 real systemd (job163393736330) antes do despacho: fixture tentou chmod depois de entregar arquivo à conta agente, CAP_FOWNER não permitido. 260 corrige somente a ordem chmod/chown do arquivo sintético; nenhuma permissão do serviço ampliada. QA 258 preservada até aprovação CI.

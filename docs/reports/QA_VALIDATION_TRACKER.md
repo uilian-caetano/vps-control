@@ -16,3 +16,5 @@ Critério de cada item final: número da build, local de execução, instrução
 Build 257 recusada no CI Fase 04 (systemd): arquivo candidato pertencente ao UID de site não pode receber fchmod com CAP_CHOWN e sem CAP_FOWNER. O arquivo já foi autenticado e materializado na fronteira real; a troca não ocorreu. Build 258 corrige a ordem de metadados no inode privado: adoção temporária root, chmod e devolução ao UID/GID exatos; não amplia capacidades. QA permanece 256 até aprovação.
 
 258 instalada 12h55:56, sete CI aprovados, systemd job163382256198 restauração isolada e rollback comprovados, zero falhas VPS. 259 integra despacho exato e UI de restauração reservada; CI real pendente.
+
+259 recusada Fase04 real systemd (job163393736330) antes do despacho: fixture tentou chmod depois de entregar arquivo à conta agente, CAP_FOWNER não permitido. 260 corrige somente a ordem chmod/chown do arquivo sintético; nenhuma permissão do serviço ampliada. QA 258 preservada até aprovação CI.
