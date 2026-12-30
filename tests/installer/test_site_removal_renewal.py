@@ -24,11 +24,28 @@ class RenewalPolicyTests(unittest.TestCase):
         with self.assertRaises(RuntimeError):renewal_matches(self.c,self.config)
 
 
+    def test_source_mode_accepts_only_canonical_certbot_metadata(self):
+        from types import SimpleNamespace
+        import stat
+        with tempfile.TemporaryDirectory() as tmp:
+            p=Path(tmp)/"fixture.conf";p.write_bytes(b"x")
+            for mode,source,allowed in [(0o600,False,True),(0o644,True,True),
+                                         (0o644,False,False),(0o666,True,False),
+                                         (0o640,True,False),(0o755,True,False)]:
+                with self.subTest(mode=oct(mode),source=source),patch.object(renewal.os,"fstat",return_value=SimpleNamespace(
+                        st_mode=stat.S_IFREG|mode,st_uid=0,st_nlink=1,st_size=1)):
+                    if allowed:self.assertEqual(renewal.read_renewal(p,source=source)[0],b"x")
+                    else:
+                        with self.assertRaises(RuntimeError):renewal.read_renewal(p,source=source)
+            with patch.object(renewal.os,"fstat",return_value=SimpleNamespace(
+                    st_mode=stat.S_IFREG|0o644,st_uid=1000,st_nlink=1,st_size=1)):
+                with self.assertRaises(RuntimeError):renewal.read_renewal(p,source=True)
+
     def test_backup_persisted_before_source_unlink(self):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp);source=root/'renewal';source.mkdir(mode=0o700);backup=root/'history';backup.mkdir(mode=0o700)
             path=source/'vps-control-alpha.conf';data=b'fixture renewal only';path.write_bytes(data);path.chmod(0o600);info=path.stat()
-            def read(p):return p.read_bytes(),p.stat()
+            def read(p,*,source=False):return p.read_bytes(),p.stat()
             with patch.object(renewal,'verify_renewal',return_value=(path,data,info)),patch.object(renewal,'read_renewal',side_effect=read):
                 self.assertEqual(renewal.disable_renewal(self.c,backup,renewal_dir=source),'disabled')
             self.assertFalse(path.exists());self.assertEqual((backup/'renewal.conf').read_bytes(),data)
@@ -43,7 +60,7 @@ class RenewalPolicyTests(unittest.TestCase):
             def deny(target,*args,**kwargs):
                 if target==path:raise OSError('injected failure')
                 return real_unlink(target,*args,**kwargs)
-            def read(p):return p.read_bytes(),p.stat()
+            def read(p,*,source=False):return p.read_bytes(),p.stat()
             with patch.object(renewal,'verify_renewal',return_value=(path,data,info)),patch.object(renewal,'read_renewal',side_effect=read),patch.object(Path,'unlink',deny):
                 with self.assertRaises(OSError):renewal.disable_renewal(self.c,backup,renewal_dir=source)
             self.assertEqual(path.read_bytes(),data);self.assertEqual((backup/'renewal.conf').read_bytes(),data)
@@ -64,7 +81,7 @@ class RenewalPolicyTests(unittest.TestCase):
             root=Path(tmp);source=root/'renewal';source.mkdir(mode=0o700);backup=root/'history';backup.mkdir(mode=0o700)
             path=source/'vps-control-alpha.conf';data=b'fixture only';path.write_bytes(data);path.chmod(0o600);info=path.stat()
             marker=backup/'renewal.json';saved=backup/'renewal.conf'
-            with patch.object(renewal,'verify_renewal',return_value=(path,data,info)),patch.object(renewal,'read_renewal',side_effect=lambda p:(p.read_bytes(),p.stat())):
+            with patch.object(renewal,'verify_renewal',return_value=(path,data,info)),patch.object(renewal,'read_renewal',side_effect=lambda p,source=False:(p.read_bytes(),p.stat())):
                 self.assertEqual(renewal.verified_renewal_retry_boundary(self.c,backup,renewal_dir=source),(None,None,None))
                 marker.write_text(json.dumps({'slug':'alpha','status':'review','sha256':renewal.digest(data),'inode':info.st_ino}));marker.chmod(0o600)
                 saved.write_bytes(data);saved.chmod(0o600)

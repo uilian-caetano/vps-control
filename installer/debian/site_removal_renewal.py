@@ -51,12 +51,16 @@ def certbot_locks():
         for lock in reversed(locks):lock.release()
 
 
-def read_renewal(path):
+def read_renewal(path,*,source=False):
+    # Certbot itself writes root-owned 0644 renewal metadata on Debian.
+    # Accept that mode only for the canonical source, never private backups.
+    require(type(source) is bool,"tipo de renovacao invalido")
+    modes=(0o600,0o644) if source else (0o600,)
     fd=os.open(path,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK)
     try:
         info=os.fstat(fd)
         require(stat.S_ISREG(info.st_mode) and info.st_uid==0 and info.st_nlink==1
-                and stat.S_IMODE(info.st_mode)==0o600 and 0<info.st_size<=16384,"arquivo renovacao inseguro")
+                and stat.S_IMODE(info.st_mode) in modes and 0<info.st_size<=16384,"arquivo renovacao inseguro")
         data=os.read(fd,16385);require(len(data)==info.st_size,"renovacao alterada")
         return data,info
     finally:os.close(fd)
@@ -65,7 +69,7 @@ def read_renewal(path):
 def verify_renewal(candidate,*,renewal_dir=Path("/etc/letsencrypt/renewal")):
     from configobj import ConfigObj
     name,_,_,_=lineage_paths(candidate);directory(renewal_dir)
-    path=renewal_dir/(name+".conf");data,info=read_renewal(path)
+    path=renewal_dir/(name+".conf");data,info=read_renewal(path,source=True)
     config=ConfigObj(data.decode("utf-8").splitlines(),interpolation=False,raise_errors=True)
     renewal_matches(candidate,config)
     return path,data,info
@@ -84,8 +88,8 @@ def disable_renewal(candidate,backup,*,renewal_dir=Path("/etc/letsencrypt/renewa
     value={"slug":candidate["slug"],"status":"preparing","sha256":digest(data),"inode":info.st_ino}
     journal(record,value,initial=True)
     try:
-        current,same=read_renewal(path)
-        require(current==data and (same.st_dev,same.st_ino)==(info.st_dev,info.st_ino),"renovacao mudou")
+        current,same=read_renewal(path,source=True)
+        require(current==data and (same.st_dev,same.st_ino,same.st_mode)==(info.st_dev,info.st_ino,info.st_mode),"renovacao mudou")
         # The worker's systemd sandbox can mount /etc and /var/lib as
         # separate writable bind boundaries, even with the same st_dev.
         # A durable, byte-exact private copy avoids cross-mount rename.
@@ -93,8 +97,8 @@ def disable_renewal(candidate,backup,*,renewal_dir=Path("/etc/letsencrypt/renewa
         check,after=read_renewal(saved)
         require(check==data and (after.st_dev,after.st_ino)!=(info.st_dev,info.st_ino),"backup renovacao divergente")
         journal(record,{**value,"status":"copied","backup_inode":after.st_ino})
-        current,same=read_renewal(path)
-        require(current==data and (same.st_dev,same.st_ino)==(info.st_dev,info.st_ino),"renovacao mudou antes de desativar")
+        current,same=read_renewal(path,source=True)
+        require(current==data and (same.st_dev,same.st_ino,same.st_mode)==(info.st_dev,info.st_ino,info.st_mode),"renovacao mudou antes de desativar")
         path.unlink();sync_directory(renewal_dir)
         check,final=read_renewal(saved)
         require(not os.path.lexists(path) and check==data and (final.st_dev,final.st_ino)==(after.st_dev,after.st_ino),"desativacao nao comprovada")

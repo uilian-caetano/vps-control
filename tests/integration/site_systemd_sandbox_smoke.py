@@ -69,6 +69,42 @@ def firewall():
     finally:run("/usr/sbin/nft","delete","table","inet","fixture_unrelated")
     print("OK real dedicated root firewall status service, agent UID projection, unowned-table refusal and unrelated sentinel preserved.",flush=True)
 
+def certbot_renewal_mode():
+    # Real Debian ConfigObj parser, native Certbot locks and root-only
+    # copies using exclusively isolated synthetic files; never real sites.
+    from site_removal_renewal import verify_renewal,disable_renewal,read_renewal,certbot_locks
+    from site_hosting_transaction import TransactionError
+    base=Path("/var/lib/cdns-renewal-fixture")
+    require(not os.path.lexists(base),"fixture renewal exists")
+    base.mkdir(mode=0o700);source=base/"renewal";source.mkdir(mode=0o700)
+    backup=base/"history";backup.mkdir(mode=0o700)
+    name="vps-control-renewalfixture";live="/etc/letsencrypt/live/"+name
+    webroot="/var/lib/vps-control-acme/challenges/renewalfixture"
+    candidate={"slug":"renewalfixture","domains":["renewalfixture.example.net"],"lineage":live,"webroot":webroot}
+    body=(f"version = 4.0.0\narchive_dir = /etc/letsencrypt/archive/{name}\n"
+          + "".join(f"{k} = {live}/{k}.pem\n" for k in ("cert","chain","fullchain","privkey"))
+          + f"[renewalparams]\nauthenticator = webroot\nwebroot_path = {webroot},\n"
+          + f"[[webroot_map]]\nrenewalfixture.example.net = {webroot}\n")
+    target=source/(name+".conf");fixed(target,body,0o644)
+    foreign=source/"foreign.conf";fixed(foreign,"untouched",0o644)
+    for path in ("/etc/letsencrypt","/var/lib/letsencrypt","/var/log/letsencrypt"):
+        Path(path).mkdir(mode=0o700,parents=True,exist_ok=True)
+    with certbot_locks():
+        require(verify_renewal(candidate,renewal_dir=source)[1]==body.encode(),"canonical Certbot source rejected")
+        try:read_renewal(target)
+        except TransactionError:pass
+        else:raise RuntimeError("private copy accepted public mode")
+        target.chmod(0o666)
+        try:verify_renewal(candidate,renewal_dir=source)
+        except TransactionError:pass
+        else:raise RuntimeError("writable Certbot source accepted")
+        target.chmod(0o644)
+        require(disable_renewal(candidate,backup,renewal_dir=source)=="disabled","renewal not disabled")
+    saved=backup/"renewal.conf"
+    require(not target.exists() and saved.read_bytes()==body.encode() and stat.S_IMODE(saved.stat().st_mode)==0o600
+            and foreign.read_text()=="untouched","exact private renewal backup or foreign source failed")
+    print("OK real Certbot 0644 canonical source retired, 0600 private exact copy, writable/foreign sources protected.",flush=True)
+
 def maria():
     from site_mariadb_contract import SERVICE,CONFIG,DROP_IN,host_config,service_drop_in,tenant_queries,verify_tenant
     from site_mariadb_runtime import verified_host,_rows,UNIT_PROPERTIES
@@ -366,5 +402,5 @@ def backup_queue():
 def main():
     ensure_disposable();copy_code()
     sys.path.insert(0,str(APP/"installer/debian"))
-    firewall();maria();backup_cgroup();backup_transaction();backup_restore_scope();active_backup();backup_queue()
+    firewall();certbot_renewal_mode();maria();backup_cgroup();backup_transaction();backup_restore_scope();active_backup();backup_queue()
 if __name__=="__main__":main()
