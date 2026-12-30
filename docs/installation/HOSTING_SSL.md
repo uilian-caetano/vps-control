@@ -1,6 +1,6 @@
 # Hospedagem HTTPS gerenciada
 Apos criar a conta do site, configurar/apontar DNS A/AAAA aprovados e publicar
-HTTP, selecione **Ativar SSL (HTTPS)**. Confirmacao e TOTP sao obrigatorios.
+HTTP, selecione **Ativar SSL (HTTPS)**. Confirmacao na sessão autenticada é obrigatória (TOTP somente no login a partir da build 264).
 O Certbot deve estar instalado e possuir conta ACME configurada; na primeira
 instalacao, o operador root pode informar contato em
 /etc/vps-control-panel/acme-contact.json, arquivo root:root 0600, formato

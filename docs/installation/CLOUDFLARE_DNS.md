@@ -7,8 +7,7 @@ Edit **somente** para a zona escolhida, nunca a Global API Key. Nao envie
 tokens por chat, nao coloque em Git, argumentos, variaveis do painel ou logs.
 
 No painel autenticado, abra Sites > Cloudflare. Escolha somente um
-site publico reservado, informe zona, Zone ID e token limitado, confirme
-e use um novo TOTP. O token e cifrado em memoria pelo PHP com a chave
+site publico reservado, informe zona, Zone ID e token limitado, confirme na sessão autenticada (TOTP apenas no login a partir da build 264). O token e cifrado em memoria pelo PHP com a chave
 publica root, trafega pelo socket/fila somente como envelope cifrado e
 e decifrado pelo worker root por stdin. A chave privada e a credencial
 ficam root 0600, sem acesso pelo PHP ou agente. O painel nao reexibe
@@ -43,7 +42,7 @@ existentes divergentes (inclusive proxied) exigem revisao manual.
 Uma falha apos criacao pode deixar um registro criado: conferir a zona e
 replanejar, nao repetir automaticamente. Nenhum registro e excluido.
 A ativacao HTTP continua verificando DNS independentemente do provedor.
-A interface inclui Configurar DNS na Cloudflare na area Sites; selecione uma conta publica reservada, confirme e informe TOTP. A fila aciona apenas a CLI restrita. Antes do uso, configure os arquivos privados por root. A homologacao real ainda esta pendente.
+A interface inclui Configurar DNS na Cloudflare na area Sites; selecione uma conta publica reservada, confirme na sessão autenticada. A fila aciona apenas a CLI restrita. Antes do uso, configure os arquivos privados por root. A homologacao real ainda esta pendente.
 
 Referencias:
 - https://developers.cloudflare.com/api/dns/records/methods/list/

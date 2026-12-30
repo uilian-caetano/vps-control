@@ -245,7 +245,7 @@ final class SiteDataJobs
     public static function removalParams(\PDO $db,array $post): array
     {
         $slug=$post['slug']??null;$domain=$post['domain_confirm']??null;
-        if (!is_string($slug)||!is_string($domain)||($post['confirm']??null)!=='yes') throw new \DomainException('Confirmação obrigatória.');
+        if (!is_string($slug)||!is_string($domain)) throw new \DomainException('Informe o nome do domínio para confirmar.');
         $site=SiteInventory::publicationTarget($db,$slug);
         $domain=strtolower(trim($domain));
         // Accept a pasted URL only when it denotes the exact host, no path/query/port.
@@ -368,7 +368,7 @@ final class SiteDataJobs
         $params=['action'=>$action,'slug'=>$slug,'fingerprint'=>$site['fingerprint']];
         if ($action==='grant') $params['key']=self::sftpKey($post['public_key']??null);
         elseif ($action==='grant-password') {
-            // Route checks the actual feature gate and consumes TOTP before
+            // Route checks the actual feature gate and authenticated session before
             // deriving a bcrypt hash. Queue receives only a bound envelope.
             $publicKey=@file_get_contents('/etc/vps-control-panel/sftp-password-ingress.pub.pem',false,null,0,8192);
             if (!is_string($publicKey)) throw new \DomainException('Senha SFTP ainda indisponível.');

@@ -132,45 +132,28 @@ final class Mfa
         return [];
     }
 
-    // Consume a fresh TOTP atomically without replacing recovery codes.
-    public function authorizeComponent(array $session, string $code, int $now): bool
+    // A completed MFA login creates the authenticated session. Administrative
+    // operations revalidate that session; they do not consume another TOTP.
+    public function authorizeOperation(array $session, int $now): bool
     {
-        return PanelDatabase::write($this->database, function () use ($session,$code,$now): bool {
-            $id=(int)$session['administrator_id'];
-            $query=$this->database->prepare('SELECT 1 FROM administrator_sessions WHERE token_hash=? AND administrator_id=? AND expires_at>?');
-            $query->execute([$session['token_hash'],$id,$now]);
-            $valid=$query->fetchColumn();
-            $query->closeCursor();
-            $factor=$this->factor($id);
-            return $valid!==false && $factor!==null && $this->useTotp($id,$factor,$code,$now);
-        });
+        if (!is_string($session['token_hash']??null)||!isset($session['administrator_id'])||(int)$session['administrator_id']<=0) return false;
+        $query=$this->database->prepare(
+            'SELECT 1 FROM administrator_sessions s
+             JOIN administrator_totp f ON f.administrator_id=s.administrator_id
+             WHERE s.token_hash=? AND s.administrator_id=? AND s.expires_at>? AND s.absolute_at>?');
+        $query->execute([$session['token_hash'],(int)$session['administrator_id'],$now,$now]);
+        $valid=$query->fetchColumn();
+        $query->closeCursor();
+        return $valid!==false;
     }
 
-    public function renewCodes(array $session, string $code, int $now, ?string $origin = null): ?array
+    public function renewCodes(array $session, int $now, ?string $origin = null): ?array
     {
-        return PanelDatabase::write($this->database, function () use ($session, $code, $now, $origin): ?array {
-            $id = (int) $session['administrator_id'];
-            $query = $this->database->prepare(
-                'SELECT recovery_failures FROM administrator_sessions
-                 WHERE token_hash = ? AND administrator_id = ? AND expires_at > ?',
-            );
-            $query->execute([$session['token_hash'], $id, $now]);
-            $failures = $query->fetchColumn();
-            $query->closeCursor();
-            $factor = $this->factor($id);
-            if ($failures === false || (int) $failures >= 5 || $factor === null) {
-                return null;
-            }
-            if (!$this->useTotp($id, $factor, $code, $now)) {
-                $this->execute('UPDATE administrator_sessions SET recovery_failures = recovery_failures + 1 WHERE token_hash = ?',
-                    [$session['token_hash']]);
-                if ($origin !== null) {
-                    SecurityAudit::record($this->database, 'recovery_codes_rejected', $now, $id, $origin);
-                }
-                return null;
-            }
-            $this->execute('UPDATE administrator_sessions SET recovery_failures = 0 WHERE token_hash = ?', [$session['token_hash']]);
-            $this->event($id, 'recovery_codes_replaced', $now);
+        return PanelDatabase::write($this->database,function () use ($session,$now,$origin): ?array {
+            if (!$this->authorizeOperation($session,$now)) return null;
+            $id=(int)$session['administrator_id'];
+            $this->execute('UPDATE administrator_sessions SET recovery_failures = 0 WHERE token_hash = ?',[$session['token_hash']]);
+            $this->event($id,'recovery_codes_replaced',$now);
             return $this->replaceCodes($id);
         });
     }

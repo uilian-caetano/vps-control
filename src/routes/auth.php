@@ -377,14 +377,13 @@ function authRequest(string $path, string $method): void
     }
 
     if ($path === '/recovery/codes') {
-        if (temporarilyLimited($limits->factor($session['username'], $origin, $now, (int) $session['administrator_id']))) {
-            return;
+        if (($_POST['confirm']??null)!=='yes') {
+            http_response_code(400); echo '{"status":"confirmation_required"}'; return;
         }
-        $code = $_POST['code'] ?? null;
-        $codes = $mfa->renewCodes($session, is_string($code) && strlen($code) === 6 ? $code : '', $now, $origin);
+        $codes = $mfa->renewCodes($session, $now, $origin);
         if ($codes === null) {
             http_response_code(401);
-            echo '{"status":"invalid_or_unavailable_code"}';
+            echo '{"status":"session_unavailable"}';
         } else {
             recoveryCodesPage($codes);
         }
@@ -424,11 +423,7 @@ function authRequest(string $path, string $method): void
                     redirectTo('/sites?tab=updates&qa_job='.$job.'&qa_proof='.\VpsControl\SiteDataJobs::qaProof($job,$session));return;
                 }
                 if (($_POST['confirm']??null)!=='yes') throw new DomainException();
-                if (temporarilyLimited($limits->factor($session['username'],$origin,$now,(int)$session['administrator_id']))) return;
-                $code=$_POST['code']??null;
-                if (!is_string($code)||!preg_match('/\A[0-9]{6}\z/D',$code)||!$mfa->authorizeComponent($session,$code,$now)) {
-                    sitesPage($connection,$session,'TOTP inválido ou reutilizado.',401);return;
-                }
+                if (!$mfa->authorizeOperation($session,$now)) { redirectTo('/login'); return; }
                 try {
                     if ($action==='deploy'&&isset($_POST['selection_job'])) {
                         $selection=\VpsControl\SiteDataJobs::qaStatus($_POST['selection_job'],$_POST['selection_proof']??null,$session);
@@ -455,11 +450,7 @@ function authRequest(string $path, string $method): void
                     $selection=\VpsControl\SiteDataJobs::schemaStatus($_POST['selection_job']??null,$_POST['selection_proof']??null,$session);
                     if (($selection['status']??null)!=='done'||!is_array($selection['plan']??null)) throw new DomainException('Plano de migração indisponível.');
                     $params=\VpsControl\SiteDataJobs::schemaApplyParams($selection['plan'],$_POST['approval']??null);
-                    if (temporarilyLimited($limits->factor($session['username'],$origin,$now,(int)$session['administrator_id']))) return;
-                    $code=$_POST['code']??null;
-                    if (!is_string($code)||!preg_match('/\A[0-9]{6}\z/D',$code)||!$mfa->authorizeComponent($session,$code,$now)) {
-                        sitesPage($connection,$session,'TOTP inválido ou reutilizado.',401);return;
-                    }
+                    if (!$mfa->authorizeOperation($session,$now)) { redirectTo('/login'); return; }
                 } else throw new DomainException('Operação de migração inválida.');
                 $job=\VpsControl\SiteDataJobs::hostingSubmit($params);
                 error_log('VPS Control: schema maintenance administrator='.(int)$session['administrator_id'].' job='.$job.' action='.$params['action']);
@@ -483,11 +474,7 @@ function authRequest(string $path, string $method): void
                 }
                 $info=\VpsControl\SiteDataJobs::sftpInfo([$site]);
                 if ($info===null||($passwordMode&&($info['password_available']??null)!==true)) throw new DomainException('SFTP ainda indisponível ou requer revisão.');
-                if (temporarilyLimited($limits->factor($session['username'],$origin,$now,(int)$session['administrator_id']))) return;
-                $code=$_POST['code']??null;
-                if (!is_string($code)||!preg_match('/\A[0-9]{6}\z/D',$code)||!$mfa->authorizeComponent($session,$code,$now)) {
-                    sitesPage($connection,$session,'TOTP inválido ou reutilizado.',401);return;
-                }
+                if (!$mfa->authorizeOperation($session,$now)) { redirectTo('/login'); return; }
                 if ($passwordMode) $params=\VpsControl\SiteDataJobs::sftpParams($connection,$_POST);
                 if (!hash_equals($site['fingerprint'],$params['fingerprint'])) throw new DomainException('O cadastro do site mudou. Tente novamente.');
                 $job=\VpsControl\SiteDataJobs::sftpSubmit($params);
@@ -510,11 +497,7 @@ function authRequest(string $path, string $method): void
                     if(($overview['available']??false)!==true||$overview['blocked']||$overview['pending_age']!==null)throw new DomainException('Conclua a revisão administrativa.');
                     $v=\VpsControl\SiteDataJobs::mariaStatus($_POST['plan_job']??null,$_POST['plan_proof']??null,$session);
                     $params=\VpsControl\SiteDataJobs::mariaApplyParams($connection,'tenant',$v['plan']??null,$_POST['approval']??null,$_POST['snapshot']??null,$_POST['confirm']??null);
-                    if(temporarilyLimited($limits->factor($session['username'],$origin,$now,(int)$session['administrator_id'])))return;
-                    $code=$_POST['code']??null;
-                    if(!is_string($code)||!preg_match('/\A[0-9]{6}\z/D',$code)||!$mfa->authorizeComponent($session,$code,$now)){
-                        sitesPage($connection,$session,'TOTP inválido ou reutilizado.',401);return;
-                    }
+                    if (!$mfa->authorizeOperation($session,$now)) { redirectTo('/login'); return; }
                 }else throw new DomainException();
                 $job=\VpsControl\SiteDataJobs::hostingSubmit($params);
                 error_log('VPS Control: MariaDB administrator='.(int)$session['administrator_id'].' job='.$job.' action='.$action);
@@ -533,11 +516,7 @@ function authRequest(string $path, string $method): void
                     if(($overview['available']??false)!==true||$overview['blocked']||$overview['pending_age']!==null)throw new DomainException('Conclua a revisão administrativa.');
                     $value=\VpsControl\SiteDataJobs::siteBackupStatus($_POST['plan_job']??null,$_POST['plan_proof']??null,$session);
                     $params=\VpsControl\SiteDataJobs::siteBackupApplyParams($connection,$value['plan']??null,$_POST['approval']??null,$_POST['snapshot']??null,$_POST['confirm']??null);
-                    if(temporarilyLimited($limits->factor($session['username'],$origin,$now,(int)$session['administrator_id'])))return;
-                    $code=$_POST['code']??null;
-                    if(!is_string($code)||!preg_match('/\A[0-9]{6}\z/D',$code)||!$mfa->authorizeComponent($session,$code,$now)){
-                        sitesPage($connection,$session,'TOTP inválido ou reutilizado.',401);return;
-                    }
+                    if (!$mfa->authorizeOperation($session,$now)) { redirectTo('/login'); return; }
                 }else throw new DomainException();
                 $job=\VpsControl\SiteDataJobs::hostingSubmit($params);
                 error_log('VPS Control: site backup administrator='.(int)$session['administrator_id'].' job='.$job.' action='.$action);
@@ -555,11 +534,7 @@ function authRequest(string $path, string $method): void
                     if(($overview['available']??false)!==true||$overview['blocked']||$overview['pending_age']!==null)throw new DomainException('Conclua a revisão administrativa.');
                     $value=\VpsControl\SiteDataJobs::redisStatus($_POST['plan_job']??null,$_POST['plan_proof']??null,$session);
                     $params=\VpsControl\SiteDataJobs::redisApplyParams($connection,$value['plan']??null,$_POST['approval']??null,$_POST['snapshot']??null,$_POST['confirm']??null);
-                    if(temporarilyLimited($limits->factor($session['username'],$origin,$now,(int)$session['administrator_id'])))return;
-                    $code=$_POST['code']??null;
-                    if(!is_string($code)||!preg_match('/\A[0-9]{6}\z/D',$code)||!$mfa->authorizeComponent($session,$code,$now)){
-                        sitesPage($connection,$session,'TOTP inválido ou reutilizado.',401);return;
-                    }
+                    if (!$mfa->authorizeOperation($session,$now)) { redirectTo('/login'); return; }
                 }else throw new DomainException();
                 $job=\VpsControl\SiteDataJobs::hostingSubmit($params);
                 error_log('VPS Control: Redis administrator='.(int)$session['administrator_id'].' job='.$job.' action='.$action);
@@ -570,11 +545,7 @@ function authRequest(string $path, string $method): void
         if (($_POST['operation']??null)==='python.deploy') {
             try {
                 $params=\VpsControl\SiteDataJobs::pythonDeployParams($connection,$_POST);
-                if (temporarilyLimited($limits->factor($session['username'],$origin,$now,(int)$session['administrator_id']))) return;
-                $code=$_POST['code']??null;
-                if (!is_string($code)||!preg_match('/\A[0-9]{6}\z/D',$code)||!$mfa->authorizeComponent($session,$code,$now)) {
-                    sitesPage($connection,$session,'TOTP inválido ou reutilizado.',401);return;
-                }
+                if (!$mfa->authorizeOperation($session,$now)) { redirectTo('/login'); return; }
                 $job=\VpsControl\SiteDataJobs::hostingSubmit($params);
                 error_log('VPS Control: Python code deployment administrator='.(int)$session['administrator_id'].' job='.$job.' slug='.$params['slug']);
                 redirectTo('/sites?tab=python&deploy_job='.$job.'&deploy_proof='.\VpsControl\SiteDataJobs::hostingProof($job,$session).'#python');
@@ -594,12 +565,8 @@ function authRequest(string $path, string $method): void
                         $params=\VpsControl\SiteDataJobs::publicationParams($connection,$_POST['slug'],false);
                     }
                 }
-                if (($_POST['confirm']??null)!=='yes') throw new DomainException();
-                if (temporarilyLimited($limits->factor($session['username'],$origin,$now,(int)$session['administrator_id']))) return;
-                $code=$_POST['code']??null;
-                if (!is_string($code)||!preg_match('/\A[0-9]{6}\z/D',$code)||!$mfa->authorizeComponent($session,$code,$now)) {
-                    sitesPage($connection,$session,'TOTP inválido ou reutilizado.',401); return;
-                }
+                if (!in_array($action,['remove','remove-resume'],true)&&($_POST['confirm']??null)!=='yes') throw new DomainException();
+                if (!$mfa->authorizeOperation($session,$now)) { redirectTo('/login'); return; }
                 if ($configure) {
                     try { $params=$action==='dns-configure'?\VpsControl\SiteDataJobs::hostingParams($connection,$_POST):\VpsControl\SiteDataJobs::zoneParams($_POST); }
                     finally { unset($_POST['api_token']); }
@@ -617,11 +584,7 @@ function authRequest(string $path, string $method): void
                 $p=\VpsControl\SiteDataJobs::fromPost($connection,$_POST);
                 if (!\VpsControl\SiteDataJobs::readOnly($p)) {
                     if (($_POST['confirm']??null)!=='yes') throw new DomainException();
-                    if (temporarilyLimited($limits->factor($session['username'],$origin,$now,(int)$session['administrator_id']))) return;
-                    $code=$_POST['code']??null;
-                    if (!is_string($code)||!preg_match('/\A[0-9]{6}\z/D',$code)||!$mfa->authorizeComponent($session,$code,$now)) {
-                        sitesPage($connection,$session,'TOTP inválido ou reutilizado.',401); return;
-                    }
+                    if (!$mfa->authorizeOperation($session,$now)) { redirectTo('/login'); return; }
                 }
                 $job=\VpsControl\SiteDataJobs::submit($p);
                 error_log('VPS Control: site data administrator='.(int)$session['administrator_id'].' job='.$job.' action='.$p['kind'].'.'.$p['action']);
@@ -644,11 +607,7 @@ function authRequest(string $path, string $method): void
         }
         if (($_POST['operation'] ?? '') === 'python.activate') {
             if (($_POST['confirm']??null)!=='yes') { http_response_code(400); return; }
-            if (temporarilyLimited($limits->factor($session['username'],$origin,$now,(int)$session['administrator_id']))) return;
-            $code=$_POST['code']??null;
-            if (!is_string($code)||!preg_match('/\A[0-9]{6}\z/D',$code)||!$mfa->authorizeComponent($session,$code,$now)) {
-                sitesPage($connection,$session,'TOTP inválido ou reutilizado.',401); return;
-            }
+            if (!$mfa->authorizeOperation($session,$now)) { redirectTo('/login'); return; }
             require_once __DIR__.'/../app/PythonActivation.php';
             try {
                 $job = \VpsControl\PythonActivation::submit($connection, $_POST['slug'] ?? null);
@@ -696,11 +655,7 @@ function authRequest(string $path, string $method): void
             if (($_POST['confirm']??null)!=='yes') {
                 sitesPage($connection,$session,'Confirme a criacao e publicacao do site.',400);return;
             }
-            if (temporarilyLimited($limits->factor($session['username'],$origin,$now,(int)$session['administrator_id']))) return;
-            $code=$_POST['code']??null;
-            if (!is_string($code)||!preg_match('/\A[0-9]{6}\z/D',$code)||!$mfa->authorizeComponent($session,$code,$now)) {
-                sitesPage($connection,$session,'TOTP inválido ou reutilizado.',401);return;
-            }
+            if (!$mfa->authorizeOperation($session,$now)) { redirectTo('/login'); return; }
             SiteInventory::register($connection, $slug, $domain, $visibility==='local', (int) $session['administrator_id'], $now,$runtime);
         } catch (DomainException) {
             sitesPage($connection, $session, $prefixMode?'Subdomínio inválido ou zona Cloudflare não autorizada. Verifique o nome e a zona.':'Endereço ou nome interno inválido. Informe o domínio completo, sem https://.', 400);
@@ -783,9 +738,7 @@ function authRequest(string $path, string $method): void
                     if(($overview['available']??false)!==true||$overview['blocked']||$overview['pending_age']!==null)throw new DomainException();
                     $v=\VpsControl\SiteDataJobs::mariaStatus($_POST['plan_job']??null,$_POST['plan_proof']??null,$session);
                     $params=\VpsControl\SiteDataJobs::mariaApplyParams(null,'host',$v['plan']??null,$_POST['approval']??null,$_POST['snapshot']??null,$_POST['confirm']??null);
-                    if(temporarilyLimited($limits->factor($session['username'],$origin,$now,(int)$session['administrator_id'])))return;
-                    $code=$_POST['code']??null;
-                    if(!is_string($code)||!preg_match('/\A[0-9]{6}\z/D',$code)||!$mfa->authorizeComponent($session,$code,$now)){redirectTo('/admin?maria_error=totp#mariadb');return;}
+                    if (!$mfa->authorizeOperation($session,$now)) { redirectTo('/login'); return; }
                 }
                 $job=\VpsControl\SiteDataJobs::hostingSubmit($params);
                 error_log('VPS Control: MariaDB administrator='.(int)$session['administrator_id'].' job='.$job.' action='.$params['action']);
@@ -808,11 +761,7 @@ function authRequest(string $path, string $method): void
                     $overview=\VpsControl\ComponentJobs::overview();
                     if (($overview['available']??false)!==true||$overview['blocked']||$overview['pending_age']!==null
                         ||($_POST['snapshot']??null)!=='yes'||($_POST['confirm']??null)!=='yes') throw new DomainException();
-                    if (temporarilyLimited($limits->factor($session['username'],$origin,$now,(int)$session['administrator_id']))) return;
-                    $code=$_POST['code']??null;
-                    if (!is_string($code)||!preg_match('/\A[0-9]{6}\z/D',$code)||!$mfa->authorizeComponent($session,$code,$now)) {
-                        redirectTo('/admin?redis_error=totp#redis-qa');return;
-                    }
+                    if (!$mfa->authorizeOperation($session,$now)) { redirectTo('/login'); return; }
                     $params=['action'=>'redis-smoke','snapshot'=>true];
                 }
                 $job=\VpsControl\SiteDataJobs::hostingSubmit($params);
@@ -830,11 +779,7 @@ function authRequest(string $path, string $method): void
                     if (($overview['available']??false)!==true||$overview['blocked']||$overview['pending_age']!==null) throw new DomainException();
                     $value=\VpsControl\SiteDataJobs::timezoneStatus($_POST['plan_job']??null,$_POST['plan_proof']??null,$session);
                     $params=\VpsControl\SiteDataJobs::timezoneApplyParams($value['plan']??null,$_POST['approval']??null,$_POST['snapshot']??null,$_POST['confirm']??null);
-                    if (temporarilyLimited($limits->factor($session['username'],$origin,$now,(int)$session['administrator_id']))) return;
-                    $code=$_POST['code']??null;
-                    if (!is_string($code)||!preg_match('/\A[0-9]{6}\z/D',$code)||!$mfa->authorizeComponent($session,$code,$now)) {
-                        redirectTo('/admin?timezone_error=totp#timezone');return;
-                    }
+                    if (!$mfa->authorizeOperation($session,$now)) { redirectTo('/login'); return; }
                 }
                 $job=\VpsControl\SiteDataJobs::hostingSubmit($params);
                 error_log('VPS Control: timezone administrator='.(int)$session['administrator_id'].' job='.$job.' action='.$params['action']);
@@ -858,11 +803,7 @@ function authRequest(string $path, string $method): void
                     $plan=$value['review']??null;$approval=$_POST['approval']??null;
                     if (($value['status']??null)!=='review-plan'||!\VpsControl\ComponentJobs::validReview($plan)||!$plan['safe']
                         ||!is_string($approval)||!hash_equals($plan['approval'],$approval)||($_POST['snapshot']??null)!=='yes') throw new DomainException();
-                    if (temporarilyLimited($limits->factor($session['username'],$origin,$now,(int)$session['administrator_id']))) return;
-                    $code=$_POST['code']??null;
-                    if (!is_string($code)||!preg_match('/\A[0-9]{6}\z/D',$code)||!$mfa->authorizeComponent($session,$code,$now)) {
-                        redirectTo('/admin?maintenance_error=totp#maintenance-error');return;
-                    }
+                    if (!$mfa->authorizeOperation($session,$now)) { redirectTo('/login'); return; }
                     $job=\VpsControl\ComponentJobs::reviewApply($plan,$approval,$_POST['snapshot']);
                     error_log('VPS Control: component review administrator='.(int)$session['administrator_id'].' job='.$job);
                 } elseif ($operation==='components.maintenance-apply') {
@@ -872,20 +813,12 @@ function authRequest(string $path, string $method): void
                         ||!is_string($approval)||!hash_equals($plan['approval'],$approval)||($_POST['snapshot']??null)!=='yes') {
                         throw new DomainException('Plano ou snapshot inválido');
                     }
-                    if (temporarilyLimited($limits->factor($session['username'],$origin,$now,(int)$session['administrator_id']))) return;
-                    $code=$_POST['code']??null;
-                    if (!is_string($code)||!preg_match('/\A[0-9]{6}\z/D',$code)||!$mfa->authorizeComponent($session,$code,$now)) {
-                        redirectTo('/admin?maintenance_error=totp#maintenance-error');return;
-                    }
+                    if (!$mfa->authorizeOperation($session,$now)) { redirectTo('/login'); return; }
                     $job=\VpsControl\ComponentJobs::maintenanceApply($plan,$approval,$_POST['snapshot']);
                     error_log('VPS Control: dependency maintenance administrator='.(int)$session['administrator_id'].' job='.$job);
                 } else {
                     if (($_POST['snapshot']??null)!=='yes'||($_POST['confirm']??null)!=='yes') throw new DomainException();
-                    if (temporarilyLimited($limits->factor($session['username'],$origin,$now,(int)$session['administrator_id']))) return;
-                    $code=$_POST['code']??null;
-                    if (!is_string($code)||!preg_match('/\A[0-9]{6}\z/D',$code)||!$mfa->authorizeComponent($session,$code,$now)) {
-                        redirectTo('/admin?maintenance_error=totp#maintenance-error');return;
-                    }
+                    if (!$mfa->authorizeOperation($session,$now)) { redirectTo('/login'); return; }
                     $job=$operation==='components.sftp-smoke'
                         ?\VpsControl\ComponentJobs::sftpSmoke($_POST['snapshot'],$_POST['confirm'])
                         :\VpsControl\ComponentJobs::pythonSmoke($_POST['snapshot'],$_POST['confirm']);
@@ -901,11 +834,7 @@ function authRequest(string $path, string $method): void
             !\VpsControl\ComponentJobs::allowed($_POST['component']??null) || ($_POST['confirm']??null)!=='yes') {
             http_response_code(400); return;
         }
-        if (temporarilyLimited($limits->factor($session['username'],$origin,$now,(int)$session['administrator_id']))) return;
-        $code=$_POST['code']??null;
-        if (!is_string($code) || !preg_match('/\A[0-9]{6}\z/D',$code) || !$mfa->authorizeComponent($session,$code,$now)) {
-            http_response_code(401); echo '{"status":"invalid_factor"}'; return;
-        }
+        if (!$mfa->authorizeOperation($session,$now)) { redirectTo('/login'); return; }
         try {
             $job=\VpsControl\ComponentJobs::prepare($_POST['component']);
             error_log('VPS Control: component '.$_POST['component'].' approval administrator='.(int)$session['administrator_id'].' job='.$job);

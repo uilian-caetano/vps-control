@@ -142,9 +142,9 @@ try {
     ensure(SiteInventory::publicationFingerprint($synthetic,['alias.example.net','sample.example.net'])!==$expected,'Alias nao altera fingerprint.');
     $pub=\VpsControl\SiteDataJobs::publicationParams($db,'fase4a',true);
     ensure($pub['action']==='publish'&&$pub['retry']===false&&strlen($pub['fingerprint'])===64,'Publicacao inicial invalida.');
-    $removal=\VpsControl\SiteDataJobs::removalParams($db,['slug'=>'fase4a','domain_confirm'=>'fase4a.test','confirm'=>'yes']);
+    $removal=\VpsControl\SiteDataJobs::removalParams($db,['slug'=>'fase4a','domain_confirm'=>'fase4a.test']);
     ensure($removal['action']==='remove'&&$removal['domain']==='fase4a.test'&&$removal['fingerprint']===$pub['fingerprint'],'Exclusao nao vinculada.');
-    ensure(\VpsControl\SiteDataJobs::removalParams($db,['slug'=>'fase4a','domain_confirm'=>' HTTPS://FASE4A.TEST/ ','confirm'=>'yes'])===$removal,'URL exata nao normalizada.');
+    ensure(\VpsControl\SiteDataJobs::removalParams($db,['slug'=>'fase4a','domain_confirm'=>' HTTPS://FASE4A.TEST/ '])===$removal,'URL exata nao normalizada.');
     ensure(\VpsControl\SiteDataJobs::filePath('/srv/vps-control/sites/fase4a/public/pasta/index.php','fase4a')==='pasta/index.php','Raiz publica nao normalizada.');
     ensure(\VpsControl\SiteDataJobs::filePath('/srv/vps-control/sites/fase4a/public/','fase4a',true)==='','Listagem raiz invalida.');
     ensure(\VpsControl\SiteDataJobs::filePath('./pasta/index.php','fase4a')==='pasta/index.php','Caminho relativo invalido.');
@@ -152,7 +152,7 @@ try {
         try {\VpsControl\SiteDataJobs::filePath($badPath,'fase4a');throw new RuntimeException('Caminho externo aceito.');} catch(DomainException) {}
     }
     foreach (['outro.test','','https://fase4a.test/path','https://fase4a.test:8443/','https://fase4a.test.evil/'] as $invalid) {
-        try { \VpsControl\SiteDataJobs::removalParams($db,['slug'=>'fase4a','domain_confirm'=>$invalid,'confirm'=>'yes']);throw new RuntimeException('Dominio errado aceito.'); }
+        try { \VpsControl\SiteDataJobs::removalParams($db,['slug'=>'fase4a','domain_confirm'=>$invalid]);throw new RuntimeException('Dominio errado aceito.'); }
         catch (DomainException) {}
     }
     $status=['fingerprint'=>$expected,'job'=>$job,'stage'=>'dns','status'=>'running','updated_at'=>100];

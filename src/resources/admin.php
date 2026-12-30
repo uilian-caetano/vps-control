@@ -126,10 +126,10 @@ $summaryReasons=['request'=>'Pedido inválido','queue'=>'Outra operação está 
 </section>
 <h4>Revisão administrativa</h4>
 <p>Se uma manutenção anterior estiver bloqueada, verifique o histórico sem instalar, remover ou reiniciar serviços. A fila só pode ser liberada quando for possível provar que a falha ocorreu antes de alterações.</p>
-<p><b>1.</b> Verifique a revisão administrativa. <b>2.</b> Se o diagnóstico comprovar segurança, confirme a liberação da fila com snapshot e TOTP no resultado logo abaixo.</p>
+<p><b>1.</b> Verifique a revisão administrativa. <b>2.</b> Se o diagnóstico comprovar segurança, confirme a liberação da fila com snapshot no resultado logo abaixo.</p>
 <form method="post" action="/admin"><input type="hidden" name="csrf" value="<?= $token ?>"><input type="hidden" name="operation" value="components.review-plan"><button>Verificar revisão administrativa</button></form>
-<p>Primeiro simule o plano de pacotes e versões. A instalação só começa após confirmar o plano exato, o snapshot de recuperação e o TOTP. Não inicia aplicações nem abre portas. Uso exclusivo no ambiente de homologação.</p>
-<?php if (isset($_GET['maintenance_error'])): ?><p id="maintenance-error" class="warn" role="alert"><?= ($_GET['maintenance_error']??null)==='totp'?'TOTP inválido ou reutilizado. Gere um novo código e refaça o diagnóstico antes de confirmar.':'Não foi possível iniciar a manutenção. Verifique a fila, o snapshot e simule novamente.' ?></p><?php endif ?>
+<p>Primeiro simule o plano de pacotes e versões. A instalação só começa após confirmar o plano exato, o snapshot de recuperação. Não inicia aplicações nem abre portas. Uso exclusivo no ambiente de homologação.</p>
+<?php if (isset($_GET['maintenance_error'])): ?><p id="maintenance-error" class="warn" role="alert"><?= 'Não foi possível iniciar a manutenção. Verifique a fila, o snapshot e simule novamente.' ?></p><?php endif ?>
 <?php if($canPrepare): ?>
 <form method="post" action="/admin">
 <input type="hidden" name="csrf" value="<?= $token ?>">
@@ -160,7 +160,7 @@ if ($maintenanceJob!==null):
 <input type="hidden" name="csrf" value="<?= $token ?>"><input type="hidden" name="operation" value="components.maintenance-apply">
 <input type="hidden" name="plan_job" value="<?= html($maintenanceJob) ?>"><input type="hidden" name="plan_proof" value="<?= html($maintenanceProof) ?>"><input type="hidden" name="approval" value="<?= html($plan['approval']) ?>">
 <p><label><input type="checkbox" name="snapshot" value="yes" required> Revisei as versões e possuo snapshot do provedor para recuperação.</label></p>
-<p><label>Código TOTP atual <input name="code" inputmode="numeric" required maxlength="6" pattern="[0-9]{6}" autocomplete="one-time-code"></label></p>
+
 <button>Confirmar e preparar pacotes</button>
 </form><?php endif; elseif($maintenance['status']==='review-plan'):
     $review=$maintenance['review'];
@@ -181,7 +181,7 @@ if ($maintenanceJob!==null):
 <form method="post" action="/admin"><input type="hidden" name="csrf" value="<?= $token ?>"><input type="hidden" name="operation" value="components.review-apply">
 <input type="hidden" name="plan_job" value="<?= html($maintenanceJob) ?>"><input type="hidden" name="plan_proof" value="<?= html($maintenanceProof) ?>"><input type="hidden" name="approval" value="<?= html($review['approval']) ?>">
 <p><label><input type="checkbox" name="snapshot" value="yes" required> Possuo snapshot de recuperação e confirmo liberar somente a fila comprovada.</label></p>
-<p><label>Código TOTP atual <input name="code" inputmode="numeric" required maxlength="6" pattern="[0-9]{6}" autocomplete="one-time-code"></label></p><button>Confirmar liberação da fila</button></form>
+<button>Confirmar liberação da fila</button></form>
 <?php endif; endif; ?></section><?php endif ?>
 <?php if($canPrepare): ?>
 <h4>Homologar SFTP por senha na VPS de teste</h4>
@@ -190,7 +190,7 @@ if ($maintenanceJob!==null):
 <input type="hidden" name="csrf" value="<?= $token ?>"><input type="hidden" name="operation" value="components.sftp-smoke">
 <p><label><input type="checkbox" name="snapshot" value="yes" required> Possuo snapshot de recuperação.</label></p>
 <p><label><input type="checkbox" name="confirm" value="yes" required> Autorizo o ensaio isolado e a liberação por senha apenas se todos os testes passarem.</label></p>
-<p><label>Código TOTP atual <input name="code" inputmode="numeric" required maxlength="6" pattern="[0-9]{6}" autocomplete="one-time-code"></label></p><button>Homologar SFTP (local)</button>
+<button>Homologar SFTP (local)</button>
 </form><?php else: ?><p>Prepare primeiro o pacote PAM pelo plano de pacotes.</p><?php endif ?>
 <h4>Homologar hospedagem Python na VPS</h4>
 <p>Depois de preparar o inventário e os pacotes Python, o ensaio usa duas contas fictícias para testar WSGI e ASGI com systemd, UID, socket e dados privados. O cadastro Python só será liberado se o ensaio passar. Não publica endereços na internet.</p>
@@ -198,7 +198,7 @@ if ($maintenanceJob!==null):
 <input type="hidden" name="csrf" value="<?= $token ?>"><input type="hidden" name="operation" value="components.python-smoke">
 <p><label><input type="checkbox" name="snapshot" value="yes" required> Possuo snapshot de recuperação.</label></p>
 <p><label><input type="checkbox" name="confirm" value="yes" required> Autorizo o ensaio e a liberação do cadastro Python somente se todos os testes passarem.</label></p>
-<p><label>Código TOTP atual <input name="code" inputmode="numeric" required maxlength="6" pattern="[0-9]{6}" autocomplete="one-time-code"></label></p><button>Homologar Python (local)</button>
+<button>Homologar Python (local)</button>
 </form><?php else: ?><p>Prepare primeiro os pacotes Python pelo plano de pacotes.</p><?php endif ?>
 
 <form method="post" action="/admin">
@@ -206,7 +206,7 @@ if ($maintenanceJob!==null):
 <input type="hidden" name="operation" value="components.prepare">
 <label>Outros componentes <select name="component"><option value="mariadb">MariaDB + PHP MySQL</option><option value="redis">Redis</option><option value="certbot">Certbot</option></select></label>
 <p><label><input type="checkbox" name="confirm" value="yes" required> Confirmo a preparação e possuo snapshot de recuperação.</label></p>
-<p><label>Código TOTP atual <input name="code" inputmode="numeric" required maxlength="6" pattern="[0-9]{6}" autocomplete="one-time-code"></label></p>
+
 <button>Preparar componente</button>
 </form>
 <?php endif ?>
@@ -223,7 +223,7 @@ $maMessages=['capacity'=>'Memória insuficiente. Use SQLite.','not-ready'=>'Prep
     'exists'=>'Recurso existente; requer conferência.','busy'=>'Outra operação em andamento.','blocked'=>'Conclua a revisão administrativa.',
     'window'=>'Aguarde a atualização QA.','stale'=>'Plano alterado; verifique novamente.','unavailable'=>'Diagnóstico ou plano indisponível.',
     'host-active'=>'Host MariaDB ativo e verificado localmente.','not-active'=>'Nenhum host MariaDB gerenciado ativo.'];
-if(isset($_GET['maria_error'])): ?><p role="status"><?= $_GET['maria_error']==='totp'?'TOTP inválido ou reutilizado.':'Operação MariaDB recusada.' ?></p><?php endif ?>
+if(isset($_GET['maria_error'])): ?><p role="status"><?= 'Operação MariaDB recusada.' ?></p><?php endif ?>
 <?php if($maBusy): ?><p role="status" id="maria-state" data-job="<?= html($maJob) ?>" data-proof="<?= html($maProof) ?>"><?= $maState['status']==='queued'?'Na fila':'Em execução' ?></p>
 <?php elseif($maResult!==null&&isset($maMessages[$maResult])): ?><p role="status"><?= html($maMessages[$maResult]) ?></p>
 <?php elseif($maState['status']==='review'): ?><p role="status">Revisão administrativa necessária; não repita a operação. Dados preservados.</p>
@@ -236,7 +236,7 @@ if(isset($_GET['maria_error'])): ?><p role="status"><?= $_GET['maria_error']==='
 <input type="hidden" name="plan_job" value="<?= html($maJob) ?>"><input type="hidden" name="plan_proof" value="<?= html($maProof) ?>"><input type="hidden" name="approval" value="<?= html($maPlan['approval']) ?>">
 <p><label><input type="checkbox" required name="snapshot" value="yes"> Possuo snapshot de recuperação do servidor.</label></p>
 <p><label><input type="checkbox" required name="confirm" value="yes"> Confirmo ativar o serviço MariaDB dedicado recém-preparado, sem abrir acesso TCP.</label></p>
-<p><label>Código TOTP <input required name="code" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" autocomplete="one-time-code"></label></p><button>Ativar MariaDB</button></form>
+<button>Ativar MariaDB</button></form>
 <?php else: ?><p>Conclua a revisão administrativa antes de confirmar.</p><?php endif ?><?php endif ?>
 <form method="post" action="/admin"><input type="hidden" name="csrf" value="<?= $token ?>"><input type="hidden" name="operation" value="mariadb.host-status"><button>Verificar host (somente leitura)</button></form>
 <form method="post" action="/admin"><input type="hidden" name="csrf" value="<?= $token ?>"><input type="hidden" name="operation" value="mariadb.host-plan"><button>Verificar plano de ativação</button></form>
@@ -283,7 +283,7 @@ $rdLabels=['ready'=>'Redis homologado localmente. A ativação por site será um
     'blocked'=>'Libere primeiro a revisão de componentes.',
     'capacity'=>'Capacidade insuficiente para este ensaio; mantenha SQLite.'];
 ?>
-<?php if(isset($_GET['redis_error'])): ?><p role="alert" class="warn"><?= $_GET['redis_error']==='totp'?'Código TOTP inválido ou reutilizado.':'Pedido recusado ou indisponível.' ?></p><?php endif ?>
+<?php if(isset($_GET['redis_error'])): ?><p role="alert" class="warn"><?= 'Pedido recusado ou indisponível.' ?></p><?php endif ?>
 <?php if($rdPending): ?><p id="redis-state" role="status" data-job="<?= html($rdJob) ?>" data-proof="<?= html($rdProof) ?>"><?= $rdStatus['status']==='queued'?'Na fila':'Em execução' ?></p>
 <?php elseif(isset($rdLabels[$rdResult??''])): ?><p role="status"><?= html($rdLabels[$rdResult]) ?></p>
 <?php elseif($rdStatus['status']==='review'): ?><p class="warn" role="status">Revisão necessária. Não repita o ensaio; o histórico foi preservado.</p>
@@ -294,7 +294,7 @@ $rdLabels=['ready'=>'Redis homologado localmente. A ativação por site será um
 <form method="post" action="/admin"><input type="hidden" name="csrf" value="<?= $token ?>"><input type="hidden" name="operation" value="redis.smoke">
 <p><label><input type="checkbox" name="snapshot" value="yes" required> Possuo snapshot de recuperação.</label></p>
 <p><label><input type="checkbox" name="confirm" value="yes" required> Autorizo o ensaio local em duas contas fictícias, sem alterar os sites nem abrir portas.</label></p>
-<p><label>Código TOTP <input name="code" inputmode="numeric" required maxlength="6" pattern="[0-9]{6}" autocomplete="one-time-code"></label></p><button>Homologar Redis localmente</button></form>
+<button>Homologar Redis localmente</button></form>
 <?php else: ?><p>Conclua a revisão administrativa e prepare Redis em Componentes, se a capacidade permitir.</p><?php endif ?>
 <?php endif ?></details>
 <details id="timezone"<?= isset($_GET['timezone_job'])||isset($_GET['timezone_error'])?' open':'' ?>><summary>Sistema · Fuso horário do servidor</summary>
@@ -314,7 +314,7 @@ $tzLabels=['unavailable'=>'Não foi possível verificar o fuso. Nenhuma mudança
     'busy'=>'Outra operação está na fila. Aguarde.',
     'blocked'=>'Libere primeiro a revisão administrativa de componentes.'];
 ?>
-<?php if(isset($_GET['timezone_error'])): ?><p role="alert" class="warn"><?= ($_GET['timezone_error']==='totp')?'Código TOTP inválido ou reutilizado.':'Pedido recusado ou indisponível; verifique o estado da fila.' ?></p><?php endif ?>
+<?php if(isset($_GET['timezone_error'])): ?><p role="alert" class="warn"><?= 'Pedido recusado ou indisponível; verifique o estado da fila.' ?></p><?php endif ?>
 <?php if($tzPending): ?>
 <p id="timezone-state" role="status" data-job="<?= html($tzJob) ?>" data-proof="<?= html($tzProof) ?>"><?= $tzStatus['status']==='queued'?'Verificação na fila':'Operação em andamento' ?></p>
 <?php elseif($tzResult==='applied'): ?><p class="live" role="status">Fuso America/Sao_Paulo aplicado e verificado. Relógio real e serviços preservados.</p>
@@ -332,7 +332,7 @@ $tzLabels=['unavailable'=>'Não foi possível verificar o fuso. Nenhuma mudança
 <input type="hidden" name="approval" value="<?= html($tzPlan['approval']) ?>">
 <p><label><input type="checkbox" name="snapshot" value="yes" required> Possuo snapshot de recuperação do servidor.</label></p>
 <p><label><input type="checkbox" name="confirm" value="yes" required> Confirmo ajustar somente o fuso do servidor para America/Sao_Paulo.</label></p>
-<p><label>Código TOTP <input name="code" inputmode="numeric" required maxlength="6" pattern="[0-9]{6}" autocomplete="one-time-code"></label></p><button>Aplicar fuso de Brasília</button>
+<button>Aplicar fuso de Brasília</button>
 </form>
 <?php else: ?><p>Conclua a revisão ou aguarde as operações de componentes antes de alterar o fuso.</p><?php endif ?>
 <?php endif ?>
@@ -358,8 +358,8 @@ $fwLabels=['not-configured'=>'Nenhuma tabela de bloqueio gerenciada pelo CDNS fo
 <details id="seguranca"><summary>Segurança da conta</summary>
 <form method="post" action="/sessions/revoke-others"><input type="hidden" name="csrf" value="<?= $token ?>"><button>Encerrar outras sessões</button></form>
 <form method="post" action="/recovery/codes"><input type="hidden" name="csrf" value="<?= $token ?>">
-<p><label>Código atual do autenticador <input name="code" inputmode="numeric" required maxlength="6" pattern="[0-9]{6}"></label></p>
-<button>Substituir códigos de recuperação</button></form>
+
+<label><input type="checkbox" name="confirm" value="yes" required> Confirmo substituir todos os códigos anteriores de recuperação.</label><button>Substituir códigos de recuperação</button></form>
 </details><details id="atualizacoes"><summary>Sistema · Atualizações</summary><p><?= html(panelReleaseLabel()) ?> · Canal experimental.</p><p>Atualização QA por revisão GitHub, com testes aprovados, checksum e restauração. A configuração e autorização da atualização ficam na página própria.</p><p><a href="/sites?tab=updates">Abrir atualizações</a></p></details><footer class="meta">VPS Control · <?= html(panelReleaseLabel()) ?> · Entrega experimental</footer></main>
 <script nonce="<?= $nonce ?>">
 async function refresh(){

@@ -44,8 +44,7 @@ function siteDataPanel(PDO $db,array $session,string $kind='files'): string
     if ($options==='') return '<h2 id="dados">'.$heading.'</h2><p>Crie primeiro a conta isolada de um site.</p>'.$notice;
     $common='<input type="hidden" name="csrf" value="'.$token.'"><input type="hidden" name="operation" value="data.submit">'
         .'<input type="hidden" name="kind" value="'.$kind.'"><label>Site <select name="slug" required>'.$options.'</select></label>';
-    $confirm='<label><input type="checkbox" name="confirm" value="yes" required> Confirmo esta alteração.</label>'
-        .'<label>Código do autenticador <input name="code" inputmode="numeric" required maxlength="6" pattern="[0-9]{6}" autocomplete="one-time-code"></label>';
+    $confirm='<label><input type="checkbox" name="confirm" value="yes" required> Confirmo esta alteração.</label>';
     $path='<label>Caminho dentro da pasta pública <input name="path" maxlength="1536" required placeholder="pasta/arquivo.txt"></label>';
     $listPath='<label>Pasta pública (vazio = raiz) <input name="path" maxlength="1536" placeholder="pasta"></label>';
     $offset='<label>Começar no item <input type="number" name="offset" min="0" max="100000" value="0"></label>';

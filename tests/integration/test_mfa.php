@@ -69,14 +69,16 @@ try {
     check($active !== null && count($active['recovery_codes']) === 8, 'O cadastro não emitiu códigos.');
     check($auth->verifyChallenge($session, $totp->at($now), false, $now) === null, 'O cadastro pôde ser repetido.');
     $current = $auth->session($active['token'], $now);
-    check($mfa->renewCodes($current, $totp->at($now), $now) === null, 'A rotação aceitou TOTP já usado.');
-    $replacement = $mfa->renewCodes($current, $totp->at($now + 30), $now + 30);
-    check($replacement !== null && count(array_unique($replacement)) === 8, 'A rotação não emitiu novos códigos.');
-
-    check(!$mfa->authorizeComponent($current, $totp->at($now + 30), $now + 30), 'A autorização aceitou TOTP reutilizado.');
-    check($mfa->authorizeComponent($current, $totp->at($now + 60), $now + 60), 'A autorização recusou TOTP novo.');
-    check(!$mfa->authorizeComponent($current, $totp->at($now + 60), $now + 60), 'A autorização permitiu repetição.');
-    $now += 90;
+    $stepBefore=$database->query('SELECT last_step FROM administrator_totp')->fetchColumn();
+    check($mfa->authorizeOperation($current,$now),'Sessão autenticada recusada.');
+    check($mfa->authorizeOperation($current,$now),'Operação subsequente exigiu novo código.');
+    check(!$mfa->authorizeOperation($session,$now),'Sessão sem MFA autorizada.');
+    check(!$mfa->authorizeOperation(array_replace($current,['administrator_id'=>99999]),$now),'Identidade divergente autorizada.');
+    check(!$mfa->authorizeOperation($current,$now+86400),'Sessão expirada autorizada.');
+    $replacement=$mfa->renewCodes($current,$now);
+    check($replacement!==null&&count(array_unique($replacement))===8,'A rotação autenticada não emitiu novos códigos.');
+    check($database->query('SELECT last_step FROM administrator_totp')->fetchColumn()===$stepBefore,'Operação consumiu TOTP de login.');
+    $now += 30;
     $attempt = start($auth, $password, $now);
     $session = $auth->session($attempt['token'], $now);
     check($auth->verifyChallenge($session, $active['recovery_codes'][0], true, $now) === null,
