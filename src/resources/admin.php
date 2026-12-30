@@ -211,6 +211,49 @@ if ($maintenanceJob!==null):
 </form>
 <?php endif ?>
 </details>
+<details id="timezone"<?= isset($_GET['timezone_job'])||isset($_GET['timezone_error'])?' open':'' ?>><summary>Sistema · Fuso horário do servidor</summary>
+<p>O horário apresentado no painel já usa Brasília. Verifique o fuso do próprio servidor para ajustar os serviços e agendamentos locais, sem alterar o relógio real.</p>
+<?php
+require_once __DIR__.'/../app/SiteDataJobs.php';
+$tzJob=$_GET['timezone_job']??null;$tzProof=$_GET['proof']??null;$tzStatus=['status'=>'unknown'];
+if ($tzJob!==null) {
+    try {$tzStatus=\VpsControl\SiteDataJobs::timezoneStatus($tzJob,$tzProof,$session);}
+    catch(Throwable) {}
+}
+$tzPending=in_array($tzStatus['status'],['queued','running'],true);
+$tzPlan=$tzStatus['plan']??null;$tzResult=$tzStatus['result']??null;
+$tzLabels=['unavailable'=>'Não foi possível verificar o fuso. Nenhuma mudança aplicada.',
+    'stale'=>'O plano mudou. Verifique o fuso novamente.',
+    'window'=>'A atualização automática está próxima. Aguarde e verifique o plano novamente.',
+    'busy'=>'Outra operação está na fila. Aguarde.',
+    'blocked'=>'Libere primeiro a revisão administrativa de componentes.'];
+?>
+<?php if(isset($_GET['timezone_error'])): ?><p role="alert" class="warn"><?= ($_GET['timezone_error']==='totp')?'Código TOTP inválido ou reutilizado.':'Pedido recusado ou indisponível; verifique o estado da fila.' ?></p><?php endif ?>
+<?php if($tzPending): ?>
+<p id="timezone-state" role="status" data-job="<?= html($tzJob) ?>" data-proof="<?= html($tzProof) ?>"><?= $tzStatus['status']==='queued'?'Verificação na fila':'Operação em andamento' ?></p>
+<?php elseif($tzResult==='applied'): ?><p class="live" role="status">Fuso America/Sao_Paulo aplicado e verificado. Relógio real e serviços preservados.</p>
+<?php elseif(isset($tzLabels[$tzResult??''])): ?><p role="status"><?= html($tzLabels[$tzResult]) ?></p>
+<?php elseif($tzStatus['status']==='review'): ?><p class="warn" role="status">Revisão necessária. O histórico foi preservado; não repita a alteração.</p>
+<?php elseif($tzJob!==null&&$tzStatus['status']==='unknown'): ?><p role="status">Resultado indisponível. Faça uma nova verificação antes de alterar.</p>
+<?php endif ?>
+<?php if(is_array($tzPlan)): ?>
+<p>Fuso atual: <b><?= html($tzPlan['current']) ?></b> · Desejado: <b>America/Sao_Paulo</b></p>
+<?php if($tzPlan['ready']): ?><p class="live" role="status">Fuso já correto, não é necessário alterar.</p>
+<?php elseif(($overview['available']??false)===true&&!$overview['blocked']&&$overview['pending_age']===null): ?>
+<form method="post" action="/admin">
+<input type="hidden" name="csrf" value="<?= $token ?>"><input type="hidden" name="operation" value="timezone.apply">
+<input type="hidden" name="plan_job" value="<?= html($tzJob) ?>"><input type="hidden" name="plan_proof" value="<?= html($tzProof) ?>">
+<input type="hidden" name="approval" value="<?= html($tzPlan['approval']) ?>">
+<p><label><input type="checkbox" name="snapshot" value="yes" required> Possuo snapshot de recuperação do servidor.</label></p>
+<p><label><input type="checkbox" name="confirm" value="yes" required> Confirmo ajustar somente o fuso do servidor para America/Sao_Paulo.</label></p>
+<p><label>Código TOTP <input name="code" inputmode="numeric" required maxlength="6" pattern="[0-9]{6}" autocomplete="one-time-code"></label></p><button>Aplicar fuso de Brasília</button>
+</form>
+<?php else: ?><p>Conclua a revisão ou aguarde as operações de componentes antes de alterar o fuso.</p><?php endif ?>
+<?php endif ?>
+<?php if(!$tzPending): ?><form method="post" action="/admin">
+<input type="hidden" name="csrf" value="<?= $token ?>"><input type="hidden" name="operation" value="timezone.plan"><button>Verificar fuso (somente leitura)</button>
+</form><?php endif ?>
+</details>
 <details id="seguranca"><summary>Segurança da conta</summary>
 <form method="post" action="/sessions/revoke-others"><input type="hidden" name="csrf" value="<?= $token ?>"><button>Encerrar outras sessões</button></form>
 <form method="post" action="/recovery/codes"><input type="hidden" name="csrf" value="<?= $token ?>">
@@ -247,6 +290,20 @@ async function maintenancePoll(){
     setTimeout(maintenancePoll,3000);
 }
 setTimeout(maintenancePoll,3000);
+async function timezonePoll(){
+    const node=document.getElementById('timezone-state');if(!node)return;
+    try {
+        const url='/admin?timezone_status='+encodeURIComponent(node.dataset.job)+'&proof='+encodeURIComponent(node.dataset.proof);
+        const response=await fetch(url,{redirect:'manual',cache:'no-store'});
+        if(response.type==='opaqueredirect'){location.replace('/login');return;}
+        if(!response.ok)throw Error();
+        const value=await response.json();
+        if(['done','failed','review','unknown'].includes(value.status)){location.reload();return;}
+        node.textContent=value.status==='queued'?'Na fila':'Operação em andamento';
+    } catch {node.textContent='Não foi possível consultar; tentando novamente.';}
+    setTimeout(timezonePoll,3000);
+}
+setTimeout(timezonePoll,3000);
 function openSection(){const section=document.getElementById(location.hash.slice(1));if(section instanceof HTMLDetailsElement){section.open=true;section.scrollIntoView();}}
 window.addEventListener('hashchange',openSection);openSection();
 </script></body></html>

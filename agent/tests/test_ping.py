@@ -197,6 +197,14 @@ class ProtocolTests(unittest.TestCase):
         self.assertEqual(server.parse_request(wire(request|{"params":{"id":"../secret"}})),(REQUEST_ID,"invalid_request"))
 
 
+    def test_timezone_maintenance_contract(self):
+        request=PING|{"operation":"hosting.submit"}
+        for params in ({"action":"timezone-plan"},{"action":"timezone-apply","approval":"a"*64,"snapshot":True}):
+            self.assertEqual(server.parse_request(wire(request|{"params":params})),(REQUEST_ID,"hosting_submit"))
+        for bad in ({"action":"timezone-plan","zone":"Etc/UTC"},{"action":"timezone-apply","approval":"a"*64},
+                    {"action":"timezone-apply","approval":"a"*64,"snapshot":False},{"action":"timezone-apply","approval":"a"*64,"snapshot":True,"zone":"UTC"}):
+            self.assertEqual(server.parse_request(wire(request|{"params":bad})),(REQUEST_ID,"invalid_request"))
+
     def test_schema_maintenance_contract(self):
         request=PING|{"operation":"hosting.submit","params":{"action":"schema-plan"}}
         self.assertEqual(server.parse_request(wire(request)),(REQUEST_ID,"hosting_submit"))

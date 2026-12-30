@@ -27,6 +27,22 @@ class HostingWorkerTests(unittest.TestCase):
             self.assertEqual(worker.execute_python_deploy(params,job),{"status":"failed","python_result":"window"})
         with self.assertRaises(ValueError):worker.command(params)
 
+    def test_timezone_fixed_plan_and_apply(self):
+        job="4a1be4bf-8a33-4511-82fa-e9b6ce567193"
+        sys.path.insert(0,str(Path(__file__).resolve().parents[2]/"installer/debian"))
+        plan={"current":"Etc/UTC","desired":"America/Sao_Paulo","ready":False,"approval":"a"*64}
+        with patch("site_timezone_maintenance.plan",return_value=plan) as call:
+            self.assertEqual(worker.execute_timezone({"action":"timezone-plan"},job),{"status":"done","timezone_plan":plan});call.assert_called_once_with(job)
+        with patch("site_timezone_maintenance.plan",return_value={**plan,"current":"../secret"}):
+            self.assertEqual(worker.execute_timezone({"action":"timezone-plan"},job),{"status":"failed","timezone_result":"unavailable"})
+        params={"action":"timezone-apply","approval":"a"*64,"snapshot":True}
+        with patch("site_timezone_maintenance.apply",return_value={"status":"done","timezone":"America/Sao_Paulo"}) as call:
+            self.assertEqual(worker.execute_timezone(params,job),{"status":"done","timezone_result":"applied"})
+            call.assert_called_once_with(job,"a"*64,confirm=True,snapshot=True)
+        with patch("site_timezone_maintenance.apply",side_effect=RuntimeError("plano de fuso mudou")):
+            self.assertEqual(worker.execute_timezone(params,job),{"status":"failed","timezone_result":"stale"})
+        with self.assertRaises(ValueError):worker.command(params)
+
     def test_cli_fixed(self):
         args=worker.command({"action":"reserve","slug":"sample"})
         self.assertTrue(args[3].endswith("/bind_site_inventory.py"))

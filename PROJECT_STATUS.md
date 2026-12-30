@@ -1,5 +1,11 @@
 # Estado do projeto
 
+## Configuração do fuso pelo painel e inventário Redis - build 000212
+
+211 SHA 87157d2f0fbed9cad8ae533f58f674c529801fbc, quatro PR e tres push CI success, ativa 29/12 23h25, login HTTPS, healthz e teste HTTPS 200. Nenhum fuso alterado.
+
+212 integra plano somente leitura e confirmacao de fuso America/Sao_Paulo na aba administrativa, via fila exclusiva e worker root, HMAC, CSRF, snapshot e TOTP; falha anterior bloqueia aplicacao, nao diagnostico; polling e mensagens fixas. Root preserva servicos, timers e relogio real. Sem operacao real ate confirmacao pessoal. Tambem prepara inventario Redis somente leitura com identidade UID/GID e site estavel, limites e unidades exatas, socket/diretorio, recusa de orfaos, stock global e listeners TCP. Nenhuma chamada nas admissoes ou ativacao de cache ainda. Proximo: ciclo Redis, orcamento e guardas de remocao; restante de bancos, backups, seguranca e instalador.
+
 ## Fuso do servidor com prova e manutenção controlada - build 000211
 
 210 SHA eeb79270ef277aa09c9d0bbe827b06fc14d3be2a, quatro PR e tres push CI success, ativa confirmada 29/12 23h11 login HTTPS, healthz 200 apos uma tentativa com timeout e teste HTTPS 200. CI Debian 13 real run push 52658578154: job 162960927987 comprovou MariaDB PHP/PDO em dois UIDs, recusa cruzada e sem TCP; Redis dois sockets, cache separado, comandos administrativos recusados e sem TCP. Job 162960928511 comprovou WSGI e ASGI de codigo enviado, UID real, probe e rollback. Nenhum runtime opcional foi ativado na VPS.

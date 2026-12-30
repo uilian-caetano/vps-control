@@ -653,6 +653,15 @@ function authRequest(string $path, string $method): void
         return;
     }
 
+    if ($path==='/admin' && $method==='GET' && isset($_GET['timezone_status'])) {
+        require_once __DIR__.'/../app/SiteDataJobs.php';
+        header('Content-Type: application/json; charset=UTF-8');
+        header('Cache-Control: no-store');
+        try {$value=\VpsControl\SiteDataJobs::timezoneStatus($_GET['timezone_status'],$_GET['proof']??null,$session);echo json_encode(['status'=>$value['status']],JSON_THROW_ON_ERROR);}
+        catch (Throwable) {http_response_code(400);echo '{"status":"unknown"}';}
+        return;
+    }
+
     if ($path==='/admin' && $method==='GET' && isset($_GET['maintenance_status'])) {
         require_once __DIR__.'/../app/ComponentJobs.php';
         header('Content-Type: application/json; charset=UTF-8');
@@ -667,6 +676,27 @@ function authRequest(string $path, string $method): void
     if ($path==='/admin' && $method==='POST') {
         require_once __DIR__.'/../app/ComponentJobs.php';
         $operation=$_POST['operation']??null;
+        if (in_array($operation,['timezone.plan','timezone.apply'],true)) {
+            require_once __DIR__.'/../app/SiteDataJobs.php';
+            try {
+                if ($operation==='timezone.plan') $params=['action'=>'timezone-plan'];
+                else {
+                    $overview=\VpsControl\ComponentJobs::overview();
+                    if (($overview['available']??false)!==true||$overview['blocked']||$overview['pending_age']!==null) throw new DomainException();
+                    $value=\VpsControl\SiteDataJobs::timezoneStatus($_POST['plan_job']??null,$_POST['plan_proof']??null,$session);
+                    $params=\VpsControl\SiteDataJobs::timezoneApplyParams($value['plan']??null,$_POST['approval']??null,$_POST['snapshot']??null,$_POST['confirm']??null);
+                    if (temporarilyLimited($limits->factor($session['username'],$origin,$now,(int)$session['administrator_id']))) return;
+                    $code=$_POST['code']??null;
+                    if (!is_string($code)||!preg_match('/\A[0-9]{6}\z/D',$code)||!$mfa->authorizeComponent($session,$code,$now)) {
+                        redirectTo('/admin?timezone_error=totp#timezone');return;
+                    }
+                }
+                $job=\VpsControl\SiteDataJobs::hostingSubmit($params);
+                error_log('VPS Control: timezone administrator='.(int)$session['administrator_id'].' job='.$job.' action='.$params['action']);
+                redirectTo('/admin?timezone_job='.$job.'&proof='.\VpsControl\SiteDataJobs::timezoneProof($job,$session).'#timezone');
+            } catch (Throwable) {redirectTo('/admin?timezone_error=1#timezone');}
+            return;
+        }
         if (in_array($operation,['components.maintenance-plan','components.maintenance-apply','components.sftp-smoke','components.python-smoke',
             'components.review-plan','components.review-apply'],true)) {
             try {

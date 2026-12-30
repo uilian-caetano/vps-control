@@ -429,6 +429,42 @@ final class SiteDataJobs
         return ['status'=>$value,'result'=>in_array($value,['done','failed'],true)?$result:null];
     }
 
+    public static function timezoneProof(string $job,array $session): string
+    {
+        return hash_hmac('sha256','timezone:'.$job,$session['csrf_token']);
+    }
+
+    public static function validTimezonePlan(mixed $value): bool
+    {
+        if (!is_array($value)) return false;
+        $keys=array_keys($value); sort($keys);
+        return $keys===['approval','current','desired','ready']
+            &&$value['desired']==='America/Sao_Paulo'&&is_bool($value['ready'])
+            &&is_string($value['current'])&&strlen($value['current'])<=128
+            &&preg_match('~\A[A-Za-z0-9_+.-]+(?:/[A-Za-z0-9_+.-]+)*\z~D',$value['current'])===1
+            &&!array_intersect(explode('/',$value['current']),['.','..'])
+            &&(!$value['ready']||$value['current']==='America/Sao_Paulo')
+            &&is_string($value['approval'])&&preg_match('/\A[a-f0-9]{64}\z/D',$value['approval'])===1;
+    }
+
+    public static function timezoneStatus(mixed $job,mixed $proof,array $session): array
+    {
+        if (!is_string($job)||!preg_match('/\A[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\z/D',$job)
+            ||!is_string($proof)||!hash_equals(self::timezoneProof($job,$session),$proof)) throw new \DomainException();
+        $reply=self::request('hosting.status',['id'=>$job]);$status=$reply['status']??null;$result=$reply['timezone_result']??null;
+        if ($status==='done'&&self::validTimezonePlan($reply['timezone_plan']??null)) return ['status'=>'done','plan'=>$reply['timezone_plan']];
+        if ($status==='done'&&$result==='applied') return ['status'=>'done','result'=>'applied'];
+        if ($status==='failed'&&in_array($result,['unavailable','stale','window','busy','blocked'],true)) return ['status'=>'failed','result'=>$result];
+        return ['status'=>in_array($status,['queued','running','review'],true)?$status:'unknown'];
+    }
+
+    public static function timezoneApplyParams(mixed $plan,mixed $approval,mixed $snapshot,mixed $confirm): array
+    {
+        if (!self::validTimezonePlan($plan)||$plan['ready']||!is_string($approval)
+            ||!hash_equals($plan['approval'],$approval)||$snapshot!=='yes'||$confirm!=='yes') throw new \DomainException();
+        return ['action'=>'timezone-apply','approval'=>$approval,'snapshot'=>true];
+    }
+
     public static function hostingProof(string $job,array $session): string
     {
         return hash_hmac('sha256','hosting:'.$job,$session['csrf_token']);

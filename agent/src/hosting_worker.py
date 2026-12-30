@@ -22,7 +22,7 @@ ENV = {"PATH": "/usr/sbin:/usr/bin:/sbin:/bin", "LC_ALL": "C.UTF-8"}
 
 
 def command(params):
-    if not validate_hosting(params) or params["action"] in {"publish","remove","remove-resume","schema-plan","schema-apply","python-deploy"}:
+    if not validate_hosting(params) or params["action"] in {"publish","remove","remove-resume","schema-plan","schema-apply","python-deploy","timezone-plan","timezone-apply"}:
         raise ValueError("invalid single-stage hosting request")
     base = ROOT / "installer/debian"
     if params["action"] in ("dns-zone-configure","dns-zone-enable"):
@@ -165,6 +165,33 @@ def execute_python_deploy(params,job):
     return {"status":"review","python_result":"unknown"}
 
 
+def execute_timezone(params,job):
+    if not validate_hosting(params) or params["action"] not in {"timezone-plan","timezone-apply"} or not JOB_ID.fullmatch(job):
+        raise ValueError("invalid timezone request")
+    sys.path.insert(0,str(ROOT/"installer/debian"))
+    from site_timezone_maintenance import plan,apply,ZONE
+    import re
+    if params["action"]=="timezone-plan":
+        try:value=plan(job)
+        except (OSError,ValueError,RuntimeError,subprocess.SubprocessError):return {"status":"failed","timezone_result":"unavailable"}
+        if (isinstance(value,dict) and set(value)=={"current","desired","ready","approval"}
+                and value["desired"]==ZONE and type(value["ready"]) is bool
+                and isinstance(value["current"],str) and 1<=len(value["current"])<=128
+                and re.fullmatch(r"[A-Za-z0-9_+.-]+(?:/[A-Za-z0-9_+.-]+)*",value["current"])
+                and all(part not in (".","..") for part in value["current"].split("/"))
+                and isinstance(value["approval"],str) and re.fullmatch(r"[a-f0-9]{64}",value["approval"])):
+            return {"status":"done","timezone_plan":value}
+        return {"status":"failed","timezone_result":"unavailable"}
+    try:value=apply(job,params["approval"],confirm=True,snapshot=params["snapshot"])
+    except RuntimeError as error:
+        fixed={"plano de fuso mudou":"stale","aguarde proxima atualizacao QA antes do ensaio":"window",
+               "outra operacao pendente":"busy","manutencao anterior exige revisao":"blocked"}.get(str(error))
+        if fixed:return {"status":"failed","timezone_result":fixed}
+        raise
+    return ({"status":"done","timezone_result":"applied"} if value=={"status":"done","timezone":ZONE}
+            else {"status":"review","timezone_result":"unknown"})
+
+
 def continuation_value(params,stage):
     return {"status":"running","stage":stage,"continuation":True,"slug":params["slug"],
             "fingerprint":params["fingerprint"],"retry":params["retry"]}
@@ -247,6 +274,8 @@ def process(path, uid):
         elif params["action"]=="python-deploy":
             # Never persist the source in group-readable results.
             publish(result,{"status":"running","action":"python-deploy"});value=execute_python_deploy(params,job)
+        elif params["action"] in {"timezone-plan","timezone-apply"}:
+            publish(result,{"status":"running"});value=execute_timezone(params,job)
         elif params["action"] in {"schema-plan","schema-apply"}:
             publish(result,{"status":"running"});value=execute_schema(params,job)
         else:

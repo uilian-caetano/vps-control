@@ -94,6 +94,11 @@ try {
     $qa=\VpsControl\SiteDataJobs::qaEnvelope('github_pat_'.str_repeat('A',50),$testPublic);
     ensure($qa['action']==='configure'&&strlen($qa['ciphertext'])===512,'Envelope QA inválido.');
     $sha=str_repeat('a',40);
+    $tz=['current'=>'Etc/UTC','desired'=>'America/Sao_Paulo','ready'=>false,'approval'=>str_repeat('a',64)];
+    ensure(\VpsControl\SiteDataJobs::validTimezonePlan($tz),'Plano de fuso rejeitado.');
+    ensure(\VpsControl\SiteDataJobs::timezoneApplyParams($tz,$tz['approval'],'yes','yes')===['action'=>'timezone-apply','approval'=>$tz['approval'],'snapshot'=>true],'Pedido de fuso incorreto.');
+    ensure(!\VpsControl\SiteDataJobs::validTimezonePlan(array_replace($tz,['current'=>'../etc'])),'Fuso inseguro.');
+    try {\VpsControl\SiteDataJobs::timezoneApplyParams($tz,$tz['approval'],'no','yes');throw new RuntimeException('Snapshot ausente aceito.');}catch(DomainException){}
     $pythonSite=['state'=>'active','runtime'=>'python-wsgi','local_only'=>0,'slug'=>'sample','fingerprint'=>str_repeat('a',64)];
     $pythonPost=['source'=>'app = None','snapshot'=>'yes','confirm'=>'yes'];
     $pyRequest=\VpsControl\SiteDataJobs::pythonSourceParams($pythonSite,$pythonPost);
