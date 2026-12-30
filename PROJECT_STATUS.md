@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Correção de plano da restauração ativa — build 000287
+
+286 recusada no CI real Fase04 jobs 163622859731 e 163622888228; a unidade e locks nativos subiram e a fixture anterior de backup ativo passou, mas o adapter da troca entregava o plano já normalizado ao contrato que espera os dois campos brutos, recusando antes de qualquer manutenção/troca. 287 corrige preflight do adapter para os dois campos definidos e inclui regressão concreta. Nenhuma permissão, fronteira, serviço real ou lógica de credencial alterados. A VPS permanece na 285 até aprovação de CI.
+
 ## Troca protegida de escopos de PHP ativo — build 000286
 
 285 SHA 72a43fe2ce7c46b93540045791a97685a707c295 aprovada nos oito fluxos CI; jobs 163613760234 e 163613796919 provaram o ciclo real de login amigável, FLOCKs do worker, senha/chave, recibo da geração, troca e rollback após listener, revogação e SSH administrativo preservados. Instalação automática 19h37 BRT confirmada no painel autenticado, healthz/login285/teste HTTPS200. 286 prepara a fronteira para restauração de PHP ativo: worker dedicado com tmpfs sem swap, um site selecionado gravável, demais sites e Certbot somente leitura; manutenção 503 real, troca e inversa de escopos por inodes, UID e retomada. Fixture usa material sintético já preparado; CI pendente. Não habilita restauração ativa no painel; falta materialização de cópia autenticada, lançamento/fila e recuperação do pai. Esta release também permite alcançar duas versões compatíveis para login SFTP curto caso instalada com rollback 285. Nenhum acesso real modificado; porta externa fechada.

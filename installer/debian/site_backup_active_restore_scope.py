@@ -74,7 +74,7 @@ class Active:
             prove_active=prove_active,prove_paused=prove_paused)
     def preflight(self):
         require(self.swap.preflight()==self.value["restore"] and self.boundary() is True,"plano ativo divergente")
-        return self.value
+        return {"restore":self.value["restore"],"publication":self.value["publication"]}
     def exact_scopes(self,expected,scopes):
         return expected==self.value and self.swap.observe()==scopes and self.swap.protected(self.value["restore"])
     def active_original(self,expected):

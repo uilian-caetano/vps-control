@@ -75,3 +75,12 @@ class Tests(unittest.TestCase):
         rt=Runtime()
         with self.assertRaises(TransactionError):restore(rt,"b"*32,"0"*64,confirmed=True,snapshot=True,downtime=True)
         self.assertFalse(rt.calls)
+
+    def test_concrete_adapter_preflight_returns_raw_plan(self):
+        from unittest.mock import Mock
+        from site_backup_active_restore_scope import Active
+        swap=Mock();swap.preflight.return_value=VALUE["restore"]
+        active=Active(VALUE,"b"*32,Path("/reserved/fixture"),swap,{"maintenance":b"fixture"},
+                      boundary=lambda:True,syntax=lambda:None,reload_services=lambda:None,wait_idle=lambda:True,
+                      prove_active=lambda:True,prove_paused=lambda:True)
+        self.assertEqual(plan(active.preflight()),plan(VALUE))
