@@ -6,7 +6,7 @@ No database migration or automatic DB restoration; preserve current data.
 import fcntl,hashlib,io,json,os,sqlite3,stat,subprocess,sys,tarfile
 from pathlib import Path
 from site_hosting_transaction import create,directory,journal,require,sync_directory
-from github_qa_policy import SHA,BUILD,digest
+from github_qa_policy import SHA,BUILD,LIMIT,digest
 from github_qa_client import GithubQA
 from github_qa_credential import read_token
 
@@ -77,11 +77,31 @@ def pending_jobs():
     return any(QUEUE.glob("*.hosting-request")) or any(QUEUE.glob("*.data-request")) or any(QUEUE.glob("*.component-request")) or any(QUEUE.glob("*.sftp-request")) or any(QUEUE.glob("*.request"))
 
 
-def deploy(sha,jobdir):
+def checked_prepared(sha,prepared):
+    """Internal same-process package; metadata was rechecked before begin.
+    Never accepted from the agent protocol or a file supplied by the panel.
+    """
+    require(type(prepared) is tuple and len(prepared)==2,"pacote preparado invalido")
+    approved,archive=prepared
+    require(type(approved) is dict and set(approved)=={"id","digest","size","sha","run"}
+            and approved["sha"]==sha and SHA.fullmatch(sha)
+            and type(approved["id"]) is int and approved["id"]>0
+            and type(approved["run"]) is int and approved["run"]>0
+            and type(approved["size"]) is int and 0<approved["size"]<=LIMIT
+            and isinstance(approved["digest"],str) and len(approved["digest"])==64
+            and all(c in "0123456789abcdef" for c in approved["digest"]),"recibo de artefato divergente")
+    require(type(archive) is dict and set(archive)=={"build","tar","tar_sha256"}
+            and isinstance(archive["build"],str) and BUILD.fullmatch(archive["build"])
+            and type(archive["tar"]) is bytes and 0<len(archive["tar"])<=LIMIT
+            and archive["tar_sha256"]==digest(archive["tar"]),"pacote preparado divergente")
+    return approved,archive
+
+
+def deploy(sha,jobdir,*,prepared=None):
     require(os.geteuid()==0 and isinstance(sha,str) and SHA.fullmatch(sha),"revisao QA invalida")
     jobdir=Path(jobdir);directory(jobdir,private=True)
     previous=(APP/"BUILD").read_text().strip()
-    approved,archive=GithubQA(read_token()).download(sha)
+    approved,archive=(GithubQA(read_token()).download(sha) if prepared is None else checked_prepared(sha,prepared))
     package=stage_package(approved,archive,jobdir,previous)
     # Imports come only from the bounded, approved artifact. No user-provided path.
     sys.path.insert(0,str(package/"installer/debian"))

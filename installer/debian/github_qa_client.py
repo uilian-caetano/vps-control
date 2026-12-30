@@ -75,18 +75,32 @@ class GithubQA:
         return approved,verified_archive(data,approved)
 
 
-    def latest(self,current_build):
-        """Find one newer fully verified release. Browsing never applies it."""
+    def latest_package(self,current_build):
+        """Find one newer fully verified release and retain the bounded package in memory.
+
+        Used only inside the updater; the public latest() projection never
+        returns the package or artifact metadata. No files or jobs created.
+        """
         require(isinstance(current_build,str) and BUILD.fullmatch(current_build),"build atual invalida")
         self.verify_access()
         value=self.json("/actions/workflows/"+str(BASE)+"/runs",{"branch":BRANCH,"event":"push","status":"success","per_page":5})
         runs=value.get("workflow_runs") if isinstance(value,dict) else None
         require(isinstance(runs,list) and len(runs)<=5,"lista de builds invalida")
+        uncertain=False
         for run in runs:
             sha=run.get("head_sha") if isinstance(run,dict) else None
             if not isinstance(sha,str) or not SHA.fullmatch(sha) or run.get("head_branch")!=BRANCH or run.get("event")!="push" or run.get("workflow_id")!=BASE or run.get("status")!="completed" or run.get("conclusion")!="success":continue
             try:approved,archive=self.download(sha)
-            except (OSError,ValueError):continue  # Another suite may still be pending.
+            except (OSError,ValueError):
+                uncertain=True;continue  # Another suite or CDN may still be pending.
             require(approved["sha"]==sha,"revisao divergente")
-            if int(archive["build"])>int(current_build):return {"latest":True,"build":archive["build"],"sha":sha}
-        return {"latest":False}
+            if int(archive["build"])>int(current_build):
+                return {"latest":True,"build":archive["build"],"sha":sha},(approved,archive)
+        # A skipped newer artifact is not evidence that the active build is
+        # current. Inconclusive checks can be retried without an install attempt.
+        require(not uncertain,"consulta de revisao inconclusiva")
+        return {"latest":False},None
+
+    def latest(self,current_build):
+        """Public read-only projection. Never returns package contents."""
+        return self.latest_package(current_build)[0]

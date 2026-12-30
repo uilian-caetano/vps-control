@@ -27,3 +27,19 @@ class GithubClientTests(unittest.TestCase):
         with patch.object(g,"verify_access",return_value=True),patch.object(g,"json",return_value=rows),patch.object(g,"download",side_effect=[ValueError("pending"),({"sha":"b"*40},{"build":"000167"})]) as fetch:
             self.assertEqual(g.latest("000166"),{"latest":True,"build":"000167","sha":"b"*40})
             self.assertEqual(fetch.call_count,2)
+
+
+    def test_latest_keeps_package_private_and_inconclusive_is_not_current(self):
+        from github_qa_policy import BASE,BRANCH
+        g=GithubQA("github_pat_"+"A"*50)
+        sha="a"*40
+        row={"head_sha":sha,"head_branch":BRANCH,"event":"push","workflow_id":BASE,"status":"completed","conclusion":"success"}
+        approved={"sha":sha};archive={"build":"000172","tar":b"synthetic"}
+        with patch.object(g,"verify_access",return_value=True),patch.object(g,"json",return_value={"workflow_runs":[row]}),patch.object(g,"download",return_value=(approved,archive)) as fetch:
+            candidate,prepared=g.latest_package("000171")
+            self.assertEqual(candidate,{"latest":True,"build":"000172","sha":sha})
+            self.assertIs(prepared[0],approved);self.assertIs(prepared[1],archive)
+            fetch.assert_called_once_with(sha)
+            self.assertEqual(g.latest("000171"),candidate)
+        with patch.object(g,"verify_access",return_value=True),patch.object(g,"json",return_value={"workflow_runs":[row]}),patch.object(g,"download",side_effect=ValueError("temporary download failure")):
+            with self.assertRaises(ValueError):g.latest_package("000171")

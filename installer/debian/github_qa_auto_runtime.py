@@ -9,7 +9,7 @@ from github_qa_auto import default,validate,configure,due,defer,begin,finish,pau
 from github_qa_schedule import default as default_schedule,validate as validate_schedule,in_window
 from github_qa_client import GithubQA
 from github_qa_credential import read_token
-from github_qa_deploy import deploy,pending_jobs
+from github_qa_deploy import deploy,pending_jobs,checked_prepared
 from site_hosting_transaction import create,directory,require,sync_directory,check_file
 
 STATE_NAME="auto.json"
@@ -117,7 +117,8 @@ def install_dropin(app,*,unit_root=Path('/etc/systemd/system'),run=None):
 
 def auto_tick(state,history,queue,app,publish,review,*,now=None,free=None,latest=None,apply=None,busy=None):
     """One bounded check, with durable attempt state before any installation."""
-    state,history,queue,app=map(Path,(state,history,queue,app));now=int(time.time()) if now is None else now
+    live_clock=now is None
+    state,history,queue,app=map(Path,(state,history,queue,app));now=int(time.time()) if live_clock else now
     flag=state/ENABLE_NAME;running=state/RUNNING_NAME;value=read(state)
     if value['status']=='installing' or marker(running):
         # Service restart/interruption: never replay a mutation or stale job.
@@ -147,16 +148,36 @@ def auto_tick(state,history,queue,app,publish,review,*,now=None,free=None,latest
         # Close the enqueue race: after the marker no other agent mutation may enter.
         if busy() or any(queue.glob('*.qa-request')):return 'busy'
         current=(app/'BUILD').read_text().strip()
-        try:candidate=(latest or (lambda build:GithubQA(read_token()).latest(build)))(current)
+        prepared=None;client=None
+        try:
+            if latest is None:
+                client=GithubQA(read_token())
+                candidate,prepared=client.latest_package(current)
+            else:
+                # In-process test seam. Never accept a fake candidate with a
+                # production installer or derive data from a panel request.
+                require(apply is not None,"candidato de teste sem executor")
+                candidate=latest(current)
         except Exception:save(state,defer(value,now,schedule=schedule),publish);return 'check_failed'
         if not isinstance(candidate,dict) or candidate.get('latest') is not True or candidate.get('sha')==value['last_sha'] or (value['last_build'] is not None and isinstance(candidate.get('build'),str) and candidate['build']<=value['last_build']):
             save(state,defer(value,now,schedule=schedule),publish);return 'current'
-        try:attempt=begin(value,candidate,current,now)
-        except (TypeError,ValueError):save(state,defer(value,now,schedule=schedule),publish);return 'check_failed'
+        try:
+            if client is not None:
+                approved,archive=checked_prepared(candidate["sha"],prepared)
+                require(archive["build"]==candidate["build"],"build preparada divergente")
+                # Verify the exact same CI/artifact metadata immediately before
+                # recording an attempt. Do not download the ZIP a second time.
+                require(client.approved(candidate["sha"])==approved,"aprovação de artefato mudou")
+            now=int(time.time()) if live_clock else now
+            if not in_window(schedule,value['next_check'],now):
+                save(state,defer(value,now,schedule=schedule),publish);return 'outside_window'
+            if busy() or any(queue.glob('*.qa-request')):return 'busy'
+            attempt=begin(value,candidate,current,now)
+        except Exception:save(state,defer(value,now,schedule=schedule),publish);return 'check_failed'
         save(state,attempt,publish)
         job=history/str(uuid.uuid4());job.mkdir(mode=0o700);directory(job,private=True)
         try:
-            result=(apply or deploy)(candidate['sha'],job)
+            result=(apply(candidate['sha'],job) if apply is not None else deploy(candidate['sha'],job,prepared=prepared))
             require(result=={'sha':candidate['sha'],'build':candidate['build']},'resultado automatico divergente')
         except Exception:
             save(state,finish(attempt,False,now),publish);remove_marker(flag);return 'blocked'

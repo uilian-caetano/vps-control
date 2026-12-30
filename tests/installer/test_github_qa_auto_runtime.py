@@ -1,6 +1,6 @@
 import json,os,sys,tempfile,unittest
 from pathlib import Path
-from unittest.mock import Mock
+from unittest.mock import Mock,patch
 sys.path.insert(0,str(Path(__file__).resolve().parents[2]/"installer/debian"))
 from github_qa_auto_runtime import auto_tick,configure_runtime,read,marker,add_marker,save,install_dropin,report,REPORT_NAME,ENABLE_NAME,RUNNING_NAME,STATE_NAME,SCHEDULE_NAME
 from github_qa_auto import default,begin,INTERVAL,MIN_FREE_BYTES
@@ -73,3 +73,54 @@ class AutoRuntimeTests(unittest.TestCase):
         target=destination/'vps-control-qa-updater.service.d/50-vps-control-auto.conf';self.assertEqual(target.read_bytes(),(unit/target.name).read_bytes())
         target.write_text('foreign')
         with self.assertRaises(RuntimeError):install_dropin(self.app,unit_root=destination,run=runner)
+
+
+    def prepared_fixture(self):
+        from github_qa_policy import digest
+        approved={"sha":"a"*40,"id":7,"run":8,"digest":"b"*64,"size":50}
+        archive={"build":"000172","tar":b"synthetic","tar_sha256":digest(b"synthetic")}
+        return approved,archive
+
+    def production_tick(self):
+        return auto_tick(self.state,self.history,self.queue,self.app,self.publish,self.review,now=100+INTERVAL,free=MIN_FREE_BYTES,busy=self.busy)
+
+    def test_verified_package_reused_after_metadata_recheck(self):
+        self.enable();prepared=self.prepared_fixture()
+        client=Mock();client.latest_package.return_value=(self.latest.return_value,prepared);client.approved.return_value=prepared[0]
+        def deploy(sha,path,*,prepared):
+            self.assertEqual(read(self.state)["status"],"installing")
+            self.assertTrue(path.is_dir())
+            self.assertIs(prepared,self.prepared_fixture_value)
+            return {"sha":sha,"build":"000172"}
+        self.prepared_fixture_value=prepared
+        with patch("github_qa_auto_runtime.GithubQA",return_value=client),patch("github_qa_auto_runtime.read_token",return_value="synthetic"),patch("github_qa_auto_runtime.deploy",side_effect=deploy) as executor:
+            self.assertEqual(self.production_tick(),"done")
+            client.latest_package.assert_called_once_with("000171")
+            client.approved.assert_called_once_with("a"*40)
+            client.download.assert_not_called();executor.assert_called_once()
+        self.assertEqual(read(self.state)["last_build"],"000172")
+
+    def test_metadata_change_or_download_failure_is_not_an_install_attempt(self):
+        for scenario in ("download","metadata","digest"):
+            with self.subTest(scenario=scenario):
+                self.enable();prepared=self.prepared_fixture()
+                if scenario=="digest":prepared[1]["tar_sha256"]="0"*64
+                client=Mock()
+                client.latest_package.return_value=(self.latest.return_value,prepared)
+                client.approved.return_value={**prepared[0],"id":9}
+                if scenario=="download":client.latest_package.side_effect=ValueError("temporarily unavailable")
+                with patch("github_qa_auto_runtime.GithubQA",return_value=client),patch("github_qa_auto_runtime.read_token",return_value="synthetic"),patch("github_qa_auto_runtime.deploy") as executor:
+                    self.assertEqual(self.production_tick(),"check_failed");executor.assert_not_called()
+                state=read(self.state)
+                self.assertTrue(state["enabled"]);self.assertEqual(state["status"],"waiting")
+                self.assertIsNone(state["last_sha"]);self.assertIsNone(state["last_build"])
+                self.assertEqual(state["next_check"],100+2*INTERVAL)
+                self.assertEqual(list(self.history.iterdir()),[])
+                self.assertFalse(marker(self.state/RUNNING_NAME))
+
+    def test_failure_after_install_begins_still_blocks(self):
+        self.enable();prepared=self.prepared_fixture()
+        client=Mock();client.latest_package.return_value=(self.latest.return_value,prepared);client.approved.return_value=prepared[0]
+        with patch("github_qa_auto_runtime.GithubQA",return_value=client),patch("github_qa_auto_runtime.read_token",return_value="synthetic"),patch("github_qa_auto_runtime.deploy",side_effect=RuntimeError("journal failure")):
+            self.assertEqual(self.production_tick(),"blocked")
+        self.assertFalse(read(self.state)["enabled"]);self.assertEqual(read(self.state)["last_build"],"000172")
