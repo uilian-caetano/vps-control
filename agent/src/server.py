@@ -428,15 +428,15 @@ def validate_hosting(params):
             or not re.fullmatch(r"[a-z][a-z0-9-]{1,18}[a-z0-9]",params["slug"])
             or not isinstance(params.get("action"),str)):
         return False
-    if params["action"] in {"backup-site-list","backup-site-verify-plan","backup-site-verify-apply"}:
+    if params["action"] in {"backup-site-list","backup-site-verify-plan","backup-site-verify-apply","backup-site-restore-plan","backup-site-restore-apply"}:
         action=params["action"];keys={"action","slug","fingerprint"}
         if action=="backup-site-list":keys|={"offset"}
         else:keys|={"archive_id"}
-        if action=="backup-site-verify-apply":keys|={"approval","snapshot"}
+        if action.endswith("-apply"):keys|={"approval","snapshot"}
         return (set(params)==keys and isinstance(params["fingerprint"],str) and re.fullmatch(r"[a-f0-9]{64}",params["fingerprint"]) is not None
                 and (type(params["offset"]) is int and 0<=params["offset"]<=60 if action=="backup-site-list"
                      else isinstance(params["archive_id"],str) and re.fullmatch(r"[a-f0-9]{64}",params["archive_id"]) is not None)
-                and (action!="backup-site-verify-apply" or (params["snapshot"] is True and isinstance(params["approval"],str)
+                and (not action.endswith("-apply") or (params["snapshot"] is True and isinstance(params["approval"],str)
                      and re.fullmatch(r"[a-f0-9]{64}",params["approval"]) is not None)))
     if params["action"] in {"backup-site-init-plan","backup-site-init-apply","backup-site-key-plan","backup-site-key-apply"}:
         keys={"action","slug","fingerprint"}
@@ -660,7 +660,7 @@ def queue_site_data(request_id, params):
     return queue_site_job(request_id, params, DATA_RESULTS, "data", 4)
 
 
-BACKUP_ACTIONS=frozenset({"backup-site-plan","backup-site-apply","backup-site-init-plan","backup-site-init-apply","backup-site-key-plan","backup-site-key-apply","backup-site-list","backup-site-verify-plan","backup-site-verify-apply"})
+BACKUP_ACTIONS=frozenset({"backup-site-plan","backup-site-apply","backup-site-init-plan","backup-site-init-apply","backup-site-key-plan","backup-site-key-apply","backup-site-list","backup-site-verify-plan","backup-site-verify-apply","backup-site-restore-plan","backup-site-restore-apply"})
 def site_backup_readiness(now=None):
     """Read fixed root-owned agent projection. No access to private archives."""
     try:
@@ -701,7 +701,7 @@ def queue_site_job(request_id, params, results, suffix, limit):
         raise OSError("site data worker unavailable")
     with COMPONENT_LOCK:
         if os.path.lexists(QA_RESULTS/"auto-running"):raise OSError("QA automatic update pending")
-        if suffix in ("qa","sftp") or (suffix=="hosting" and params.get("action") in {"schema-plan","schema-apply","python-deploy","timezone-plan","timezone-apply","redis-status","redis-smoke","redis-plan","redis-apply","backup-status","backup-site-plan","backup-site-apply","backup-site-init-plan","backup-site-init-apply","backup-site-key-plan","backup-site-key-apply","backup-site-list","backup-site-verify-plan","backup-site-verify-apply","mariadb-host-status","mariadb-host-plan","mariadb-host-apply","mariadb-tenant-plan","mariadb-tenant-apply"}):
+        if suffix in ("qa","sftp") or (suffix=="hosting" and params.get("action") in {"schema-plan","schema-apply","python-deploy","timezone-plan","timezone-apply","redis-status","redis-smoke","redis-plan","redis-apply","backup-status","backup-site-plan","backup-site-apply","backup-site-init-plan","backup-site-init-apply","backup-site-key-plan","backup-site-key-apply","backup-site-list","backup-site-verify-plan","backup-site-verify-apply","backup-site-restore-plan","backup-site-restore-apply","mariadb-host-status","mariadb-host-plan","mariadb-host-apply","mariadb-tenant-plan","mariadb-tenant-apply"}):
             if any(any(COMPONENT_QUEUE.glob(pattern)) for pattern in ("*.hosting-request","*.data-request","*.component-request","*.request","*.qa-request","*.sftp-request")):raise OSError("operations pending")
         elif any(COMPONENT_QUEUE.glob("*.qa-request")) or any(COMPONENT_QUEUE.glob("*.sftp-request")):raise OSError("QA/SFTP update pending")
         target=COMPONENT_QUEUE/(request_id+"."+suffix+"-request")

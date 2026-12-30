@@ -14,3 +14,5 @@
 Critério de cada item final: número da build, local de execução, instrução simples, dado fictício de teste, resultado esperado, condição para interromper e reportar falha. Retirar da lista entregue qualquer item já comprovado de ponta a ponta na versão final. Não encaminhar ao mantenedor antes do fechamento solicitado.
 
 Build 257 recusada no CI Fase 04 (systemd): arquivo candidato pertencente ao UID de site não pode receber fchmod com CAP_CHOWN e sem CAP_FOWNER. O arquivo já foi autenticado e materializado na fronteira real; a troca não ocorreu. Build 258 corrige a ordem de metadados no inode privado: adoção temporária root, chmod e devolução ao UID/GID exatos; não amplia capacidades. QA permanece 256 até aprovação.
+
+258 instalada 12h55:56, sete CI aprovados, systemd job163382256198 restauração isolada e rollback comprovados, zero falhas VPS. 259 integra despacho exato e UI de restauração reservada; CI real pendente.

@@ -120,7 +120,24 @@ def execute(params,job):
     return {"status":"done","site_backup_result":"created","site_backup_site":params["slug"],
             "archive_id":value["archive_id"],"files":value["files"],"bytes":value["bytes"]}
 
-def process(path,params,receipt,group,*,runner=execute):
+def execute_restore(params,job,queue_receipt):
+    if not validate_hosting(params) or params["action"] not in {"backup-site-restore-plan","backup-site-restore-apply"}:
+        raise ValueError("invalid restore action")
+    sys.path.insert(0,str(ROOT/"installer/debian"))
+    from site_backup_restore_launcher import launch
+    value=launch(params,job,queue_receipt)
+    if params["action"]=="backup-site-restore-plan":
+        if (type(value) is not dict or set(value)!={"site","archive_id","approval"} or value["site"]!=params["slug"]
+                or value["archive_id"]!=params["archive_id"] or not isinstance(value["approval"],str) or not SHA.fullmatch(value["approval"])):
+            raise ValueError("invalid restoration plan")
+        return {"status":"done","site_backup_restore_plan":{**value,"fingerprint":params["fingerprint"]}}
+    if (type(value) is not dict or set(value)!={"status","site","archive_id","originals_preserved"} or value["status"] not in {"done","rolled_back"}
+            or value["site"]!=params["slug"] or value["archive_id"]!=params["archive_id"] or value["originals_preserved"] is not True):
+        raise ValueError("invalid restoration receipt")
+    return {"status":"done","site_backup_result":"restored" if value["status"]=="done" else "restore-rolled-back",
+            "site_backup_site":params["slug"],"archive_id":params["archive_id"],"originals_preserved":True}
+
+def process(path,params,receipt,group,*,runner=execute,restore_runner=execute_restore):
     job=path.name.removesuffix(".hosting-request")
     if not JOB_ID.fullmatch(job) or not validate_hosting(params) or destination(params)!="backup":
         raise ValueError("invalid dedicated job")
@@ -130,7 +147,7 @@ def process(path,params,receipt,group,*,runner=execute):
         if prior["status"]=="running":publish(result,{"status":"review"},group)
     else:
         publish(result,{"status":"running","action":params["action"]},group)
-        try:v=runner(params,job)
+        try:v=restore_runner(params,job,receipt) if params["action"] in {"backup-site-restore-plan","backup-site-restore-apply"} else runner(params,job)
         except (OSError,ValueError,RuntimeError):
             v={"status":"failed" if (params["action"].endswith("-plan") or params["action"]=="backup-site-list") else "review"}
         publish(result,v,group)

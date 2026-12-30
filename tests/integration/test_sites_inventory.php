@@ -81,6 +81,13 @@ try {
     require_once __DIR__ . '/../../src/app/SiteDataJobs.php';
     $backupPlan=['site'=>'fase4a','operation'=>'backup','admitted_bytes'=>8388608,'approval'=>str_repeat('a',64),'fingerprint'=>str_repeat('b',64)];
     ensure(\VpsControl\SiteDataJobs::validSiteBackupPlan($backupPlan),'Plano de backup válido recusado.');
+    $restorePlan=array_replace($backupPlan,['operation'=>'restore','admitted_bytes'=>0])+['archive_id'=>str_repeat('b',64)];
+    ensure(\VpsControl\SiteDataJobs::validSiteBackupPlan($restorePlan),'Plano de restauração válido recusado.');
+    ensure(!\VpsControl\SiteDataJobs::validSiteBackupPlan(array_diff_key($restorePlan,['archive_id'=>true]))
+        &&!\VpsControl\SiteDataJobs::validSiteBackupPlan(array_replace($restorePlan,['archive_id'=>'../archive'])),
+        'Arquivo de restauração inseguro aceito.');
+    try {\VpsControl\SiteDataJobs::siteBackupApplyParams($db,$restorePlan,$restorePlan['approval'],'yes','yes');throw new RuntimeException('Restauração sem confirmação explícita aceita.');}catch(DomainException){}
+
     ensure(!\VpsControl\SiteDataJobs::validSiteBackupPlan($backupPlan+['path'=>'/tmp/other'])
         &&!\VpsControl\SiteDataJobs::validSiteBackupPlan(array_replace($backupPlan,['admitted_bytes'=>67108864]))
         &&!\VpsControl\SiteDataJobs::validSiteBackupPlan(array_replace($backupPlan,['operation'=>'key'])),

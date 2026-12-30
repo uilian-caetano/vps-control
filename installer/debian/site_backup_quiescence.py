@@ -48,7 +48,7 @@ def require_only_uid_process(uid,worker=None,*,proc=Path('/proc')):
         require(process_uid(path)==(uid,)*4 and process_start(path)==worker[1],'processo de captura mudou')
     return True
 
-def reserved_boundary(slug,fingerprint,*,worker=None):
+def reserved_boundary(slug,fingerprint,*,worker=None,scoped_restore=False):
     """Actual host read-only preflight; future root adapter must hold locks."""
     require(os.geteuid()==0 and type(fingerprint) is str and FP.fullmatch(fingerprint),'prova de backup exige root')
     import grp
@@ -67,7 +67,22 @@ def reserved_boundary(slug,fingerprint,*,worker=None):
     current=expected_directory(source,account['uid'],gid)
     expected_directory(Path(site.root),account['uid'],gid)
     require(source.resolve()==source,'raiz de site não canônica')
-    no_nested_mounts(source,Path('/proc/self/mountinfo').read_text())
+    mountinfo=Path('/proc/self/mountinfo').read_text()
+    if scoped_restore is True:
+        from site_backup_restore_unit import mount_scope
+        from site_backup_cgroup import process_member,RESTORE_UNIT
+        require(process_member(os.getpid(),unit=RESTORE_UNIT) and mount_scope(mountinfo,slug),
+                'mount exato de restauração obrigatório')
+        # Dedicated unit owns its own exact site bind; nested mounts are still
+        # refused independently. No mount exception in ordinary callers.
+        mountinfo='\n'.join(line for line in mountinfo.splitlines() if line.split()[4]!=str(source))
+    else:require(scoped_restore is False,'tipo de prova inválido')
+    no_nested_mounts(source,mountinfo)
     require_only_uid_process(account['uid'],worker)
-    return {'site':site_identity(site,target.id,target.created_at,account['uid'],runtime=target.runtime),
-            'fingerprint':target.fingerprint,'source_device':current.st_dev,'source_inode':current.st_ino}
+    identity=site_identity(site,target.id,target.created_at,account['uid'],runtime=target.runtime)
+    result={'site':identity,'fingerprint':target.fingerprint,'source_device':current.st_dev,'source_inode':current.st_ino}
+    if not scoped_restore:
+        from site_backup_restore_retained import retained
+        protected=retained(source,identity)
+        if protected:result['retained']=protected
+    return result

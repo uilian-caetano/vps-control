@@ -180,25 +180,34 @@ def backup_transaction():
     print("OK dedicated journaled synthetic site backup and restored candidate; no live or provider mutation.",flush=True)
 
 def backup_restore_scope():
-    # Synthetic backup fixture only. The actual transient properties and
-    # selected site mount are reused; fixture changes only command/state path.
-    from site_backup_restore_unit import arguments
+    # Synthetic backup fixture only. Parent is the existing backup sandbox;
+    # child runs actual runtime under exact fixed transient properties.
+    import grp
     root=Path("/srv/vps-control/sites/backupfixture")
     other=root.parent/"restore-other"/"sentinel"
     fixed(other,"not selected")
-    original=root/"public/index.php"
-    original.write_text("synthetic changed before restore")
-    fixture=APP/"tests/site_backup_systemd_restore_scope_smoke.py"
-    fixed(fixture,(BASE/"tests/integration/site_backup_systemd_restore_scope_smoke.py").read_text())
-    args=arguments("backupfixture","a4a39913-5ffa-47e7-936e-dc1577b9b14f")
-    args=[arg.replace("/var/lib/vps-control-hosting/site-backups","/var/lib/cdns-backup-fixture") if arg.startswith("--property=ReadWritePaths=") else arg for arg in args]
-    args=args[:-3]+[str(fixture)]
-    args.insert(1,"--setenv=VPS_CONTROL_CI_DISPOSABLE=1")
-    unit="vps-control-site-restore-worker.service"
-    try:run(*args,timeout=175)
-    finally:print(run("/usr/bin/journalctl","--no-pager","-n","45","-u",unit,timeout=10,success=None).stdout,flush=True)
+    original=root/"public/index.php";original.write_text("synthetic changed before restore")
+    site=pwd.getpwnam("vps-site-backupfixture")
+    for path in (root,root/"public"):
+        os.chown(path,site.pw_uid,grp.getgrnam("www-data").gr_gid);path.chmod(0o750)
+    storage=Path("/var/lib/cdns-backup-fixture")
+    (storage/"queue").mkdir(mode=0o700)
+    for name in ("hosting_dispatch.py","hosting_request_receipt.py"):
+        target=APP/"agent/src"/name
+        if not target.exists():fixed(target,(BASE/"agent/src"/name).read_text())
+    for name in ("site_backup_systemd_restore_dispatch_smoke.py","site_backup_systemd_restore_runtime_smoke.py"):
+        fixed(APP/"tests"/name,(BASE/"tests/integration"/name).read_text())
+    parent="vps-control-site-backup-worker.service";unit="vps-control-site-restore-worker.service"
+    path=Path("/etc/systemd/system")/parent
+    old=path.read_text()
+    path.write_text(old.replace("site_backup_systemd_transaction_smoke.py","site_backup_systemd_restore_dispatch_smoke.py").replace("TimeoutStartSec=210","TimeoutStartSec=420"))
+    run("/usr/bin/systemd-analyze","verify",str(path));run("/usr/bin/systemctl","daemon-reload")
+    try:run("/usr/bin/systemctl","start",parent,timeout=415)
+    finally:
+        for name in (parent,unit):print(run("/usr/bin/journalctl","--no-pager","-n","50","-u",name,timeout=10,success=None).stdout,flush=True)
     require(other.read_text()=="not selected" and original.read_text()=="synthetic reserved-site backup","scoped restore not proved by parent")
     require(not any(line.split()[4]=="/run/vps-control-site-backup" for line in Path("/proc/self/mountinfo").read_text().splitlines()),"restore staging escaped")
+    print("OK disposable actual root restore dispatch from backup service.",flush=True)
 
 def backup_queue():
     # Exact production worker unit in the disposable network-none container.

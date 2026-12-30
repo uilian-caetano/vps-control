@@ -55,7 +55,19 @@ def capture(source,target,identity,*,guard,max_bytes,derived_venv=None):
         require(src_path.is_absolute() and dst_path.is_absolute() and src_path!=dst_path
                 and src_path not in dst_path.parents and dst_path not in src_path.parents
                 and not bounded_names(dest,1),'destino de captura não é privado e vazio')
-        scopes=set(bounded_names(origin,3));allowed={'public','data'}|({'app'} if runtime!='php' else set())
+        # The root caller independently checks every retained folder against
+        # its root journal before and after capture. The site UID only omits
+        # the exact root-private shape, never a UID-owned substitute.
+        import re
+        names=bounded_names(origin,67);scopes=set(names)
+        for name in names:
+            if re.fullmatch(r'\.restore-[a-f0-9]{32}',name):
+                info=os.stat(name,dir_fd=origin,follow_symlinks=False)
+                require(stat.S_ISDIR(info.st_mode) and info.st_uid==info.st_gid==0
+                        and stat.S_IMODE(info.st_mode)==0o700 and info.st_dev==top.st_dev,
+                        'original retido inseguro')
+                scopes.remove(name)
+        allowed={'public','data'}|({'app'} if runtime!='php' else set())
         require(scopes<=allowed and ('public' in scopes) and (runtime=='php' or 'app' in scopes),
                 'escopos de captura divergentes')
         dirs=0;files=0;total=0;sqlite_copies=set()
