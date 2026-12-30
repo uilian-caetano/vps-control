@@ -96,12 +96,69 @@ def verify_mount_unit(site):
     return name
 
 
+def fallback_listener(output,tcp):
+    """Kernel socket cgroup proof when ptrace-restricted /proc/<pid>/exe is unreadable."""
+    rows=listener_lines(output)
+    require(len(rows)==1 and len(rows[0])==6 and rows[0][0]=="LISTEN" and rows[0][3]==ADDRESS,
+            "listener SFTP divergente")
+    details=rows[0][5].split()
+    inodes=[x[4:] for x in details if x.startswith("ino:")]
+    require(len(inodes)==1 and re.fullmatch(r"[1-9][0-9]*",inodes[0])
+            and [x for x in details if x.startswith("cgroup:")]==["cgroup:/system.slice/"+SERVICE],
+            "cgroup socket SFTP divergente")
+    # Match the kernel's precise listening IPv4 address and inode, root UID.
+    candidates=[]
+    for line in tcp.splitlines()[1:]:
+        fields=line.split()
+        if len(fields)>=10 and fields[1]=="0100007F:08AE" and fields[3]=="0A":
+            candidates.append(fields)
+    require(len(candidates)==1 and candidates[0][2]=="00000000:0000" and candidates[0][7]=="0"
+            and candidates[0][9]==inodes[0],"socket SFTP sem dono root comprovado")
+    return True
+
+
+def restricted_process(pid):
+    # Only a root-owned systemd main process, not an arbitrary process name.
+    root=Path("/proc")/str(pid);info=root.stat()
+    require(info.st_uid==0 and info.st_gid==0 and root.joinpath("comm").read_text().strip()=="sshd",
+            "processo SFTP nao pertence a root")
+    status=dict(line.split(":",1) for line in root.joinpath("status").read_text().splitlines() if ":" in line)
+    require(status.get("Uid","").split()==["0"]*4 and status.get("Gid","").split()==["0"]*4
+            and root.joinpath("cgroup").read_text().strip()=="0::/system.slice/"+SERVICE,
+            "identidade ou cgroup do processo SFTP divergente")
+    raw=root.joinpath("stat").read_text();fields=raw[raw.rfind(")")+2:].split()
+    require(len(fields)>19 and fields[19].isdigit(),"inicio do processo SFTP inconclusivo")
+    return fields[19]
+
+
+def manager_start(value,pid):
+    prefix="{ path=/usr/sbin/sshd ; argv[]=/usr/sbin/sshd -D -e -f /etc/vps-control-sftp/sshd_config ; ignore_errors=no ; "
+    require(value.startswith(prefix) and re.search(r"(?:^| ; )pid="+str(pid)+r" ; code=",value)
+            and value.count("path=")==1 and value.count("argv[]=")==1,
+            "comando SFTP systemd divergente")
+    return True
+
+
 def verify_service_identity():
     require(property_value('FragmentPath')==str(UNIT_ROOT/SERVICE) and not property_value('DropInPaths'),'unidade SFTP nao gerenciada')
     require(property_value('ControlGroup')=='/system.slice/'+SERVICE,'cgroup SFTP divergente')
     value=property_value('MainPID');require(value.isdigit() and int(value)>1,'PID SFTP invalido');pid=int(value)
-    require(Path('/proc').joinpath(str(pid),'exe').resolve()==EXE.resolve(),'processo SFTP divergente')
-    verify_listener(listeners(),pid)
+    try:executable=os.readlink(Path('/proc')/str(pid)/'exe')
+    except PermissionError:
+        # The worker deliberately lacks CAP_SYS_PTRACE. Linux suppresses
+        # /proc/<pid>/exe and ss -p for a privileged daemon. Never expand
+        # worker capabilities: prove exact systemd identity + kernel socket
+        # cgroup/inode/UID with before/after PID/start-time verification.
+        require(property_value('ExecMainPID')==str(pid) and property_value('User') in ('','root')
+                and property_value('Group') in ('','root'),'processo SFTP systemd divergente')
+        manager_start(property_value('ExecStart'),pid)
+        before=restricted_process(pid)
+        fallback_listener(run('/usr/bin/ss','-H','-ltnpe','sport = :2222').stdout,Path('/proc/net/tcp').read_text())
+        require(property_value('MainPID')==str(pid) and property_value('ExecMainPID')==str(pid)
+                and restricted_process(pid)==before,'processo SFTP mudou durante verificacao')
+    else:
+        require(Path(executable)==EXE.resolve(),'processo SFTP divergente')
+        verify_listener(listeners(),pid)
     return pid
 
 

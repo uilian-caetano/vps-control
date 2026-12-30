@@ -180,6 +180,28 @@ class Maintenance(unittest.TestCase):
         self.assertFalse(release.managed_worker_change("vps-control-site-data-worker.service",before,after))
         self.assertFalse(release.managed_worker_change("vps-control-hosting-worker.service",before,after+b"ReadWritePaths=/\n"))
 
+    def test_hosting_timeout_migration_exact(self):
+        name="vps-control-hosting-worker.service"
+        before=b"[Service]\nTimeoutStartSec=210\nNoNewPrivileges=yes\n"
+        after=before.replace(b"210",b"360")
+        self.assertTrue(release.managed_worker_change(name,before,after))
+        self.assertFalse(release.managed_worker_change(name,before,after.replace(b"360",b"999")))
+        self.assertFalse(release.managed_worker_change(name,before,after+b"ReadWritePaths=/\n"))
+        self.assertFalse(release.managed_worker_change("vps-control-site-data-worker.service",before,after))
+
+    def test_hosting_timeout_update_and_rollback(self):
+        name="vps-control-hosting-worker.service";path=self.p.UNIT_DIR/name
+        self.p.UNITS=("panel.service",name);self.p.MONITORS=("vps-control-hosting-worker",)
+        old=b"[Service]\nTimeoutStartSec=210\nNoNewPrivileges=yes\n"
+        path.write_bytes(old)
+        release.publish_manifest(self.manifest,release.record(self.p.APP,[self.unit,path]))
+        (self.p.SOURCE/"installer/templates"/name).write_bytes(old.replace(b"210",b"360"))
+        (self.p.SOURCE/"BUILD").write_text("000272")
+        release.transition("update",self.p)
+        self.assertEqual(path.read_bytes(),old.replace(b"210",b"360"))
+        release.transition("rollback",self.p)
+        self.assertEqual(path.read_bytes(),old)
+
     def test_explicit_rollback(self):
         (self.p.SOURCE/"BUILD").write_text("000052")
         release.transition("update", self.p)

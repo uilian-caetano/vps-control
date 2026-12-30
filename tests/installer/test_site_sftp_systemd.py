@@ -13,6 +13,19 @@ class SystemdPolicyTests(unittest.TestCase):
         self.assertTrue(verify_listener(good,1234))
         for bad in (good.replace('127.0.0.1','0.0.0.0'),good.replace('pid=1234','pid=3333'),good.replace('fd=3','fd=3),("other",pid=22,fd=1'),good+good,''):
             with self.assertRaises(RuntimeError):verify_listener(bad,1234)
+    def test_restricted_kernel_proof(self):
+        good="LISTEN 0 128 127.0.0.1:2222 0.0.0.0:* ino:12345 sk:abc cgroup:/system.slice/vps-control-sftp.service <->"
+        tcp="header\n  0: 0100007F:08AE 00000000:0000 0A 00000000:00000000 00:00000000 00000000 0 0 12345"
+        self.assertTrue(system.fallback_listener(good,tcp))
+        for bad in (good.replace("ino:12345","ino:23456"),good.replace("vps-control-sftp.service","ssh.service"),
+                    good.replace("127.0.0.1","0.0.0.0"),good+"\n"+good):
+            with self.assertRaises(RuntimeError):system.fallback_listener(bad,tcp)
+        with self.assertRaises(RuntimeError):system.fallback_listener(good,tcp.replace(" 0 0 12345"," 1000 0 12345"))
+        start="{ path=/usr/sbin/sshd ; argv[]=/usr/sbin/sshd -D -e -f /etc/vps-control-sftp/sshd_config ; ignore_errors=no ; start_time=x ; pid=1234 ; code=(null) ; status=0/0 }"
+        self.assertTrue(system.manager_start(start,1234))
+        for bad in (start.replace("pid=1234","pid=1235"),start.replace("sshd_config","other")):
+            with self.assertRaises(RuntimeError):system.manager_start(bad,1234)
+
     def test_sessions_require_idle_exact_cgroup(self):
         self.assertTrue(parse_pids('1234\n',1234));self.assertTrue(no_connections(''))
         for given in ('1234\n5555\n','5555','garbage',''):

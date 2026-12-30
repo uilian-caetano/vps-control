@@ -330,9 +330,9 @@ $sftpInfo=\VpsControl\SiteDataJobs::sftpInfo($sftpSites);
 <button><?= $registered?'Trocar chave':'Cadastrar chave' ?></button></form></details>
 <?php if($passwordAvailable): ?><details><summary><?= $passwordMode?'Alterar senha':($registered?'Trocar para senha':'Cadastrar senha') ?></summary>
 <form method="post" action="/sites?tab=sftp"><input type="hidden" name="csrf" value="<?= $token ?>"><input type="hidden" name="operation" value="sftp.submit"><input type="hidden" name="action" value="grant-password"><input type="hidden" name="slug" value="<?= html($s['slug']) ?>">
-<label>Senha SFTP exclusiva <input type="password" name="sftp_password" required minlength="16" maxlength="64" autocomplete="new-password"></label>
-<label>Confirme a senha <input type="password" name="sftp_password_confirm" required minlength="16" maxlength="64" autocomplete="new-password"></label>
-<p class="muted">Use 16 a 64 bytes. A senha não será exibida nem recuperada. Este modo substitui a chave anterior; não altera a senha do Linux ou do painel.</p>
+<label>Senha SFTP exclusiva <input type="password" name="sftp_password" required minlength="10" maxlength="64" autocomplete="new-password"></label>
+<label>Confirme a senha <input type="password" name="sftp_password_confirm" required minlength="10" maxlength="64" autocomplete="new-password"></label>
+<p class="muted">Use pelo menos 10 caracteres (até 64 bytes), preferencialmente uma senha aleatória e exclusiva. A senha não será exibida nem recuperada. Este modo substitui a chave anterior; não altera a senha do Linux ou do painel.</p>
 <label><input type="checkbox" name="confirm" value="yes" required> Confirmo o acesso SFTP por senha a <?= html($s['primary_domain']) ?>.</label>
 <button>Salvar senha SFTP</button></form></details>
 <?php else: ?><small>Senha disponível após homologação. <a href="/admin?componentes=1#componentes">Configurar SFTP por senha</a>.</small><?php endif ?>

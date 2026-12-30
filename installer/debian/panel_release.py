@@ -206,6 +206,11 @@ def managed_worker_change(name, before, after):
         return True
     if name != "vps-control-hosting-worker.service":
         return False
+    # Active-site backup uses a bounded 360s parent window. Accept only
+    # that exact timeout migration for the already-managed hosting worker.
+    old_timeout=b"TimeoutStartSec=210\n";new_timeout=b"TimeoutStartSec=360\n"
+    if before.count(old_timeout)==1 and before.replace(old_timeout,new_timeout,1)==after:
+        return True
     candidate = before
     if before.count(HOSTING_RW) == 1:
         candidate = before.replace(HOSTING_RW, TLS_RW, 1)

@@ -236,7 +236,9 @@ try {
     $decoded=json_decode($decoded,true,512,JSON_THROW_ON_ERROR);
     ensure($decoded['purpose']==='sftp-password-v1'&&$decoded['slug']==='fase4a'&&$decoded['fingerprint']===$pub['fingerprint']
            &&password_verify($fixturePassword,$decoded['hash'])&&!array_key_exists('password',$decoded),'Envelope sem vinculo ou hash incorreto.');
-    foreach (['curta',str_repeat('a',65),"fixture-password\0invalid"] as $wrong) {
+    \VpsControl\SiteDataJobs::validateSftpPassword('Aa1b2c3d4!','Aa1b2c3d4!');
+    \VpsControl\SiteDataJobs::validateSftpPassword('áéíóúÁÉÍÓÚ','áéíóúÁÉÍÓÚ');
+    foreach (['curta','Aa1b2c3d4', 'áéíóúÁÉÍÓ',str_repeat('a',65),"fixture-password\0invalid"] as $wrong) {
         try { \VpsControl\SiteDataJobs::validateSftpPassword($wrong,$wrong);throw new RuntimeException('Senha invalida aceita.'); } catch(DomainException) {}
     }
     try { \VpsControl\SiteDataJobs::validateSftpPassword($fixturePassword,'diferente');throw new RuntimeException('Confirmacao invalida aceita.'); } catch(DomainException) {}

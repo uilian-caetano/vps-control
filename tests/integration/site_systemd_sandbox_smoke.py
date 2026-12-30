@@ -69,6 +69,40 @@ def firewall():
     finally:run("/usr/sbin/nft","delete","table","inet","fixture_unrelated")
     print("OK real dedicated root firewall status service, agent UID projection, unowned-table refusal and unrelated sentinel preserved.",flush=True)
 
+def sftp_restricted_worker():
+    # Dedicated isolated SSH daemon, no actual site or external listener.
+    # Reproduce the worker capability bounding set, not unrestricted CI root.
+    from site_specs import SiteSpec
+    from site_sftp_plan import daemon_config,HOSTKEY
+    unit="vps-control-sftp.service"
+    conf=Path(HOSTKEY).parent;require(not os.path.lexists(conf),"fixture SFTP occupied")
+    conf.mkdir(mode=0o700)
+    Path("/run/sshd").mkdir(mode=0o755,exist_ok=True)
+    run("/usr/bin/ssh-keygen","-q","-t","ed25519","-N","","-f",HOSTKEY)
+    fixed(conf/"sshd_config",daemon_config([SiteSpec("sftpfixture","sftpfixture.test",local=True)]),0o600)
+    fixed(Path("/etc/systemd/system")/unit,"""[Unit]
+Description=Disposable independent SFTP identity proof
+[Service]
+Type=simple
+UMask=0077
+RuntimeDirectory=vps-control-sftp
+ExecStart=/usr/sbin/sshd -D -e -f /etc/vps-control-sftp/sshd_config
+""")
+    run("/usr/bin/systemctl","daemon-reload")
+    run("/usr/bin/systemctl","start",unit)
+    try:
+        deadline=time.monotonic()+10
+        while not run("/usr/bin/ss","-H","-ltn","sport = :2222").stdout.strip():
+            require(time.monotonic()<deadline,"SFTP fixture listener absent");time.sleep(.2)
+        code=("import sys;sys.path.insert(0,'/opt/vps-control-panel/installer/debian');"
+              "from site_sftp_systemd import verify_service_identity,assert_idle;"
+              "assert verify_service_identity()>1;assert_idle();print('OK restricted SFTP worker kernel cgroup proof')")
+        proc=run("/usr/bin/systemd-run","--wait","--pipe","--collect",
+                 "--property=CapabilityBoundingSet=CAP_CHOWN CAP_DAC_OVERRIDE CAP_DAC_READ_SEARCH CAP_FOWNER CAP_SETUID CAP_SETGID CAP_AUDIT_WRITE",
+                 "--property=NoNewPrivileges=yes","/usr/bin/python3","-I","-B","-c",code,timeout=40)
+        print(proc.stdout,flush=True)
+    finally:run("/usr/bin/systemctl","stop",unit)
+
 def certbot_renewal_mode():
     # Real Debian ConfigObj parser, native Certbot locks and root-only
     # copies using exclusively isolated synthetic files; never real sites.
@@ -402,5 +436,5 @@ def backup_queue():
 def main():
     ensure_disposable();copy_code()
     sys.path.insert(0,str(APP/"installer/debian"))
-    firewall();certbot_renewal_mode();maria();backup_cgroup();backup_transaction();backup_restore_scope();active_backup();backup_queue()
+    firewall();sftp_restricted_worker();certbot_renewal_mode();maria();backup_cgroup();backup_transaction();backup_restore_scope();active_backup();backup_queue()
 if __name__=="__main__":main()

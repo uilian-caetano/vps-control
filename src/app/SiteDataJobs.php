@@ -340,8 +340,8 @@ final class SiteDataJobs
 
     public static function validateSftpPassword(mixed $password,mixed $confirmation): void
     {
-        if (!is_string($password)||!is_string($confirmation)||strlen($password)<16||strlen($password)>64
-            ||preg_match('/[\x00-\x1F\x7F]/',$password)||trim($password)===''||!hash_equals($password,$confirmation)) throw new \DomainException('Informe uma senha exclusiva de 16 a 64 bytes, sem caracteres de controle, e confirme-a.');
+        if (!is_string($password)||!is_string($confirmation)||strlen($password)>64||preg_match_all('/./us',$password)<10
+            ||preg_match('/[\x00-\x1F\x7F]/',$password)||trim($password)===''||!hash_equals($password,$confirmation)) throw new \DomainException('Informe uma senha exclusiva com pelo menos 10 caracteres e no máximo 64 bytes, sem caracteres de controle, e confirme-a.');
     }
 
     public static function sftpPasswordEnvelope(mixed $password,mixed $confirmation,string $slug,string $fingerprint,string $publicKey): string
