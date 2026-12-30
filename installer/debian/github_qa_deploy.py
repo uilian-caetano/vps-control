@@ -3,7 +3,7 @@
 Called by the independent updater, not a service stopped during panel update.
 No database migration or automatic DB restoration; preserve current data.
 """
-import fcntl,hashlib,io,json,os,sqlite3,stat,subprocess,sys,tarfile
+import contextlib,importlib.util,fcntl,hashlib,io,json,os,sqlite3,stat,subprocess,sys,tarfile
 from pathlib import Path
 from site_hosting_transaction import create,directory,journal,require,sync_directory
 from github_qa_policy import SHA,BUILD,LIMIT,digest
@@ -97,15 +97,66 @@ def checked_prepared(sha,prepared):
     return approved,archive
 
 
+CANDIDATE_MODULES=("panel_release","install_panel_dev","prepare_agent","manage_agent","cloudflare_ingress")
+
+
+@contextlib.contextmanager
+def candidate_modules(package):
+    """Execute exact staged sources, not a previously cached active module.
+
+    The one-shot updater imports release_compatibility before deploy, which
+    can pre-cache the ACTIVE panel_release. sys.path alone does not select
+    the candidate. Keep the scope fixed, restore original references, and
+    never execute caller-supplied Python paths or arbitrary module names.
+    """
+    package=Path(package)
+    base=package/"installer/debian"
+    require(package.is_absolute() and base.resolve()==base,"origem candidata divergente")
+    for folder in (package,package/"installer",base):
+        directory(folder)
+    saved={name:sys.modules.get(name) for name in CANDIDATE_MODULES}
+    paths=list(sys.path);loaded={}
+    try:
+        sys.path.insert(0,str(base))
+        for name in CANDIDATE_MODULES:
+            path=base/(name+".py");info=path.lstat()
+            require(stat.S_ISREG(info.st_mode) and info.st_uid==os.geteuid()
+                    and info.st_nlink==1 and not info.st_mode&0o022 and 0<info.st_size<=1024*1024,
+                    "modulo candidato inseguro")
+            spec=importlib.util.spec_from_file_location(name,path)
+            require(spec is not None and spec.loader is not None,"modulo candidato inconclusivo")
+            module=importlib.util.module_from_spec(spec)
+            # Source is bounded root-owned code already verified as the exact
+            # CI artifact; compile the file bytes without using pycache.
+            sys.modules[name]=module
+            raw=path.read_bytes()
+            require(len(raw)==info.st_size,"modulo candidato mudou")
+            exec(compile(raw,str(path),"exec"),module.__dict__)
+            require(Path(module.__file__).resolve()==path,"origem candidata divergente")
+            loaded[name]=module
+        require(loaded["install_panel_dev"].SOURCE==package and loaded["manage_agent"].REPO==package,
+                "origem da instalacao candidata divergente")
+        yield loaded["panel_release"],loaded["install_panel_dev"],loaded["manage_agent"]
+    finally:
+        sys.path[:]=paths
+        for name,module in saved.items():
+            if module is None:sys.modules.pop(name,None)
+            else:sys.modules[name]=module
+
+
 def deploy(sha,jobdir,*,prepared=None):
     require(os.geteuid()==0 and isinstance(sha,str) and SHA.fullmatch(sha),"revisao QA invalida")
     jobdir=Path(jobdir);directory(jobdir,private=True)
     previous=(APP/"BUILD").read_text().strip()
     approved,archive=(GithubQA(read_token()).download(sha) if prepared is None else checked_prepared(sha,prepared))
     package=stage_package(approved,archive,jobdir,previous)
-    # Imports come only from the bounded, approved artifact. No user-provided path.
-    sys.path.insert(0,str(package/"installer/debian"))
-    import panel_release as release,install_panel_dev as panel,manage_agent as manager
+    # Imports come only from the bounded approved artifact, with no cached
+    # active release modules reused for candidate unit migration.
+    with candidate_modules(package) as (release,panel,manager):
+        return apply_candidate(sha,jobdir,previous,approved,archive,package,release,panel,manager)
+
+
+def apply_candidate(sha,jobdir,previous,approved,archive,package,release,panel,manager):
     fd=os.open(LOCK,os.O_RDWR|os.O_CREAT|os.O_NOFOLLOW,0o600)
     try:
         i=os.fstat(fd);require(stat.S_ISREG(i.st_mode) and i.st_uid==0 and i.st_nlink==1 and not i.st_mode&0o022,"trava insegura")

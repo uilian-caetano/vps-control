@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Origem de módulos de atualização e migração de unidade firewall - build 000249
+
+248 SHA 01fb3b18bd1d3c46da7385010bb7d544ead8549d aprovada em quatro PR/três push; Fase04 push52762922781/job163307980228 comprovou firewall somente leitura e MariaDB dedicado real com duas contas isoladas, acesso cruzado recusado e sem TCP. Artefato18246053546 verificado em memória na VPS e instalação automática 10h54:04 BRT, journal done 243→248, quatro serviços ativos zero falhas, healthz/login248/site de teste HTTPS200. Timer firewall ainda não registrado na VPS: código do atualizador pré-importa release_compatibility que carrega panel_release ativo; sys.path sozinho não substitui cache. 249 carrega fontes exatas nomeadas do pacote aprovado em escopo restaurável, sem pycache, teste regressivo de módulo antigo em cache; a release ativa 248 já conhece migração do par firewall para próxima atualização. Ensaio cgroup noswap separado para a build seguinte, para não bloquear a correção do diagnóstico firewall. CI e instalação 249 pendentes.
+
 ## Permissões explícitas do MariaDB dedicado - build 000248
 
 247 SHA 26942c90b10b3190962fb139be8257e144135783 recusada na Fase04 real (push52762521817/job163306618327): superou prova D-Bus, PID recusado por metadados inseguros (modo exato não registrado). Documentação oficial MariaDB confirma modo padrão de arquivos 0660 e variável UMASK para modo explícito (https://mariadb.com/docs/server/server-management/starting-and-stopping-mariadb/specifying-permissions-for-schema-data-directories-and-tables). 248 fixa somente UMASK=0640 no serviço, prova ambiente exato e mantém recusa de PID gravável por grupo/outros; diagnóstico de metadados sintéticos se necessário. Não altera permissões de arquivos existentes nem flexibiliza sandbox. CI pendente, 247 não instalada.
