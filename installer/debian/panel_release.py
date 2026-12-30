@@ -127,7 +127,7 @@ def reinstall(panel, app, units, expected):
     saved.rename(app)
     try:
         for unit in units:
-            (backup / unit.name).rename(unit)
+            restore_unit(backup / unit.name, unit, expected["units"][unit.name])
             restored.append(unit)
         panel.systemctl("daemon-reload")
         panel.activate()
@@ -136,7 +136,7 @@ def reinstall(panel, app, units, expected):
         if len(restored) == len(units):
             panel.stop_panel()
         for unit in reversed(restored):
-            unit.rename(backup / unit.name)
+            remove_unit(unit, expected["units"][unit.name])
         app.rename(saved)
         panel.systemctl("daemon-reload")
         raise
@@ -228,23 +228,88 @@ def configure_units(panel, names):
     panel.MONITOR_TIMERS = tuple(name+".timer" for name in panel.MONITORS if name+".timer" in names)
 
 
-def create_unit(source, dest):
-    """Exclusive creation; an existing or externally replaced unit is never overwritten."""
-    safe(source, False)
-    with tempfile.NamedTemporaryFile(dir=dest.parent, prefix=".hosting-unit-", delete=False) as output:
-        temporary = Path(output.name)
+def sync_unit_directory(path):
+    fd=os.open(path,os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW)
+    try:os.fsync(fd)
+    finally:os.close(fd)
+
+
+def unit_signature(info):
+    return (info.st_dev,info.st_ino,info.st_mode,info.st_uid,info.st_gid,info.st_nlink,info.st_size,info.st_mtime_ns,info.st_ctime_ns)
+
+
+def unit_snapshot(source):
+    safe(source,False)
+    info=source.lstat()
+    require(0<info.st_size<=1024*1024,"tamanho de unidade inválido")
+    fd=os.open(source,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK|os.O_CLOEXEC)
+    with os.fdopen(fd,"rb") as stream:
+        live=os.fstat(stream.fileno())
+        require(unit_signature(live)==unit_signature(info),"unidade mudou antes da leitura")
+        body=stream.read(1024*1024+1)
+        require(unit_signature(os.fstat(stream.fileno()))==unit_signature(info),"unidade mudou durante leitura")
+    require(len(body)==info.st_size and unit_signature(source.lstat())==unit_signature(info),"unidade mudou durante leitura")
+    return body,info
+
+
+def create_unit(source, dest, *, expected=None):
+    """Exclusive durable copy, also valid across systemd private bind mounts."""
+    body,info=unit_snapshot(source)
+    checksum=hashlib.sha256(body).hexdigest()
+    require(expected is None or checksum==expected,"origem de unidade divergente")
+    safe(dest.parent,True)
+    with tempfile.NamedTemporaryFile(dir=dest.parent,prefix=".hosting-unit-",delete=False) as output:
+        temporary=Path(output.name)
         try:
-            os.fchmod(output.fileno(), 0o644)
-            output.write(source.read_bytes())
-            output.flush()
-            os.fsync(output.fileno())
+            if os.geteuid()==0:os.fchown(output.fileno(),info.st_uid,info.st_gid)
+            os.fchmod(output.fileno(),stat.S_IMODE(info.st_mode))
+            output.write(body);output.flush();os.fsync(output.fileno())
         except BaseException:
-            temporary.unlink(missing_ok=True)
-            raise
+            temporary.unlink(missing_ok=True);raise
+    created=temporary.lstat()
+    linked=False
     try:
-        os.link(temporary, dest, follow_symlinks=False)
+        os.link(temporary,dest,follow_symlinks=False);linked=True
+        temporary.unlink()
+        sync_unit_directory(dest.parent)
+        require(digest(dest)==checksum,"cópia de unidade divergente")
+    except BaseException:
+        if linked:
+            current=dest.lstat()
+            require((current.st_dev,current.st_ino)==(created.st_dev,created.st_ino),
+                    "unidade criada foi substituída")
+            dest.unlink();sync_unit_directory(dest.parent)
+        raise
     finally:
         temporary.unlink(missing_ok=True)
+
+
+def remove_unit(unit, expected):
+    body,info=unit_snapshot(unit)
+    require(hashlib.sha256(body).hexdigest()==expected and unit_signature(unit.lstat())==unit_signature(info),
+            "unidade alterada; revisão necessária")
+    unit.unlink();sync_unit_directory(unit.parent)
+
+
+def archive_unit(unit, backup, expected, removed):
+    # /opt and /etc/systemd/system are distinct mount points in the real
+    # ProtectSystem=strict updater even when their devices match. rename
+    # is not a valid transfer. Preserve a verified durable copy first.
+    dest=backup/unit.name
+    create_unit(unit,dest,expected=expected)
+    removed.append(unit)
+    remove_unit(unit,expected)
+
+
+def restore_unit(backup, unit, expected):
+    require(digest(backup)==expected,"backup de unidade divergente")
+    if os.path.lexists(unit):
+        prior=backup.lstat();current=unit.lstat()
+        require(digest(unit)==expected and (prior.st_mode,prior.st_uid,prior.st_gid)==(current.st_mode,current.st_uid,current.st_gid),
+                "destino de recuperação ocupado")
+        return
+    create_unit(backup,unit,expected=expected)
+
 
 
 def transition(action, panel):
@@ -351,58 +416,65 @@ def transition(action, panel):
     saved = backup / "app"
     removed, added = [], []
     activation_attempted = False
+    step="stop-panel"
     try:
         panel.stop_panel()
         require(record(app, units) == before, "arquivos mudaram durante a operação")
         if action!="uninstall" and set(firewall)&set(next_names):
             compatible_firewall_status_state()
         if action!="uninstall" and set(backup_units)&set(next_names):compatible_backup_stage()
+        step="swap-app"
         app.rename(saved)
         if action == "uninstall":
             for unit in units:
-                unit.rename(backup / unit.name)
-                removed.append(unit)
+                step="archive-unit"
+                archive_unit(unit,backup,before["units"][unit.name],removed)
             panel.systemctl("daemon-reload")
             require(not panel.listeners(), "listener remanescente")
             publish_manifest(history / "uninstalled.json", {"backup": backup.name})
         else:
             candidate.rename(app)
             for unit in to_remove:
-                unit.rename(backup / unit.name)
-                removed.append(unit)
+                step="archive-unit"
+                archive_unit(unit,backup,before["units"][unit.name],removed)
             for unit in to_add:
                 source = app / "installer/templates" / unit.name
+                step="create-unit"
                 create_unit(source, unit)
                 added.append((unit, digest(source)))
             for unit, source in to_replace:
                 if action == "update":
                     source = app / "installer/templates" / unit.name
-                unit.rename(backup / unit.name)
-                removed.append(unit)
+                step="archive-unit"
+                archive_unit(unit,backup,before["units"][unit.name],removed)
+                step="create-unit"
                 create_unit(source, unit)
                 added.append((unit, digest(source)))
             if to_add or to_remove or to_replace:
+                step="reload-units"
                 configure_units(panel, next_names)
                 panel.systemctl("daemon-reload")
             activation_attempted = True
+            step="activate-panel"
             panel.activate()
+            step="record-release"
             current = record(app, [panel.UNIT_DIR / name for name in next_names])
             if action == "update":
                 publish_manifest(history / "rollback.json", {"current": current, "backup": backup.name})
             publish_manifest(manifest, current)
-    except BaseException:
+    except BaseException as exc:
+        print("QA release rollback:",step,type(exc).__name__,getattr(exc,"errno",None),flush=True)
         if saved.exists():
             if app.exists():
                 if activation_attempted:
                     panel.stop_panel()
                 for unit, checksum in reversed(added):
                     require(digest(unit) == checksum, "unidade nova alterada; revisão necessária")
-                    unit.unlink()
+                    remove_unit(unit,checksum)
                 app.rename(backup / "failed")
             saved.rename(app)
             for unit in removed:
-                require(not os.path.lexists(unit), "destino de recuperação ocupado")
-                (backup / unit.name).rename(unit)
+                restore_unit(backup/unit.name,unit,before["units"][unit.name])
             if next_names != original_names:
                 configure_units(panel, original_names)
             panel.systemctl("daemon-reload")

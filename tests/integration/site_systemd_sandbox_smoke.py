@@ -36,6 +36,59 @@ def copy_code():
     (APP/"agent/src").mkdir(parents=True,mode=0o755)
     shutil.copyfile(BASE/"agent/src/server.py",APP/"agent/src/server.py")
 
+def release_cross_mount():
+    # The independent QA service mounts /opt and /etc/systemd/system as
+    # separate writable bind mounts. Reproduce exactly the EXDEV boundary
+    # on two synthetic disposable directories; never touch real units.
+    a=Path("/opt/cdns-unit-transfer-fixture");b=Path("/etc/systemd/system/cdns-unit-transfer-fixture")
+    a.mkdir(mode=0o700);b.mkdir(mode=0o700)
+    fixed(b/"probe.service","synthetic probe",0o644)
+    fixed(b/"foreign.service","foreign fixture",0o644)
+    script=APP/"tests/release_cross_mount_smoke.py"
+    fixed(script,'''import errno,os,sys,shutil
+from pathlib import Path
+from unittest.mock import Mock,patch
+sys.path.insert(0,"/opt/vps-control-panel/installer/debian")
+import panel_release as r
+a=Path("/opt/cdns-unit-transfer-fixture");b=Path("/etc/systemd/system/cdns-unit-transfer-fixture")
+try:(b/"probe.service").rename(a/"probe.service")
+except OSError as e:
+    assert e.errno==errno.EXDEV,e
+else:raise RuntimeError("not distinct writable mount points")
+name="vps-control-hosting-worker.service"
+old=b"[Service]\\nTimeoutStartSec=210\\nNoNewPrivileges=yes\\n"
+unit=b/name;unit.write_bytes(old);unit.chmod(0o644)
+panel=Mock(APP=a/"app",CONFIG=a/"config",UNIT_DIR=b,UNITS=(name,),
+           HOSTING_UNITS=(),FIREWALL_STATUS_UNITS=(),SITE_BACKUP_UNITS=(),
+           MONITORS=("vps-control-hosting-worker",),SOURCE=a/"source")
+for folder,build in ((panel.APP,"000268"),(panel.SOURCE,"000274")):
+    folder.mkdir();(folder/"BUILD").write_text(build)
+    (folder/"database").mkdir();(folder/"database/schema.sql").write_text("same schema")
+    (folder/"installer/templates").mkdir(parents=True)
+    (folder/"installer/templates"/name).write_bytes(old if build=="000268" else old.replace(b"210",b"360"))
+panel.CONFIG.mkdir();r.publish_manifest(panel.CONFIG/"release.json",r.record(panel.APP,[unit]))
+def stage(source,dest):
+    shutil.copytree(source,dest,dirs_exist_ok=True);r.normalize_code_modes(dest)
+with patch.object(r,"stage",stage):
+    history=r.transition("update",panel)
+    assert (history/name).read_bytes()==old and unit.read_bytes()==old.replace(b"210",b"360")
+    r.transition("rollback",panel)
+    assert r.build(panel.APP)==268 and unit.read_bytes()==old
+    panel.activate.side_effect=[RuntimeError("synthetic activation failure"),None]
+    try:r.transition("update",panel)
+    except RuntimeError as err:assert str(err)=="synthetic activation failure"
+    else:raise RuntimeError("failure did not revert")
+assert r.build(panel.APP)==268 and unit.read_bytes()==old and (b/"foreign.service").read_text()=="foreign fixture"
+assert (unit.stat().st_mode&0o777)==0o644
+print("OK real EXDEV mount boundary, exact unit update, rollback and failed activation recovery; foreign unit untouched.",flush=True)
+''')
+    proc=run("/usr/bin/systemd-run","--wait","--pipe","--collect",
+             "--property=ProtectSystem=strict","--property=ReadWritePaths="+str(a)+" "+str(b),
+             "--property=NoNewPrivileges=yes","--property=UMask=0077",
+             "--property=CapabilityBoundingSet=CAP_CHOWN CAP_DAC_OVERRIDE CAP_DAC_READ_SEARCH CAP_FOWNER",
+             "/usr/bin/python3","-I","-B",str(script),timeout=45)
+    print(proc.stdout,flush=True)
+
 def firewall():
     from site_firewall_inventory import listing
     from site_firewall_plan import TABLE
@@ -450,5 +503,5 @@ def backup_queue():
 def main():
     ensure_disposable();copy_code()
     sys.path.insert(0,str(APP/"installer/debian"))
-    firewall();sftp_restricted_worker();certbot_renewal_mode();maria();backup_cgroup();backup_transaction();backup_restore_scope();active_backup();backup_queue();sftp_recovery()
+    release_cross_mount();firewall();sftp_restricted_worker();certbot_renewal_mode();maria();backup_cgroup();backup_transaction();backup_restore_scope();active_backup();backup_queue();sftp_recovery()
 if __name__=="__main__":main()

@@ -202,6 +202,42 @@ class Maintenance(unittest.TestCase):
         release.transition("rollback",self.p)
         self.assertEqual(path.read_bytes(),old)
 
+    def test_unit_transfer_never_renames_across_mounts(self):
+        import errno
+        name="vps-control-hosting-worker.service";path=self.p.UNIT_DIR/name
+        self.p.UNITS=("panel.service",name);self.p.MONITORS=("vps-control-hosting-worker",)
+        old=b"[Service]\nTimeoutStartSec=210\nNoNewPrivileges=yes\n"
+        path.write_bytes(old);path.chmod(0o644)
+        release.publish_manifest(self.manifest,release.record(self.p.APP,[self.unit,path]))
+        (self.p.SOURCE/"installer/templates"/name).write_bytes(old.replace(b"210",b"360"))
+        (self.p.SOURCE/"BUILD").write_text("000274")
+        rename=Path.rename
+        def separate_mounts(source,dest):
+            if (source.parent==self.p.UNIT_DIR)!=(Path(dest).parent==self.p.UNIT_DIR):
+                raise OSError(errno.EXDEV,"cross-mount simulated")
+            return rename(source,dest)
+        with unittest.mock.patch.object(Path,"rename",separate_mounts):
+            history=release.transition("update",self.p)
+            self.assertEqual((history/name).read_bytes(),old)
+            self.assertEqual(path.read_bytes(),old.replace(b"210",b"360"))
+            release.transition("rollback",self.p)
+            self.assertEqual(path.read_bytes(),old)
+            self.assertEqual(path.stat().st_mode&0o777,0o644)
+
+    def test_unit_archive_failure_preserves_exact_old_unit(self):
+        name="vps-control-hosting-worker.service";path=self.p.UNIT_DIR/name
+        self.p.UNITS=("panel.service",name);self.p.MONITORS=("vps-control-hosting-worker",)
+        old=b"[Service]\nTimeoutStartSec=210\nNoNewPrivileges=yes\n"
+        path.write_bytes(old)
+        release.publish_manifest(self.manifest,release.record(self.p.APP,[self.unit,path]))
+        (self.p.SOURCE/"installer/templates"/name).write_bytes(old.replace(b"210",b"360"))
+        (self.p.SOURCE/"BUILD").write_text("000274")
+        self.p.activate.side_effect=[RuntimeError("activation failed"),None]
+        with self.assertRaisesRegex(RuntimeError,"activation failed"):
+            release.transition("update",self.p)
+        self.assertEqual(path.read_bytes(),old)
+        self.assertEqual(release.build(self.p.APP),51)
+
     def test_explicit_rollback(self):
         (self.p.SOURCE/"BUILD").write_text("000052")
         release.transition("update", self.p)
