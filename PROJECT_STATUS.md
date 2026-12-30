@@ -1,5 +1,11 @@
 # Estado do projeto
 
+## Troca de codigo Python privada com rollback comprovado - build 000207
+
+206 SHA d2c69de4bd22c2c3a92e31b491838714d048fa73 CI quatro PR e tres push success; ativa confirmada 22h08 por login HTTPS, healthz 200 e site teste 200. Nenhuma instalacao de pacote ou ativacao de aplicacao, fila administrativa aguarda mantenedor amanha.
+
+207 adiciona coordenador com manifestos exatos anteriores/candidatos, digest de aprovacao, journal previo e recusa de replay. CLI fixa stage/snapshot/switch/restore exclusivamente sob UID do site, sem shell; troca main.py e uploaded_app com renameat2 sem sobrescrever e backup privado; restaura somente arranjos parciais comprovados, preserva venv/data/public e bloqueia divergencias. Testes de sucesso, falha antes/depois troca, restauracao e segunda versao com wrapper identico; 332 sites (13 skip), 12 component, 29 protocolo/conexao, 19 release (1 skip) locais passaram. Nao habilita deploy nem inicia/paralisa runtime nesta build, adaptador root e endpoint ainda pendentes. Proxima etapa: adaptador exato sob locks, gate real Python, HTTPS/aliases e health, pequeno deploy inline autorizado para primeira prova sem elevar limites globais, upload maior separado.
+
 ## Ingresso privado e staging Python sem ativacao - build 000206
 
 205 SHA 15d95b6a4279c55cc97f2c98c83b96b3b18b162a, CI quatro PR e duas push success, 205 ativa confirmada 21h54 por login/healthz/teste HTTPS 200 e painel autenticado. Componentes mostra somente dois passos da revisao, instalacao e homologacao bloqueadas, pacotes ausentes. Diagnostico somente leitura novo concluido 21h55: historico e estado atual comprovam falha antes de alterar recursos; liberacao depende de confirmacao pessoal real do mantenedor. Aba Atualizacoes confirma agenda a cada 15 min, escolha diaria com horario Brasilia e TOTP; nao alterada. Mantenedor avisado; testes pessoais amanha. 204 nunca instalada por CI reprovada.
