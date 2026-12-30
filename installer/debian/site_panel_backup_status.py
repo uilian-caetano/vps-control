@@ -21,9 +21,10 @@ def require(condition,message):
 ARCHIVE_FAILURES=frozenset(('archive-directory','archive-intermediate','archive-unknown-entry','archive-metadata','archive-time','archive-retention'))
 
 class ArchiveReview(ValueError):
-    def __init__(self,code):
+    def __init__(self,code,*,recognized=None):
         if code not in ARCHIVE_FAILURES:raise ValueError('invalid archive review code')
         self.code=code
+        self.recognized=recognized
         super().__init__(code)
 
 def archive_require(condition,code):
@@ -36,14 +37,17 @@ def archives(path=BACKUPS,*,owner=None,now=None):
     root=path.lstat()
     archive_require(stat.S_ISDIR(root.st_mode) and root.st_uid==owner and stat.S_IMODE(root.st_mode)==0o700,'archive-directory')
     entries=list(path.iterdir());archive_require(len(entries)<=32,'archive-retention')
-    result=[]
+    result=[];unknown=False
     for entry in entries:
         match=ARCHIVE.fullmatch(entry.name)
         if not match:
             # An in-progress or interrupted snapshot is not an archive.
             if re.fullmatch(r'(?:snapshot|copy)-[a-f0-9]{32}\.sqlite3(?:-journal|-wal|-shm)?|verify-[a-f0-9]{16}\.sqlite3(?:-journal|-wal|-shm)?',entry.name):
                 raise ArchiveReview('archive-intermediate')
-            raise ArchiveReview('archive-unknown-entry')
+            # Do not open, stat, follow or disclose the unexpected entry.
+            # Still validate every recognized daily archive, while retaining
+            # the mandatory whole-inventory review flag.
+            unknown=True;continue
         info=entry.lstat()
         archive_require(stat.S_ISREG(info.st_mode) and info.st_uid==owner and info.st_nlink==1
                 and stat.S_IMODE(info.st_mode) in (0o400,0o600) and 0<info.st_size<=LIMIT,'archive-metadata')
@@ -53,7 +57,9 @@ def archives(path=BACKUPS,*,owner=None,now=None):
         result.append({'created_at':timestamp,'mtime':int(info.st_mtime),'bytes':info.st_size})
     # Retention is seven; interrupted or unusual archive accumulation is review.
     archive_require(len(result)<=7,'archive-retention')
-    return sorted(result,key=lambda x:(x['created_at'],x['mtime']),reverse=True)
+    rows=sorted(result,key=lambda x:(x['created_at'],x['mtime']),reverse=True)
+    if unknown:raise ArchiveReview('archive-unknown-entry',recognized=rows)
+    return rows
 
 def unit(name,properties):
     require(name in (SERVICE,TIMER),'unidade de backup invalida')
@@ -91,7 +97,7 @@ def project(rows,service,timer,*,now,mono):
         result['status']='recent' if now-latest['created_at']<=30*3600 else 'stale'
     return result
 
-def status(*,read_unit=unit,read_archives=archives):
+def status(*,read_unit=unit,read_archives=archives,clock=time.time,monotonic=time.monotonic):
     # Report only a fixed category, never the service stderr or filenames.
     # A metadata failure must not be confused with an absent service or archive.
     empty={'status':'unknown','timer_ready':False,'count':0,'latest_at':None,'latest_bytes':None,'last_service_at':None}
@@ -103,9 +109,13 @@ def status(*,read_unit=unit,read_archives=archives):
     except errors:return {**empty,'status':'timer-query'}
     # Avoid inspecting transient files mid-backup or absent unit.
     if service.get('ActiveState') in ('activating','active','deactivating') or 'not-found' in (service.get('LoadState'),timer.get('LoadState')):
-        return project([],service,timer,now=int(time.time()),mono=time.monotonic())
+        return project([],service,timer,now=int(clock()),mono=monotonic())
     try:rows=read_archives()
     except errors as exc:
+        if isinstance(exc,ArchiveReview) and exc.code=='archive-unknown-entry' and exc.recognized is not None:
+            partial=project(exc.recognized,service,timer,now=int(clock()),mono=monotonic())
+            outcome=partial['status']
+            return {**partial,'status':'archive-unknown-entry-'+outcome if outcome in ('recent','stale') else 'archive-unknown-entry'}
         # Preserve the independently verified timer signal but never fabricate a count.
         return {**empty,'status':exc.code if isinstance(exc,ArchiveReview) else 'archive-inventory','timer_ready':timer.get('LoadState')=='loaded' and timer.get('ActiveState')=='active' and timer.get('UnitFileState')=='enabled'}
-    return project(rows,service,timer,now=int(time.time()),mono=time.monotonic())
+    return project(rows,service,timer,now=int(clock()),mono=monotonic())

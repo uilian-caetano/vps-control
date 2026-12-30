@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Evidência parcial de backup e orçamento opcional separado - build 000222
+
+221 SHA c708a96ec71d5b57d74865f3e31e077a8976e0ed, quatro PR/três push CI success incluindo Fase02, ativa 30/12 02h25 BRT login/healthz e site teste HTTPS 200. Painel autenticado confirmou recomendações Lite (963 MiB, 606 disponíveis; um domínio, SQLite, MariaDB incompatível) e timer ativo/habilitado; leitura 02h26 identificou entrada não reconhecida no inventário de backup. 222 preserva exigência de revisão de todo o inventário mas comprova separadamente apenas metadados de cópias diárias reconhecidas e eventual correlação com serviço bem-sucedido; nunca segue, lê, remove, divulga ou aceita a entrada desconhecida. Acrescenta contrato puro de reservas Redis e MariaDB separadamente verificadas; sem ativação real.
+
 ## Concorrência de SQLite e preparação de transação MariaDB - build 000221
 
 220 SHA 5fd362f9024e14fc48ce7809718df5e63165c703: quatro PR aprovados, push Fase02 falhou no run 52682234301/job 163038840625 (limite concorrente recebeu 503, fixture do painel sem SiteDataJobs.php e HTML truncado); não instalada, QA continua 219 às 02h10 BRT. 221 corrige fixture completa, exige footer e fim do HTML, e trata a janela transitória de desaparecimento do journal SQLite com uma leitura lstat sem seguir links; arquivos presentes continuam exigindo tipo, proprietário, link único e modo privado. Categorias fixas de erro sem dados sensíveis; limites e expectativas concorrentes inalterados. Acrescenta transação pura MariaDB com aprovação, orçamento, journal, prova e rollback sem remover dados, sem adaptador real ou serviço ativado. 220 permanece rejeitada; validar todo CI de 221 antes da atualização.

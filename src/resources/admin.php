@@ -223,15 +223,17 @@ $bkLabels=['recent'=>'Serviço concluiu e a cópia recente correspondente está 
     'not-installed'=>'Serviço ou timer não instalado.','service-query'=>'Não foi possível consultar o serviço de backups.','timer-query'=>'Não foi possível consultar o timer de backups.','archive-inventory'=>'Não foi possível consultar os metadados do inventário privado de backups.',
     'archive-directory'=>'Diretório de backup não corresponde ao proprietário ou modo privado esperado.',
     'archive-intermediate'=>'Encontrado arquivo intermediário de backup; revisão necessária.',
-    'archive-unknown-entry'=>'Encontrada entrada não reconhecida no diretório de backups.',
+    'archive-unknown-entry'=>'Encontrada entrada não reconhecida no diretório de backups; inventário exige revisão.',
+    'archive-unknown-entry-recent'=>'O serviço concluiu e uma cópia diária correspondente recente está presente. Há entrada não reconhecida; inventário ainda exige revisão.',
+    'archive-unknown-entry-stale'=>'A última cópia diária correspondente tem mais de 30 horas. Há entrada não reconhecida; inventário ainda exige revisão.',
     'archive-metadata'=>'Metadados de uma cópia não correspondem às regras de segurança.',
     'archive-time'=>'Data de criação ou modificação de uma cópia não corresponde ao registro.',
     'archive-retention'=>'Quantidade de entradas excede a retenção prevista.'];
 ?>
 <?php if(isset($_GET['backup_error'])): ?><p class="warn" role="alert">Diagnóstico indisponível.</p><?php endif ?>
 <?php if($bkPending): ?><p id="backup-state" role="status" data-job="<?= html($bkJob) ?>" data-proof="<?= html($bkProof) ?>">Consultando...</p>
-<?php elseif(is_array($bk)): ?><p role="status"><?= html($bkLabels[$bk['status']]) ?></p><p>Timer diário: <?= $bk['timer_ready']?'Ativo e habilitado':'Não comprovado' ?> · Cópias: <?= (str_starts_with($bk['status'],'archive-')||in_array($bk['status'],['service-query','timer-query','running'],true))?'Não verificada':$bk['count'] ?></p>
-<?php if($bk['latest_at']!==null): ?><p>Última cópia: <?= html(\VpsControl\DisplayTime::format('d/m/Y H:i',$bk['latest_at'])) ?> (Brasília) · <?= html(number_format($bk['latest_bytes']/1048576,2,',','.')) ?> MiB</p><?php endif ?>
+<?php elseif(is_array($bk)): $partial=str_starts_with($bk['status'],'archive-unknown-entry'); ?><p role="status"><?= html($bkLabels[$bk['status']]) ?></p><p>Timer diário: <?= $bk['timer_ready']?'Ativo e habilitado':'Não comprovado' ?> · <?= $partial?'Cópias diárias reconhecidas':'Cópias' ?>: <?= (!$partial&&str_starts_with($bk['status'],'archive-')||in_array($bk['status'],['service-query','timer-query','running'],true))?'Não verificada':$bk['count'] ?></p>
+<?php if($bk['latest_at']!==null): ?><p><?= $partial?'Última cópia diária reconhecida':'Última cópia' ?>: <?= html(\VpsControl\DisplayTime::format('d/m/Y H:i',$bk['latest_at'])) ?> (Brasília) · <?= html(number_format($bk['latest_bytes']/1048576,2,',','.')) ?> MiB</p><?php endif ?>
 <?php if($bk['last_service_at']!==null): ?><p>Última conclusão do serviço: <?= html(\VpsControl\DisplayTime::format('d/m/Y H:i',$bk['last_service_at'])) ?> (Brasília).</p><?php endif ?>
 <?php elseif($bkJob!==null): ?><p role="status">Diagnóstico inconclusivo; nenhuma alteração foi realizada.</p><?php endif ?>
 <?php if(!$bkPending): ?><form method="post" action="/admin"><input type="hidden" name="csrf" value="<?= $token ?>"><input type="hidden" name="operation" value="backup.status"><button>Verificar backups (somente leitura)</button></form><?php endif ?>
