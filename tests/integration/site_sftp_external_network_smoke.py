@@ -70,9 +70,9 @@ def exercise_ssh():
     name="cdns-sftp-net-fixture"
     try:pwd.getpwnam(name);raise RuntimeError("synthetic user collision")
     except KeyError:pass
-    root=Path(tempfile.mkdtemp(prefix="cdns-sftp-external-",dir="/run"))
+    root=Path(tempfile.mkdtemp(prefix="cdns-sftp-external-",dir="/opt"))
     root.chmod(0o755)
-    made=False;daemon=None
+    made=False;daemon=None;log=None
     try:
         run("useradd","--system","--user-group","--no-create-home","--shell","/usr/sbin/nologin",name);made=True
         owner=pwd.getpwnam(name)
@@ -86,6 +86,11 @@ def exercise_ssh():
         key=root/"authorized_keys";key.write_bytes((private/"client.pub").read_bytes());key.chmod(0o644)
         known=private/"known";known.write_text("["+SERVER+"]:2222 "+(private/"host.pub").read_text().strip()+"\n");known.chmod(0o600)
         askpass=private/"askpass";askpass.write_text('#!/bin/sh\nprintf "%s\\n" "$CDNS_SFTP_TEST_PASSWORD"\n');askpass.chmod(0o700)
+        # The container mounts /run and /tmp noexec; keep the synthetic
+        # askpass in the private /opt fixture and verify it without output.
+        test_env=dict(os.environ,CDNS_SFTP_TEST_PASSWORD=password)
+        askcheck=subprocess.run([str(askpass)],capture_output=True,text=True,timeout=3,env=test_env)
+        require(askcheck.returncode==0 and askcheck.stdout==password+"\n","fixture askpass cannot execute")
         cfg=private/"sshd_config"
         cfg.write_text(f"""Port 2222
 ListenAddress {SERVER}
@@ -124,7 +129,8 @@ ForceCommand internal-sftp -d /public -u 0077 -P symlink,hardlink
         effective=run("/usr/sbin/sshd","-T","-f",str(cfg),"-C","user="+name+",host=localhost,addr="+ALLOWED).stdout
         require("listenaddress "+SERVER+":2222" in effective and "disableforwarding yes" in effective
                 and "permitrootlogin no" in effective and "forcecommand internal-sftp" in effective,"effective policy unexpected")
-        daemon=subprocess.Popen(["/usr/sbin/sshd","-D","-e","-f",str(cfg)],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+        log=(private/"sshd.log").open("w")
+        daemon=subprocess.Popen(["/usr/sbin/sshd","-D","-e","-f",str(cfg)],stdout=subprocess.DEVNULL,stderr=log)
         deadline=time.monotonic()+5
         while True:
             require(daemon.poll() is None,"synthetic sshd exited")
@@ -141,9 +147,14 @@ ForceCommand internal-sftp -d /public -u 0077 -P symlink,hardlink
                           "-o","KbdInteractiveAuthentication=no","-o","NumberOfPasswordPrompts=1"]
                 env.update(SSH_ASKPASS=str(askpass),SSH_ASKPASS_REQUIRE="force",DISPLAY=":99",CDNS_SFTP_TEST_PASSWORD=password)
             else:options+=["-o","BatchMode=yes","-o","PreferredAuthentications=publickey","-i",str(private/"client"),"-b","-"]
-            r=subprocess.run(["ip","netns","exec",ns,"/usr/bin/sftp","-q","-P","2222",*options,name+"@"+SERVER],
+            r=subprocess.run(["ip","netns","exec",ns,"/usr/bin/sftp","-P","2222",*options,name+"@"+SERVER],
                               input=commands,text=True,capture_output=True,timeout=12,env=env)
-            require((r.returncode==0)==success,"synthetic sftp result unexpected")
+            if (r.returncode==0)!=success:
+                print("synthetic SFTP client status",r.returncode,"password mode",use_password,
+                      r.stderr.replace(password,"[redacted]")[-1500:],flush=True)
+                log.flush()
+                print("synthetic sshd log",(private/"sshd.log").read_text().replace(password,"[redacted]")[-3000:],flush=True)
+                raise RuntimeError("synthetic sftp result unexpected")
             return r.stdout
         out=client(NAMES[0],f"pwd\nls -1 /\nput {upload} synthetic.txt\nget synthetic.txt {download}\nbye\n")
         require("/public" in out and download.read_bytes()==upload.read_bytes()
@@ -163,10 +174,11 @@ ForceCommand internal-sftp -d /public -u 0077 -P symlink,hardlink
             daemon.terminate()
             try:daemon.wait(timeout=5)
             except subprocess.TimeoutExpired:daemon.kill();daemon.wait(timeout=5)
+        if log is not None:log.close()
         if made:run("userdel",name)
         # No recursive unlink of unmanaged paths: this folder is created
-        # exclusively here, fixed under /run and only synthetic material.
-        require(root.parent==Path("/run") and root.name.startswith("cdns-sftp-external-") and root.resolve()==root,"fixture path diverged")
+        # exclusively here, fixed under /opt and only synthetic material.
+        require(root.parent==Path("/opt") and root.name.startswith("cdns-sftp-external-") and root.resolve()==root,"fixture path diverged")
         import shutil
         shutil.rmtree(root)
 
