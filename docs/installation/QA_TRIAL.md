@@ -56,6 +56,10 @@ O fluxo depende do worker SFTP previamente homologado e instalado; em uma instal
 
 Não trate como simples verificações manuais: exposição SFTP externa permanente ou política de uso regular, backup remoto/off-site, captura de aplicação Python ativa, administração integral de firewall, MySQL nativo, gerenciamento completo SQL, RBAC por projeto, Cron Jobs, migração, e-mail, Telegram e atualização com assinatura de release independente. A atualização QA já usa revisão exata GitHub, aprovação CI e verificação SHA-256; isso não é assinatura de origem própria. Não habilitar atualização QA em produção.
 
+## Prova automatizada de instalação Essencial (build 322+)
+
+O CI inclui uma segunda fixture Debian 13 iniciada por systemd, sem rede no momento da instalação, com dependências APT da base previamente instaladas na imagem e serviços padrão mascarados. Ela empacota a revisão exata, executa `install.sh --setup` por PTY (modo Essencial, senha descartável), verifica o diagnóstico real do agente e do HTTPS local, a recusa de repetir setup e a persistência após reinício do container. A execução só é aceita em container descartável com a única interface loopback. Isso **não** homologa a instalação APT em uma VPS limpa do provedor nem substitui snapshot e teste real; as duas etapas são distintas. Nenhum serviço real é alterado pelo CI.
+
 ## Homologação
 
 Registre resultado de setup/doctor, login e TOTP, reinício e persistência de serviços, memória disponível, swap, pressão de memória, OOM, consumo em repouso e sob carga, permissões/isolamento, preparação de opcionais, aplicação de teste, backup e restauração, falhas e recuperação. Utilize apenas dados sintéticos. Não considere CI equivalente à validação real; nenhuma release estável sem os critérios de segurança e aceite.

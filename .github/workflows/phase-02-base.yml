@@ -165,3 +165,50 @@ jobs:
           path: /tmp/dist/
           if-no-files-found: error
           retention-days: 14
+
+  fresh-install-systemd:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 14
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+      - name: Construir ambiente Debian 13 sem estado do painel
+        run: docker build -f tests/integration/Dockerfile.install-qa -t cdns-install-qa:fixture tests/integration
+      - name: Empacotar a revisão exata em ambiente de build descartável
+        run: |
+          root="$RUNNER_TEMP/cdns-install-qa"
+          mkdir -m 0700 "$root"
+          # Composer may reach its reviewed locked dependencies in this build
+          # step only. The actual installation container is network-none.
+          docker run --rm --mount type=bind,src="$GITHUB_WORKSPACE",dst=/repo,readonly --mount type=bind,src="$root",dst=/out --entrypoint /bin/bash -e COMPOSER_ALLOW_SUPERUSER=1 cdns-install-qa:fixture /repo/installer/debian/package.sh /out/dist
+      - name: Instalar pacote pelo menu Essencial e conferir isolamento
+        run: |
+          docker run -d --name cdns-install-qa --privileged --network none --sysctl net.ipv4.ip_unprivileged_port_start=1024 --cgroupns=private --memory=1g --memory-swap=1g --tmpfs /run --tmpfs /run/lock --tmpfs /tmp --mount type=bind,src="$GITHUB_WORKSPACE",dst=/repo,readonly --mount type=bind,src="$RUNNER_TEMP/cdns-install-qa/dist",dst=/bundle,readonly cdns-install-qa:fixture
+          ready=0
+          for attempt in $(seq 1 60); do
+            state=$(docker exec cdns-install-qa systemctl is-system-running 2>/dev/null || true)
+            case "$state" in running|degraded) ready=1; break;; esac
+            sleep 1
+          done
+          test "$ready" -eq 1
+          docker exec -e VPS_CONTROL_CI_DISPOSABLE=1 -e CDNS_FIXTURE_REVISION="$GITHUB_SHA" cdns-install-qa python3 -I -B /repo/tests/integration/fresh_install_systemd_smoke.py setup
+      - name: Reiniciar somente a fixture e verificar persistência
+        run: |
+          docker restart -t 15 cdns-install-qa
+          ready=0
+          for attempt in $(seq 1 60); do
+            state=$(docker exec cdns-install-qa systemctl is-system-running 2>/dev/null || true)
+            case "$state" in running|degraded) ready=1; break;; esac
+            sleep 1
+          done
+          test "$ready" -eq 1
+          docker exec -e VPS_CONTROL_CI_DISPOSABLE=1 cdns-install-qa python3 -I -B /repo/tests/integration/fresh_install_systemd_smoke.py after-restart
+      - name: Diagnosticar somente serviços do container descartável
+        if: failure()
+        run: |
+          docker logs --tail 60 cdns-install-qa || true
+          docker exec cdns-install-qa journalctl --no-pager -n 60 -u vps-control-panel-web.service -u vps-control-panel-fpm.service -u vps-control-agent.service -u vps-control-backups.service || true
+      - name: Retirar somente a fixture descartável
+        if: always()
+        run: docker rm -f cdns-install-qa || true

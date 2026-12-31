@@ -1,0 +1,13 @@
+# Disposable Debian 13 systemd fixture. Base packages are preloaded in the
+# image, not installed over a real host. The runtime has no network.
+FROM debian:13
+ENV DEBIAN_FRONTEND=noninteractive container=docker
+RUN printf '#!/bin/sh\nexit 101\n' >/usr/sbin/policy-rc.d \
+ && chmod 0755 /usr/sbin/policy-rc.d \
+ && apt-get update --error-on=any \
+ && apt-get install -y --no-install-recommends ca-certificates composer git openssl passwd php8.4-cli php8.4-sqlite3 php8.4-fpm nginx sqlite3 iproute2 util-linux python3 systemd systemd-sysv dbus openssh-server unzip \
+ && systemctl --root=/ disable nginx.service php8.4-fpm.service ssh.service \
+ && systemctl --root=/ mask nginx.service php8.4-fpm.service ssh.service ssh.socket \
+ && rm -f /usr/sbin/policy-rc.d
+STOPSIGNAL SIGRTMIN+3
+CMD ["/sbin/init"]
