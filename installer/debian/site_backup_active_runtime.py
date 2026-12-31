@@ -15,7 +15,7 @@ from site_backup_cgroup import ACTIVE_UNIT,check_children,stage_identity,plan_po
 from site_backup_maintenance import Runtime,private_storage,exact_folder,free,file_identity,check_history,STAGE,ARCHIVES
 from site_backup_keyring import system_keyring,cipher_account
 from site_backup_quiescence import require_only_uid_process
-from site_backup_transaction import digest,plan,backup
+from site_backup_transaction import digest,plan,backup,extended_sqlite_supported
 from site_backup_pipeline import limits,admission,capture
 from site_backup_child import APP
 from site_hosting_transaction import require,journal
@@ -144,7 +144,7 @@ class ActiveRuntime(Runtime):
     def quiescent(self,expected):
         return self.paused and self.boundary(expected)
     def capture_encrypt(self,expected,job):
-        require(job==self.job and self.quiescent(expected) and self.confinement({}),"pausa de captura não comprovada")
+        require(job==self.job and self.pair==compatible_pair(MINIMUM) and self.quiescent(expected) and self.confinement({}),"pausa de captura não comprovada")
         self.stage.parent.mkdir(mode=0o711);self.stage.parent.chmod(0o711)
         self.parent_id=exact_folder(self.stage.parent,0o711)
         self.stage.mkdir(mode=0o700);os.chown(self.stage,*self.site_ids)
@@ -156,7 +156,7 @@ class ActiveRuntime(Runtime):
             journal(self.folder/"assets.json",{"stage":self.stage_id,"parent":self.parent_id,"cipher":self.cipher_id},initial=True)
             return capture(expected["site"],job,self.admitted,site_ids=self.site_ids,ring=self.ring,keyid=expected["key_id"],
                            boundary=lambda worker:self.boundary(expected,worker),cipher_fd=fd,app=APP,
-                           guard=self.confinement,deadline=time.monotonic()+120)
+                           guard=self.confinement,deadline=time.monotonic()+120,extended_sqlite=extended_sqlite_supported(self.pair))
         finally:os.close(fd)
     def retire_plaintext(self,expected,job):
         # A failed maintenance transition may have changed the publication

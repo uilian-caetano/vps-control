@@ -61,7 +61,7 @@ def main():
         for svc in ("nginx.service","php8.4-fpm.service"):run("/usr/bin/systemctl","is-active","--quiet",svc)
         listening=run("/usr/bin/ss","-H","-ltn",capture_output=True,text=True).stdout
         return {"fixture":sorted(set(line.split()[3] for line in listening.splitlines()))}
-    pair={"fixture":"approved disposable pair"};ring=Keyring(BASE/"keys",0)
+    pair={"active":329,"rollback":328};ring=Keyring(BASE/"keys",0)
     def reader(job):return read_exact(QUEUE/(job+".hosting-request"),pwd.getpwnam("vps-control-agent").pw_uid,lambda p:bool(contract(p)))
     def proof_unit():unit.prove_active_unit();return True
     # Prove the production failure under the original worker cap set.
@@ -88,7 +88,7 @@ def main():
         result=consume(slug,job,reader,rt.run,unit_proof=proof_unit,root=REQUESTS)
         if "archive_id" in result:
             require(stage_identity() and rt.published_runtime_health(slug,http),"active runtime not resumed")
-            require((ARCHIVES/(result["archive_id"]+".enc")).is_file() and result["files"]==2,"active archive not proved")
+            require((ARCHIVES/(result["archive_id"]+".enc")).is_file() and result["files"]==5,"active archive not proved")
             print("OK active PHP backup: native Certbot locks, exact maintenance 503 and preserved listeners, UID-only capture after drain, cleanup and resumed site before encrypted archive publication.",flush=True)
         else:print("OK active PHP plan with native locks and exact canonical runtime.",flush=True)
 if __name__=="__main__":main()

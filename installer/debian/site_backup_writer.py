@@ -7,7 +7,7 @@ encryption stage. No root file content access or arbitrary escaping paths.
 """
 import hashlib,json,os,stat,zipfile
 from site_backup_manifest import (NAME,MAX_FILES,MAX_FILE,MAX_TOTAL,MAX_MANIFEST,
-                                  manifest,safe_path)
+                                  manifest,safe_path,sqlite_scope,file_kind)
 from site_hosting_transaction import require
 
 SCOPES=('public','app','data')
@@ -23,11 +23,12 @@ def info_for(name):
     info.compress_type=zipfile.ZIP_DEFLATED
     return info
 
-def write_snapshot(source,output,identity,*,guard,sqlite_copies):
+def write_snapshot(source,output,identity,*,guard,sqlite_copies,extended_sqlite=False):
     uid=identity.get('uid') if type(identity) is dict else None
     require(type(uid) is int and uid>0 and os.geteuid()==uid,'backup exige UID isolado do site')
     require(callable(guard) and guard() is True,'snapshot não comprovado')
-    require(type(sqlite_copies) is set and all(safe_path(p)==p and p.startswith('data/') and p.endswith('.sqlite3') for p in sqlite_copies),
+    require(type(extended_sqlite) is bool and type(sqlite_copies) is set and all(safe_path(p)==p and sqlite_scope(p)
+            and (p.endswith('.sqlite3') or extended_sqlite) for p in sqlite_copies),
             'inventário de cópias SQLite inválido')
     root=os.open(source,os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW)
     try:
@@ -62,7 +63,6 @@ def write_snapshot(source,output,identity,*,guard,sqlite_copies):
                     require(stat.S_ISREG(node.st_mode) and node.st_nlink==1 and 0<=node.st_size<=MAX_FILE
                             and len(rows)<MAX_FILES and total+node.st_size<=MAX_TOTAL,'arquivo inseguro ou excede limite')
                     kind='sqlite-copy' if path in sqlite_copies else 'file'
-                    require(path.endswith('.sqlite3')==(kind=='sqlite-copy'),'arquivo SQLite sem prova de cópia')
                     fd=os.open(name,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK,dir_fd=parent)
                     try:
                         require(same(node,os.fstat(fd)),'snapshot mudou')
@@ -73,10 +73,10 @@ def write_snapshot(source,output,identity,*,guard,sqlite_copies):
                                 part=os.read(fd,64*1024)
                                 if not part:break
                                 if count==0:
-                                    header=part.startswith(b'SQLite format 3\x00')
-                                    require(header==(kind=='sqlite-copy'),'conteúdo SQLite sem prova de cópia')
+                                    require(file_kind(path,part[:16])==kind,'conteúdo SQLite sem prova de cópia')
                                 count+=len(part);require(count<=node.st_size,'snapshot mudou')
                                 h.update(part);out.write(part)
+                        if count==0:require(file_kind(path,b'')==kind,'conteúdo SQLite sem prova de cópia')
                         require((kind!='sqlite-copy' or count>=100) and count==node.st_size and same(node,os.fstat(fd)),'arquivo mudou durante backup')
                     finally:os.close(fd)
                     rows.append({'path':path,'size':count,'sha256':h.hexdigest(),'kind':kind});total+=count

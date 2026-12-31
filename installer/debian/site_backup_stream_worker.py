@@ -41,16 +41,16 @@ def validate(identity,job,max_bytes):
             'identidade de captura divergente')
     return target
 
-def produce(source,target,output,identity,*,guard,max_bytes):
-    require(type(max_bytes) is int and 0<max_bytes<=MAX_TOTAL and guard() is True,
+def produce(source,target,output,identity,*,guard,max_bytes,extended_sqlite=False):
+    require(type(max_bytes) is int and 0<max_bytes<=MAX_TOTAL and guard() is True and type(extended_sqlite) is bool,
             'capacidade ou prova de captura ausente')
-    copied=capture(source,target,identity,guard=guard,max_bytes=max_bytes)
-    proof=write_snapshot(target,output,identity,guard=guard,sqlite_copies=copied['sqlite_copies'])
+    copied=capture(source,target,identity,guard=guard,max_bytes=max_bytes,extended_sqlite=extended_sqlite)
+    proof=write_snapshot(target,output,identity,guard=guard,sqlite_copies=copied['sqlite_copies'],extended_sqlite=extended_sqlite)
     require(guard() is True and proof['files']==copied['files'] and proof['total_bytes']==copied['bytes'],
             'arquivo de captura divergente')
     return proof
 
-def worker(identity,job,max_bytes,*,gate_fd=3,receipt_fd=4):
+def worker(identity,job,max_bytes,*,gate_fd=3,receipt_fd=4,extended_sqlite=False):
     target=validate(identity,job,max_bytes)
     user=pwd.getpwnam(target.user)
     require(os.geteuid()==user.pw_uid==identity['uid'] and user.pw_uid>0 and os.getegid()==user.pw_gid
@@ -65,16 +65,17 @@ def worker(identity,job,max_bytes,*,gate_fd=3,receipt_fd=4):
     # cancelled gate from an import or startup failure.
     require(os.write(receipt_fd,b"ready\n")==6,'recibo inicial interrompido')
     guard=gate(gate_fd)
-    proof=produce(Path(target.root).parent,stage,sys.stdout.buffer,identity,guard=guard,max_bytes=max_bytes)
+    proof=produce(Path(target.root).parent,stage,sys.stdout.buffer,identity,guard=guard,max_bytes=max_bytes,extended_sqlite=extended_sqlite)
     sys.stdout.buffer.flush()
     raw=(json.dumps(proof,sort_keys=True,separators=(',',':'))+'\n').encode('ascii')
     require(len(raw)<=128 and os.write(receipt_fd,raw)==len(raw),'recibo de captura interrompido')
 
 def main():
     try:
-        require(len(sys.argv)==4 and len(sys.argv[1])<=1024 and sys.argv[3].isascii() and sys.argv[3].isdigit(),
+        require((len(sys.argv)==4 or (len(sys.argv)==5 and sys.argv[4]=='--extended-sqlite'))
+                and len(sys.argv[1])<=1024 and sys.argv[3].isascii() and sys.argv[3].isdigit(),
                 'pedido de captura inválido')
-        worker(json.loads(sys.argv[1]),sys.argv[2],int(sys.argv[3]))
+        worker(json.loads(sys.argv[1]),sys.argv[2],int(sys.argv[3]),extended_sqlite=len(sys.argv)==5)
         return 0
     except BaseException:
         # No source contents, path or exception body in stdout/stderr.

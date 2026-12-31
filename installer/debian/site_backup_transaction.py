@@ -15,6 +15,16 @@ from site_hosting_transaction import require
 SHA=re.compile(r'[a-f0-9]{64}\Z')
 JOB=re.compile(r'[a-f0-9]{32}\Z')
 MAX_BACKUP_HISTORY=64
+EXTENDED_SQLITE_READER_BUILD=328
+EXTENDED_SQLITE_WRITER_BUILD=329
+
+def extended_sqlite_supported(pair):
+    """Caller has independently proved the actual installed/rollback trees."""
+    return (type(pair) is dict and set(pair)=={"active","rollback"}
+            and type(pair["active"]) is int and type(pair["rollback"]) is int
+            and pair["active"]>=EXTENDED_SQLITE_WRITER_BUILD
+            and pair["active"]>pair["rollback"]>=EXTENDED_SQLITE_READER_BUILD)
+
 def digest(v):
     return hashlib.sha256(json.dumps(v,sort_keys=True,separators=(',',':'),ensure_ascii=True).encode('ascii')).hexdigest()
 

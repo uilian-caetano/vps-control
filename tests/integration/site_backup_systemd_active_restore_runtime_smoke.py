@@ -43,7 +43,7 @@ def main():
         for svc in ("nginx.service","php8.4-fpm.service"):run("/usr/bin/systemctl","is-active","--quiet",svc)
         listening=run("/usr/bin/ss","-H","-ltn",capture_output=True,text=True).stdout
         return {"fixture":sorted(set(line.split()[3] for line in listening.splitlines()))}
-    pair={"fixture":"approved disposable pair"};ring=Keyring(BASE/"keys",0)
+    pair={"active":329,"rollback":328};ring=Keyring(BASE/"keys",0)
     def reader(job):return read_exact(QUEUE/(job+".hosting-request"),pwd.getpwnam("vps-control-agent").pw_uid,lambda p:bool(active.contract(p)))
     def proof_unit():unit.prove_active_restore_unit(slug);return True
     with patch.object(unit,"PATHS",paths),patch.multiple(base,STORE=STORE,HISTORY=HISTORY,ARCHIVES=ARCHIVES),patch.multiple(rt,

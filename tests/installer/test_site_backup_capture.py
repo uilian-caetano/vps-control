@@ -36,6 +36,22 @@ class Tests(unittest.TestCase):
                 capture(self.source,other,self.identity,guard=lambda:True,max_bytes=1024*1024)
             self.assertEqual(path.read_bytes(),self.db.read_bytes())
             path.unlink()
+    def test_extended_capture_and_writer_only_when_explicitly_enabled(self):
+        for suffix in (".db",".sqlite"):
+            path=self.db.with_suffix(suffix)
+            path.write_bytes(self.db.read_bytes());path.chmod(0o600)
+        ordinary=self.source/"data/legacy.db";ordinary.write_bytes(b"ordinary data");ordinary.chmod(0o600)
+        originals={f.name:f.read_bytes() for f in (self.source/"data").iterdir()}
+        proof=self.call(extended_sqlite=True)
+        self.assertEqual(proof["sqlite_copies"],{"data/demo.sqlite3","data/demo.sqlite","data/demo.db"})
+        self.assertEqual(proof["files"],5)
+        with self.assertRaises(TransactionError):
+            write_snapshot(self.target,io.BytesIO(),self.identity,guard=lambda:True,sqlite_copies=proof["sqlite_copies"])
+        stream=io.BytesIO()
+        expected=write_snapshot(self.target,stream,self.identity,guard=lambda:True,sqlite_copies=proof["sqlite_copies"],extended_sqlite=True)
+        stream.seek(0);self.assertEqual(verify_archive(stream,self.identity),expected)
+        self.assertEqual({f.name:f.read_bytes() for f in (self.source/"data").iterdir()},originals)
+        self.assertEqual((self.target/"data/legacy.db").read_bytes(),b"ordinary data")
     def test_refuse_live_sidecar_and_unknown_scopes(self):
         (self.source/'data/demo.sqlite3-wal').write_bytes(b'fixture')
         with self.assertRaises(TransactionError):self.call()

@@ -1,7 +1,7 @@
 import sys,unittest
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[2]/'installer/debian'))
-from site_backup_transaction import plan,digest,backup
+from site_backup_transaction import plan,digest,backup,extended_sqlite_supported
 from site_specs import SiteSpec
 from site_backup_manifest import site_identity
 from site_hosting_transaction import TransactionError
@@ -24,6 +24,13 @@ class Runtime:
     def discard_unpublished_exact(self,expected,job,proof):self.events.append('discard');return True
 class Tests(unittest.TestCase):
     def apply(self,rt):return backup(rt,'0'*32,digest(plan(STATE)),confirmed=True)
+    def test_extended_capture_requires_compatible_verified_pair(self):
+        for pair in (None,{},{"fixture":"synthetic"},{"active":329,"rollback":327},
+                     {"active":328,"rollback":328},{"active":329,"rollback":True},
+                     {"active":"329","rollback":328},{"active":329,"rollback":328,"other":True}):
+            self.assertFalse(extended_sqlite_supported(pair))
+        self.assertTrue(extended_sqlite_supported({"active":329,"rollback":328}))
+        self.assertTrue(extended_sqlite_supported({"active":330,"rollback":329}))
     def test_exact_order_and_resumption_before_publication(self):
         rt=Runtime();self.assertEqual(self.apply(rt),PROOF)
         self.assertEqual(rt.events,['quiesce','capture','retire','resume','commit'])

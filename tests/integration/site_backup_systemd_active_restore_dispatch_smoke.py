@@ -88,7 +88,7 @@ def main():
     source,_,_=fixture_source(slug)
     def scoped_source(*a,**kw):
         kw.pop("pending_restore",None);kw.pop("recovering_restore",None);return source(*a,**kw)
-    pair={"fixture":"approved disposable pair"}
+    pair={"active":329,"rollback":328}
     with exclusive(BASE/"dispatch.lock") as acquired:
         require(acquired,"recovery lock unavailable")
         with patch.object(active_request,"REQUESTS",REQUESTS),patch.multiple(recovery,RESTORATIONS=STORE/"restorations",

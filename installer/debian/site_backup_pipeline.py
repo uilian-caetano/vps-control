@@ -111,7 +111,7 @@ def receipt(fd,*,limit=256):
     require(type(result) is dict,'recibo inválido')
     return result
 
-def capture(identity,job,admitted,*,site_ids,ring,keyid,boundary,cipher_fd,app=APP,guard=None,deadline=None):
+def capture(identity,job,admitted,*,site_ids,ring,keyid,boundary,cipher_fd,app=APP,guard=None,deadline=None,extended_sqlite=False):
     """Produce encrypted candidate and verify manifest under nonroot UID.
     cipher_fd is a root-held exclusive, empty regular file. No output paths
     from web input. boundary(worker=None) must re-prove actual reserved site.
@@ -120,7 +120,7 @@ def capture(identity,job,admitted,*,site_ids,ring,keyid,boundary,cipher_fd,app=A
     if deadline is None:deadline=time.monotonic()+120
     require(deadline>time.monotonic(),'prazo de backup excedido')
     if guard is not None:guard({})
-    require(os.geteuid()==0 and callable(boundary),'backup exige coordenador root')
+    require(os.geteuid()==0 and callable(boundary) and type(extended_sqlite) is bool,'backup exige coordenador root')
     validate(identity,job,admitted)
     require(site_ids[0]==identity['uid'] and site_ids[1]>0,'UID do site divergente')
     cipher_ids=cipher_account(identity)
@@ -155,7 +155,7 @@ def capture(identity,job,admitted,*,site_ids,ring,keyid,boundary,cipher_fd,app=A
         try:poll_child(proc,cipher_ids[0],deadline=deadline,guard=guard)
         finally:terminate(proc)
     try:
-        a=spawn(site_ids,(gate_r,receipt_w),[PYTHON,'-I','-B',worker,raw,job,str(admitted)],
+        a=spawn(site_ids,(gate_r,receipt_w),[PYTHON,'-I','-B',worker,raw,job,str(admitted)]+(['--extended-sqlite'] if extended_sqlite else []),
                 limit=plain_limit,stdout=subprocess.PIPE)
         os.close(gate_r);gate_r=None;os.close(receipt_w);receipt_w=None
         wait_ready(receipt_r,min(deadline,time.monotonic()+15))

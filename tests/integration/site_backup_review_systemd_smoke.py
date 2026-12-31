@@ -31,7 +31,7 @@ def main():
     with patch.multiple(base,STORE=STORE,HISTORY=STORE/"jobs",ARCHIVES=STORE/"archives"),patch.multiple(launcher,
           HISTORY=STORE/"jobs",ARCHIVES=STORE/"archives",source_material=source,private_storage=base.private_storage,
           service_proof=services,receipts=lambda:request.receipts(root=REQUESTS)),patch.object(
-          release_compatibility,"compatible_pair",lambda _:{"fixture":"approved disposable pair"}):
+          release_compatibility,"compatible_pair",lambda _:{"active":329,"rollback":328}):
         require(launcher.review_scope(job,op=="apply"),"review scope not proved")
         # No site tree is writable. Plan additionally cannot open original
         # receipt for write even under root. No content is changed in tests.

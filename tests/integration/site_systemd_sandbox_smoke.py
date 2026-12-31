@@ -570,6 +570,11 @@ db.execute('INSERT INTO application_marker VALUES (?)',('cdns committed WAL appl
 assert db.execute('PRAGMA wal_checkpoint(TRUNCATE)').fetchone()[0]==0
 assert db.execute('PRAGMA journal_mode=DELETE').fetchone()==('delete',)
 db.close()
+for suffix in ('db','sqlite'):
+ extra=sqlite3.connect(root/('data/application.'+suffix))
+ extra.execute('CREATE TABLE application_marker(text)')
+ extra.execute('INSERT INTO application_marker VALUES (?)',('synthetic '+suffix,));extra.commit();extra.close()
+(root/'data/legacy.db').write_bytes(b'ordinary non-SQLite fixture')
 (root/'log/application.log').write_text('synthetic log\\n')
 """
     subprocess.run(["/usr/bin/python3","-I","-B","-c",code,str(root)],check=True,timeout=10,
@@ -641,6 +646,10 @@ root=Path(sys.argv[1])
 db=sqlite3.connect(root/'data/demo.sqlite3')
 db.execute('UPDATE fixture SET x=77')
 db.execute('UPDATE application_marker SET text=?',('changed after backup',));db.commit();db.close()
+for suffix in ('db','sqlite'):
+ extra=sqlite3.connect(root/('data/application.'+suffix))
+ extra.execute('UPDATE application_marker SET text=?',('changed after backup',));extra.commit();extra.close()
+(root/'data/legacy.db').write_bytes(b'changed ordinary file')
 with (root/'log/application.log').open('a') as f:f.write('after backup\\n')
 """
     subprocess.run(["/usr/bin/python3","-I","-B","-c",code,str(root)],check=True,timeout=10,
@@ -664,6 +673,11 @@ db=sqlite3.connect('file:'+str(root/'data/demo.sqlite3')+'?mode=ro',uri=True)
 assert db.execute('SELECT x FROM fixture').fetchone()==(11,)
 assert db.execute('SELECT text FROM application_marker').fetchone()==('cdns committed WAL application row',)
 db.close()
+for suffix in ('db','sqlite'):
+ extra=sqlite3.connect('file:'+str(root/('data/application.'+suffix))+'?mode=ro',uri=True)
+ assert extra.execute('SELECT text FROM application_marker').fetchone()==('synthetic '+suffix,)
+ extra.close()
+assert (root/'data/legacy.db').read_bytes()==b'ordinary non-SQLite fixture'
 assert (root/'log/application.log').read_text()=='synthetic log\\nafter backup\\n'
 """
     subprocess.run(["/usr/bin/python3","-I","-B","-c",code,str(root)],check=True,timeout=10,
@@ -671,6 +685,7 @@ assert (root/'log/application.log').read_text()=='synthetic log\\nafter backup\\
     require(log.stat().st_ino==log_inode,"log ativo substituído na restauração")
     print("OK active archive restored original PHP and SQLite content.",flush=True)
     print("OK authenticated site archive restored the checkpointed application row; live diagnostic log preserved outside restore.",flush=True)
+    print("OK compatible-pair encrypted active backup and restoration: .sqlite3/.sqlite/.db and ordinary legacy .db verified by site UID.",flush=True)
 
 def active_restore_scope():
     # Reuse the already exercised synthetic active PHP site. The child is

@@ -12,7 +12,7 @@ from site_backup_quiescence import reserved_boundary,require_only_uid_process
 from site_backup_pipeline import capture,admission,poll_child,limits
 from site_backup_cgroup import prove as prove_cgroup,stage_identity,admit as admit_cgroup,plan_policy,check_children
 from site_backup_stream_worker import ROOT as STAGE
-from site_backup_transaction import backup,digest,plan,MAX_BACKUP_HISTORY,JOB as COMPACT
+from site_backup_transaction import backup,digest,plan,MAX_BACKUP_HISTORY,extended_sqlite_supported,JOB as COMPACT
 from site_hosting_transaction import require,directory,journal,sync_directory
 from site_hosting_tls_transaction import read_record
 from site_removal_quarantine import no_nested_mounts,decode_mount_path
@@ -160,7 +160,8 @@ class Runtime:
             journal(self.folder/'assets.json',{'stage':self.stage_id,'parent':self.parent_id,'cipher':self.cipher_id},initial=True)
             return capture(expected['site'],job,self.admitted,site_ids=self.site_ids,ring=self.ring,keyid=expected['key_id'],
                            boundary=lambda worker:self.boundary(expected,worker),cipher_fd=fd,app=APP,
-                           guard=self.confinement if self.dedicated else None,deadline=time.monotonic()+120)
+                           guard=self.confinement if self.dedicated else None,deadline=time.monotonic()+120,
+                           extended_sqlite=extended_sqlite_supported(self.pair))
         finally:os.close(fd)
     def verify_candidate(self,expected,proof):
         return self.cipher_id is not None and private_storage()==expected['destination'] and cipher_hash(self.candidate,self.cipher_id)==proof['cipher_sha256']

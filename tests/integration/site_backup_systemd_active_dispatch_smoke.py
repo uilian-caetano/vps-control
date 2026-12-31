@@ -46,7 +46,7 @@ def main():
         path.unlink();return result
     params={"action":"backup-active-plan","slug":slug,"fingerprint":"b"*64,"admitted_bytes":1048576}
     plan=dispatch(params);outcome=dispatch({**params,"action":"backup-active-apply","approval":plan["approval"],"snapshot":True,"downtime":True})
-    require(outcome["files"]==2,"active archive not proved")
+    require(outcome["files"]==5,"active archive not proved")
     req=urllib.request.Request("http://127.0.0.1/",headers={"Host":"activefixture.example.net"})
     def resumed():
         # Reload returns before the graceful Nginx worker handoff finishes.
@@ -102,7 +102,7 @@ def main():
     source,_,_=fixture_source(slug)
     with exclusive(BASE/"dispatch.lock") as acquired:
         require(acquired,"recovery dispatch lock unavailable")
-        with patch.multiple(launcher,HISTORY=STORE/"jobs",source_material=source),patch.object(active_request,"REQUESTS",REQUESTS),patch.object(dispatch_module,"REQUESTS",REQUESTS),patch.object(release_compatibility,"compatible_pair",lambda _:{"fixture":"approved disposable pair"}):
+        with patch.multiple(launcher,HISTORY=STORE/"jobs",source_material=source),patch.object(active_request,"REQUESTS",REQUESTS),patch.object(dispatch_module,"REQUESTS",REQUESTS),patch.object(release_compatibility,"compatible_pair",lambda _:{"active":329,"rollback":328}):
             require(dispatch_module.recover_pending(state,QUEUE,agent.pw_uid,read_result),"protected pending receipt not recovered")
             require(not dispatch_module.recover_pending(state,QUEUE,agent.pw_uid,read_result),"recovery replayed")
     require(read_result(result_path)["status"]=="review" and not pending(root=REQUESTS),"recovered status differs")

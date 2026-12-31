@@ -7,7 +7,7 @@ No service, source or persistent backup is changed by this module.
 """
 import os,stat
 from pathlib import Path
-from site_backup_manifest import MAX_FILES,MAX_FILE,MAX_TOTAL,safe_path
+from site_backup_manifest import MAX_FILES,MAX_FILE,MAX_TOTAL,safe_path,file_kind
 from site_backup_writer import same
 from site_hosting_transaction import require
 from site_sqlite import copy_database,connection
@@ -40,10 +40,10 @@ def new_dir(parent,name,uid):
     except BaseException:os.close(fd);raise
     return fd
 
-def capture(source,target,identity,*,guard,max_bytes,derived_venv=None):
+def capture(source,target,identity,*,guard,max_bytes,derived_venv=None,extended_sqlite=False):
     uid=identity.get('uid') if type(identity) is dict else None
     require(type(uid) is int and uid>0 and os.geteuid()==uid and callable(guard) and guard() is True
-            and type(max_bytes) is int and 0<max_bytes<=MAX_TOTAL,'captura exige UID e capacidade comprovados')
+            and type(max_bytes) is int and 0<max_bytes<=MAX_TOTAL and type(extended_sqlite) is bool,'captura exige UID e capacidade comprovados')
     runtime=identity.get('runtime')
     require(runtime in ('php','python-wsgi','python-asgi'),'runtime divergente')
     origin=os.open(source,DIR);dest=None
@@ -115,9 +115,10 @@ def capture(source,target,identity,*,guard,max_bytes,derived_venv=None):
                 try:
                     require(same(i,os.fstat(fd)),'arquivo de origem mudou')
                     header=os.read(fd,16)
-                    if name.endswith('.sqlite3'):
-                        require(parts[0]=='data' and header==b'SQLite format 3\x00'
-                                and stat.S_IMODE(i.st_mode)==0o600,'SQLite fora da fronteira privada')
+                    kind=file_kind(path,header)
+                    if kind=='sqlite-copy':
+                        require(name.endswith('.sqlite3') or extended_sqlite,'extensão SQLite exige rollback compatível')
+                        require(stat.S_IMODE(i.st_mode)==0o600,'SQLite fora da fronteira privada')
                         # SQLite API opens via already verified parent fd;
                         # absence of sidecars and quiescence are required.
                         src=Path('/proc/self/fd')/str(parent)/name
@@ -140,7 +141,6 @@ def capture(source,target,identity,*,guard,max_bytes,derived_venv=None):
                                 and total+copied.st_size<=max_bytes,'cópia SQLite divergente')
                         total+=copied.st_size;sqlite_copies.add(path)
                     else:
-                        require(header!=b'SQLite format 3\x00','banco SQLite sem identificação')
                         os.lseek(fd,0,os.SEEK_SET);count=0
                         target_fd=os.open(name,WRITE,0o600,dir_fd=out)
                         with os.fdopen(target_fd,'wb') as output:
