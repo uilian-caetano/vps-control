@@ -27,6 +27,15 @@ class Tests(unittest.TestCase):
         out=io.BytesIO();result=write_snapshot(self.target,out,self.identity,guard=lambda:True,sqlite_copies=proof['sqlite_copies'])
         out.seek(0);self.assertEqual(verify_archive(out,self.identity),result)
         self.assertEqual(result['files'],2)
+    def test_extended_sqlite_capture_still_disabled(self):
+        for suffix in (".db",".sqlite"):
+            path=self.db.with_suffix(suffix)
+            path.write_bytes(self.db.read_bytes());path.chmod(0o600)
+            other=self.base/("target"+suffix);other.mkdir(mode=0o700)
+            with self.assertRaises(TransactionError):
+                capture(self.source,other,self.identity,guard=lambda:True,max_bytes=1024*1024)
+            self.assertEqual(path.read_bytes(),self.db.read_bytes())
+            path.unlink()
     def test_refuse_live_sidecar_and_unknown_scopes(self):
         (self.source/'data/demo.sqlite3-wal').write_bytes(b'fixture')
         with self.assertRaises(TransactionError):self.call()

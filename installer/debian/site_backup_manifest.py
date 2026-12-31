@@ -19,6 +19,21 @@ MAX_ARCHIVE=MAX_TOTAL+8*1024*1024
 SCOPES={'public','app','data'}
 HASH=re.compile(r'[a-f0-9]{64}\Z')
 NAME='manifest.json'
+SQLITE_HEADER=b'SQLite format 3\x00'
+SQLITE_SUFFIXES=('.sqlite3','.sqlite','.db')
+# Restore readers support all three suffixes before new capture is enabled.
+# Historical ordinary .db/.sqlite files remain ordinary unless their actual
+# header identifies SQLite.
+def sqlite_scope(path):
+    return path.startswith('data/') and path.endswith(SQLITE_SUFFIXES)
+
+def file_kind(path,header):
+    safe_path(path)
+    if header.startswith(SQLITE_HEADER):
+        require(sqlite_scope(path),'SQLite fora da fronteira privada ou extensão suportada')
+        return 'sqlite-copy'
+    require(not path.endswith('.sqlite3'),'SQLite exige cópia consistente')
+    return 'file'
 
 def safe_path(raw):
     require(isinstance(raw,str) and 1<=len(raw.encode('utf-8'))<=512 and '\\' not in raw
@@ -55,9 +70,10 @@ def manifest(identity,files,*,directories=None):
         require(type(row['size']) is int and 0<=row['size']<=MAX_FILE
                 and type(row['sha256']) is str and HASH.fullmatch(row['sha256']),'arquivo de backup inválido')
         require(row['kind'] in ('file','sqlite-copy'),'tipo de backup inválido')
-        if path.endswith('.sqlite3'):
-            require(path.startswith('data/') and row['kind']=='sqlite-copy','SQLite exige cópia consistente')
-        else:require(row['kind']=='file','cópia SQLite fora do escopo')
+        if row['kind']=='sqlite-copy':
+            require(sqlite_scope(path),'cópia SQLite fora do escopo')
+        elif path.endswith('.sqlite3'):
+            require(False,'SQLite exige cópia consistente')
         if identity['runtime']=='php':require(not path.startswith('app/'),'app Python fora do perfil')
         names.add(path);total+=row['size'];require(total<=MAX_TOTAL,'backup excede limite total')
     for name in names:
@@ -122,12 +138,15 @@ def verify_archive(source,expected_identity):
         require(set(entries)=={NAME}|{r['path'] for r in value['files']},'entradas de backup não correspondem ao manifesto')
         for row in value['files']:
             item=entries[row['path']];require(item.file_size==row['size'],'tamanho de backup divergente')
-            count=0;digest=hashlib.sha256()
+            count=0;digest=hashlib.sha256();header=b''
             with z.open(item) as stream:
                 while True:
                     data=stream.read(64*1024)
                     if not data:break
+                    if count==0:header=data[:16]
                     count+=len(data);require(count<=row['size'],'arquivo de backup excedeu manifesto')
                     digest.update(data)
             require(count==row['size'] and digest.hexdigest()==row['sha256'],'integridade do backup divergente')
+            require(file_kind(row['path'],header)==row['kind'] and (row['kind']!='sqlite-copy' or count>=100),
+                    'conteúdo SQLite sem prova de cópia')
         return {'files':len(value['files']),'total_bytes':value['total_bytes']}

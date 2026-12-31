@@ -7,7 +7,7 @@ and the canonical manifest digest must match the authenticated archive.
 """
 import hashlib,json,os,re,stat
 from pathlib import Path
-from site_backup_manifest import MAX_FILES,MAX_FILE,MAX_TOTAL,MAX_MANIFEST,safe_path,manifest
+from site_backup_manifest import MAX_FILES,MAX_FILE,MAX_TOTAL,MAX_MANIFEST,safe_path,manifest,file_kind
 from site_backup_writer import same
 from site_backup_restore_stage import owned_dir
 from site_hosting_transaction import require
@@ -62,13 +62,14 @@ def materialize(source,target,identity,expected,*,guard,max_bytes,source_inode,t
                 fd=os.open(name,READ,dir_fd=pa)
                 try:
                     require(same(info,os.fstat(fd)),"arquivo de origem mudou")
-                    out=os.open(name,WRITE,0o600,dir_fd=pb);count=0;h=hashlib.sha256();kind="sqlite-copy" if relative.endswith(".sqlite3") else "file"
+                    header=os.read(fd,16);os.lseek(fd,0,os.SEEK_SET);kind=file_kind(relative,header)
+                    out=os.open(name,WRITE,0o600,dir_fd=pb);count=0;h=hashlib.sha256()
                     with os.fdopen(out,"wb") as stream:
                         while True:
                             require(guard() is True,"prova de materialização perdida")
                             chunk=os.read(fd,65536)
                             if not chunk:break
-                            if count==0:require(chunk.startswith(b"SQLite format 3\x00")== (kind=="sqlite-copy"),"SQLite divergente")
+                            if count==0:require(file_kind(relative,chunk[:16])==kind,"SQLite divergente")
                             count+=len(chunk);require(count<=info.st_size,"origem de materialização mudou")
                             h.update(chunk);stream.write(chunk)
                         stream.flush();os.fsync(stream.fileno())

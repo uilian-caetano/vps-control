@@ -2,7 +2,7 @@
 import hashlib,json,os,pwd,stat,sys
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parent))
-from site_backup_manifest import MAX_FILES,MAX_FILE,MAX_MANIFEST,MAX_TOTAL,safe_path,manifest
+from site_backup_manifest import MAX_FILES,MAX_FILE,MAX_MANIFEST,MAX_TOTAL,safe_path,manifest,file_kind
 from site_backup_writer import same
 from site_backup_stream_worker import validate,gate
 from site_backup_restore_materialize import DIR,READ
@@ -49,14 +49,14 @@ def verify(root,identity,receipt,scopes,*,guard,live_inode,site_gid,www_gid):
                         and len(rows)<MAX_FILES and total+node.st_size<=receipt["total_bytes"]<=MAX_TOTAL,
                         "arquivo restaurado inseguro")
                 fd=os.open(name,READ,dir_fd=parent);h=hashlib.sha256();count=0
-                kind="sqlite-copy" if rel.endswith(".sqlite3") else "file"
                 try:
                     require(same(node,os.fstat(fd)),"arquivo restaurado mudou")
+                    header=os.read(fd,16);os.lseek(fd,0,os.SEEK_SET);kind=file_kind(rel,header)
                     while True:
                         require(guard() is True,"fronteira restaurada perdeu prova")
                         chunk=os.read(fd,65536)
                         if not chunk:break
-                        if count==0:require(chunk.startswith(b"SQLite format 3\x00")==(kind=="sqlite-copy"),"SQLite restaurado divergente")
+                        if count==0:require(file_kind(rel,chunk[:16])==kind,"SQLite restaurado divergente")
                         count+=len(chunk);require(count<=node.st_size,"arquivo restaurado mudou");h.update(chunk)
                     require(count==node.st_size and same(node,os.fstat(fd)),"arquivo restaurado mudou")
                 finally:os.close(fd)
