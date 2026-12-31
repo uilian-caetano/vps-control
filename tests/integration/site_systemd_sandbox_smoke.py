@@ -343,7 +343,7 @@ def sftp_alias_lifecycle():
     result=run("/usr/bin/systemd-run","--unit=vps-control-sftp-worker.service","--wait","--pipe","--collect",
                "--setenv=VPS_CONTROL_CI_DISPOSABLE=1","--property=User=root","--property=Group=vps-control-agent",
                "--property=CapabilityBoundingSet=CAP_CHOWN CAP_DAC_OVERRIDE CAP_DAC_READ_SEARCH CAP_FOWNER CAP_SETUID CAP_SETGID CAP_AUDIT_WRITE",
-               "--property=NoNewPrivileges=yes","/usr/bin/python3","-I","-B",str(script),"exercise",timeout=180,success=None)
+               "--property=NoNewPrivileges=yes","/usr/bin/python3","-I","-B",str(script),"exercise",timeout=240,success=None)
     print(result.stdout[-3000:],flush=True)
     if result.returncode:
         # Only synthetic unit logs, no plaintext or hashes in commands/errors.

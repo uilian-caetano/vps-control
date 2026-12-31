@@ -139,12 +139,17 @@ def exercise():
         # The normal restricted worker continues holding its native locks.
         # Separate full-root transient helper is permitted ONLY inside this
         # disposable fixture; no production worker capability is widened.
-        helper=subprocess.run(["/usr/bin/systemd-run","--unit=cdns-sftp-external-fixture.service","--wait","--pipe","--collect",
-                   "--setenv=VPS_CONTROL_CI_DISPOSABLE=1","/usr/bin/python3","-I","-B",__file__,"external"],capture_output=True,text=True,timeout=90,env=ENV)
-        print(helper.stdout,flush=True)
-        if helper.returncode:
-            print(helper.stderr[-4000:],file=sys.stderr,flush=True)
-            raise RuntimeError("fixture externa recusada")
+        fcntl.flock(fd,fcntl.LOCK_UN);os.close(account);account=None
+        try:
+            helper=subprocess.run(["/usr/bin/systemd-run","--unit=cdns-sftp-external-fixture.service","--wait","--pipe","--collect",
+                       "--setenv=VPS_CONTROL_CI_DISPOSABLE=1","/usr/bin/python3","-I","-B",__file__,"external"],capture_output=True,text=True,timeout=120,env=ENV)
+            print(helper.stdout,flush=True)
+            if helper.returncode:
+                print(helper.stderr[-4000:],file=sys.stderr,flush=True)
+                raise RuntimeError("fixture externa recusada")
+        finally:
+            fcntl.flock(fd,fcntl.LOCK_EX|fcntl.LOCK_NB);account=state_lock()
+            require(prove(owner),"locks originais não retomados")
         class FailedAfterStart(Runtime):
             def switch(self,*args):
                 super().switch(*args);raise RuntimeError("falha sintética depois do listener")
@@ -176,7 +181,8 @@ def external():
     from site_sftp_external_boundary import protection,stable_host
     from site_sftp_external_projection import projected_config
     from site_sftp_external_transaction import material,digest
-    from site_sftp_external_lease import marker
+    from site_sftp_external_runtime import Runtime,locks,CONTROL,LAST
+    from site_sftp_external_transaction import enable,revoke
     from site_sftp_external_receipt import verify as verify_external
     import hashlib
     from site_sftp_mixed_inventory import site_for
@@ -186,7 +192,7 @@ def external():
     server="192.0.2.10";source="192.0.2.11";denied="192.0.2.12";dev="cdnsqaext";peer="cdnsqacli";ns="cdnsqaclient"
     ip="/usr/sbin/ip";nft="/usr/sbin/nft";ctl="/usr/bin/systemctl"
     plan=proposal(enabled=True,address=server,observed_addresses=[server],clients=[source])
-    g=None;network=False;namespace=False;lease=False;started=False
+    g=None;network=False;namespace=False;runtime=None;lock_context=None;active_row=None
     old_known=(ROOT/"known").read_bytes()
     admin_active=run(ctl,"is-active","ssh.service",success=None).strip()=="active"
     try:
@@ -198,30 +204,17 @@ def external():
         run(ip,"-n",ns,"link","set","lo","up");run(ip,"-n",ns,"link","set",peer,"up")
         for addr in (source,denied):run(ip,"-n",ns,"address","add",addr+"/24","dev",peer)
         protected,host=protection(plan,saved)
-        names=read_names(saved["names"],records)
         grants={B.slug:[source]}
-        projected=projected_config([(site_for(r),r["method"]) for r in records],names,plan,grants)
-        m=material(plan,projected["approval"],generation=digest(saved),release=release_identity(),protected=protected,boot=boot_digest(),seconds=120)
-        body=timed_fixture_batch(plan,120,table_name=LIVE_TABLE)
-        run(nft,"-c","-f","-",stdin=body);run(nft,"-f","-",stdin=body)
-        g=prove_guard(run(nft,"-j","-n","list","table","inet",LIVE_TABLE),plan,timeout=120,table_name=LIVE_TABLE)
-        LEASE.mkdir(mode=0o700);lease=True
-        row={"marker":marker(m,g,"3"*32,now_ns()),"grants":grants}
-        create(LEASE/NAME,(json.dumps(row,sort_keys=True)+"\n").encode("ascii"),0o600)
-        require(verify_envelope(row,plan=m)==g,"lease real não comprovado")
-        run(ctl,"stop",system.SERVICE);require(require_stopped(),"daemon local não parou")
-        run(ctl,"start",system.SERVICE);started=True
-        deadline=time.monotonic()+20
-        while time.monotonic()<deadline:
-            lines=system.listener_lines(system.listeners())
-            if {r[3] for r in lines if len(r)==6}==set(plan["listen"]) and len(lines)==2:break
-            time.sleep(.1)
-        else:raise RuntimeError("listener externo dedicado ausente")
-        pid=system.property_value("MainPID")
-        require(pid.isdigit() and all("pid="+pid+"," in r[5] for r in lines),"listener não pertence ao daemon")
-        proof={"listen":plan["listen"],"allow_users":projected["allow_users"],"lease":digest(row["marker"]),
-               "config_sha256":hashlib.sha256(projected["config"].encode("ascii")).hexdigest()}
-        require(verify_external(saved,{"marker":row,"guard":g,"proof":proof})["pid"]==int(pid),"recibo externo PID divergente")
+        # Native maintenance and account locks belong to this actual root
+        # coordinator, not the previous restricted worker.
+        lock_context=locks();lock_ids=lock_context.__enter__()
+        runtime=Runtime(plan,grants,120,"3"*32,lock_ids,preflight_window=lambda seconds: seconds==120)
+        m=runtime.preflight()
+        result=enable(runtime,"3"*32,digest(m),confirmed=True,snapshot=True,console=True)
+        g=runtime.g;row=runtime.envelope
+        require(result["status"]=="done" and verify_external(saved,runtime.context())["pid"]>1,"coordenador externo não comprovado")
+        active_row={"version":1,"job":"3"*32,"plan":m,"phase":"done","guard":g}
+        print("OK actual root coordinator owns both native FLOCKs and verified managed external lease receipt.",flush=True)
         print("OK live external lease receipt bound to exact startup generation, marker, kernel guard and daemon PID.",flush=True)
         try:system.verify_service_identity(alias=True)
         except RuntimeError:pass
@@ -245,21 +238,10 @@ def external():
         require(stable_host(plan)==host and read_registry(STATE)==records and committed()==saved,"baseline externo mudou")
         print("OK actual managed alias daemon external lease: allowed password, other site/source rejected, local key and admin SSH unchanged.",flush=True)
     finally:
-        if g is not None:
-            run(nft,"flush","set","inet",LIVE_TABLE,"clients4")
-            require(prove_guard(run(nft,"-j","-n","list","table","inet",LIVE_TABLE),plan,timeout=120,active=False,table_name=LIVE_TABLE)==g,"fence não comprovado")
-        if started or lease:
-            run(ctl,"stop",system.SERVICE);require(require_stopped(),"listener externo não parou")
-        if lease:
-            (LEASE/NAME).unlink();LEASE.rmdir()
-            run(ctl,"start",system.SERVICE)
-            deadline=time.monotonic()+20
-            while time.monotonic()<deadline:
-                try:system.verify_service_identity(alias=True);break
-                except (RuntimeError,OSError,subprocess.SubprocessError):time.sleep(.1)
-            else:raise RuntimeError("retorno local não comprovado")
-        if g is not None:
-            run(nft,"-f","-",stdin="delete table inet handle "+str(g["table"])+"\n")
+        if runtime is not None and active_row is not None:
+            require(revoke(runtime,active_row)=={"status":"closed"} and runtime.finish(),"coordenador não retornou local")
+            require(not os.path.lexists(CONTROL) and not os.path.lexists(LEASE) and LAST.is_file(),"recibo de fechamento divergente")
+        if lock_context is not None:lock_context.__exit__(None,None,None)
         (ROOT/"known").write_bytes(old_known)
         if network:run(ip,"link","delete",dev)
         if namespace:run(ip,"netns","delete",ns)

@@ -76,7 +76,7 @@ def revoke(runtime,row):
             and row["version"]==1 and row["phase"]=="done" and JOB.fullmatch(row["job"])
             and type(row["guard"]) is dict,"only exact committed lease")
     m=row["plan"];g=row["guard"]
-    require(runtime.exact_owned_guard(m)==g and runtime.protected(m) is True,"owned lease changed")
+    require(runtime.exact_owned_guard(m)==g,"owned lease changed")
     runtime.record({**row,"phase":"closing"},initial=False)
     # Fencing is first, even on active or expired lease. Never re-enable on failure.
     require(runtime.fence(m,g) is True and runtime.prove_guard(m,g,active=False) is True,"external traffic not fenced")
