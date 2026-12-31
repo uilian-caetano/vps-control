@@ -5,6 +5,7 @@ export PATH=/usr/sbin:/usr/bin:/sbin:/bin
 umask 022
 cd -- "$(dirname -- "$0")"
 ROOT="$PWD"
+. "$ROOT/installer/debian/install_state.sh"
 CONF=/etc/vps-control-lite
 APP=/opt/vps-control-lite
 WEB=vps-control-lite-web.service
@@ -56,25 +57,15 @@ doctor() {
     return "$bad"
 }
 qa_status() {
-    local managed=0 legacy=0 partial=0
     printf 'VPS Control %s · build %s\n' "$(cat VERSION)" "$(cat BUILD)"
     if [ -r REVISION ]; then printf 'Commit do pacote: %s\n' "$(cat REVISION)"; fi
-    if [ -f /etc/vps-control-panel/release.json ]; then managed=1; fi
-    for p in /etc/vps-control-lite /opt/vps-control-lite; do
-        if [ -e "$p" ] || [ -L "$p" ]; then legacy=1; fi
-    done
-    for p in /etc/vps-control-panel /opt/vps-control-panel /var/lib/vps-control-panel /etc/vps-control /opt/vps-control /var/lib/vps-control /var/lib/vps-control-agent-installer /run/vps-control; do
-        if [ -e "$p" ] || [ -L "$p" ]; then partial=1; fi
-    done
-    if [ "$managed" = 1 ]; then
-        echo 'Instalação gerenciada detectada. Execute --doctor; atualização de agente/unidades exige revisão separada.'
-    elif [ "$legacy" = 1 ]; then
-        echo 'Instalação Lite anterior detectada. Preserve dados e snapshot; não execute --setup.'
-    elif [ "$partial" = 1 ]; then
-        echo 'Instalação parcial ou agente existente. Preserve dados; não execute --setup.'
-    else
-        echo 'Sem caminhos conhecidos de instalação. Confira preflight, serviços e snapshot antes de --setup.'
-    fi
+    case "$(vps_install_state /)" in
+        managed) echo 'Instalação gerenciada detectada. Execute --doctor; atualização de agente/unidades exige revisão separada.';;
+        legacy) echo 'Instalação Lite anterior detectada. Preserve dados e snapshot; não execute --setup.';;
+        partial) echo 'Instalação parcial, agente ou vestígio de hospedagem detectado. Preserve dados; não execute --setup/--prepare.';;
+        clean) echo 'Sem caminhos conhecidos de instalação. Confira preflight, serviços e snapshot antes de --setup.';;
+        *) die 'Estado de instalação inconclusivo.';;
+    esac
     if command -v free >/dev/null; then free -h; else grep -E '^(MemTotal|MemAvailable|SwapTotal|SwapFree):' /proc/meminfo; fi
     df -h /
     if command -v ss >/dev/null; then ss -H -lnt; fi
@@ -84,10 +75,7 @@ setup() {
     root_only
     [ -t 0 ] && [ -t 1 ] || die 'Use o console administrativo interativo.'
     [ -f vendor/autoload.php ] || die 'Use o pacote revisado com dependências Composer.'
-    for p in /etc/vps-control-panel /opt/vps-control-panel /var/lib/vps-control-panel \
-             /etc/vps-control-lite /opt/vps-control-lite /opt/vps-control /var/lib/vps-control; do
-        [ ! -e "$p" ] && [ ! -L "$p" ] || die 'Instalação anterior ou parcial; execute --qa-status.'
-    done
+    vps_require_fresh / || die "A instalação não está limpa."
     sh installer/debian/preflight.sh --inspect
     echo 'Preparação da base é uma operação separada. A seleção de opcionais ocorre no menu seguinte.'
     /bin/bash ./install.sh --prepare
@@ -101,6 +89,7 @@ case ${1:-} in
     root_only
     exec 9>>/run/vps-control-install.lock
     flock -n 9 || die "Outra instalação em andamento."
+    vps_require_fresh / || die "A instalação não está limpa."
     exec /usr/bin/python3 -I -B installer/debian/prepare_host.py;;
   --check)
     if ! command -v php8.4 >/dev/null; then

@@ -10,7 +10,7 @@ Obtenha o artefato vps-control-qa-* da suíte Testes da base da Fase 02 do commi
 
     bash install.sh --qa-status
 
-Se existir painel anterior, use --doctor para diagnóstico e preserve os dados. A instalação gerenciada utiliza o atualizador QA com revisão exata e rollback de código; não use o setup como migração completa. Se houver instalação parcial ou Lite antiga, preserve snapshot e inventário e utilize uma VM/VPS Debian 13 limpa separada para testar esta entrega. Não apague instalação anterior.
+Se existir painel anterior, use --doctor para diagnóstico e preserve os dados. Se restarem diretórios de sites/backups, contas do produto, unidades independentes, links quebrados ou configuração de hospedagem, a preparação limpa será recusada mesmo sem manifesto do painel. A instalação gerenciada utiliza o atualizador QA com revisão exata e rollback de código; não use o setup como migração completa. Se houver instalação parcial ou Lite antiga, preserve snapshot e inventário e utilize uma VM/VPS Debian 13 limpa separada para testar esta entrega. Não apague instalação anterior.
 
 ## Instalação limpa, somente com autorização e snapshot
 
@@ -31,14 +31,30 @@ A interface é distribuída por Visão geral, Sites, Domínios e DNS, Arquivos/S
 - **Perfil 1 GB:** use Essencial (modo 2), SQLite e um domínio principal; novos domínios, subdomínios e runtimes passam pela trava de memória real. MariaDB requer pelo menos 1800 MiB de RAM total. Não instale opcionais incompatíveis.
 - **Painel:** login por senha e TOTP, sessão protegida, métricas e alertas. A instalação limpa inicia HTTPS administrativo em loopback. O acesso público de QA em 8443 que foi validado na VPS de testes é uma configuração separada; não é automaticamente exposto pelo instalador.
 - **Sites:** contas, pastas e runtimes isolados; cadastro de PHP/HTML com publicação HTTP/TLS e zona Cloudflare configurada. Certificados dependem de DNS propagado e disponibilidade do ACME. Prefira tokens restritos por zona, cadastrados pelo painel. Python WSGI/ASGI requer preparar e homologar dependências antes do cadastro; não remover proteção se o plano APT for recusado.
-- **Arquivos e bancos:** SQLite está disponível no perfil leve, com operações web limitadas. SFTP permite chave ou senha de pelo menos dez caracteres, inclusive nome curto quando as releases e o estado estiverem compatíveis, mas fica restrito a loopback 127.0.0.1:2222 até implantação externa revisada. Não confundir com FTP sem criptografia nem SSH administrativo. MariaDB e Redis exigem homologação e capacidade própria.
+- **Arquivos e bancos:** SQLite está disponível no perfil leve, com operações web limitadas. SFTP permite chave ou senha de pelo menos dez caracteres, inclusive nome curto quando as releases e o estado estiverem compatíveis, mas permanece restrito a loopback 127.0.0.1:2222 por padrão. A liberação externa temporária, com endereço/origem específicos e fechamento automático, foi homologada em QA real e não constitui acesso permanente; exige plano, snapshot/console e autorização específica. Não confundir com FTP sem criptografia nem SSH administrativo. MariaDB e Redis exigem homologação e capacidade própria.
 - **Backups:** cópia diária criptografada do SQLite administrativo. Backup e restauração de sites PHP/SQLite aprovados em ambiente descartável, incluindo manutenção de site ativo, retomada e preservação dos originais. Na nova instalação é necessária preparação de armazenamento e criação de chave do site com snapshot/confirmação; não confundir plano de leitura com execução.
-- **Logs:** registros PHP/Python privados, fora do conteúdo público; sites existentes podem precisar de ativação controlada. Não são auditoria universal de todas as consultas SQL, apenas erros que o runtime ou aplicação registram.
+- **Logs:** registros PHP/Python privados, fora do conteúdo público; sites existentes podem precisar de ativação controlada. Não são auditoria universal de todas as consultas SQL, apenas erros que o runtime ou aplicação registram. A aba SFTP permite preparar as pastas privadas e gerar cópias de banco SQLite e logs somente para leitura, quando a conta SFTP já estiver autorizada. Veja o fluxo logo abaixo.
 - **Segurança:** firewall possui diagnóstico real de leitura; bloqueio/desbloqueio de IPs foi testado em laboratório, mas a alteração real de regras e sua exposição na interface não estão homologadas. Não usar como firewall integral.
+
+## Banco e logs privados por site (build 320+)
+
+No site PHP, a pasta pública permanece `public/`; a aplicação pode guardar SQLite em `data/` e logs em `log/`, ambas irmãs de `public/` e fora da raiz HTTP. No painel **Sites → SFTP → Banco e logs privados**, selecione apenas o site autorizado e confirme **Preparar / atualizar cópias**. Em uma conta inicialmente vazia, o botão prepara os diretórios privados (0700), um `application.log` vazio (0600) e a projeção para download. Não cria automaticamente um banco SQLite.
+
+No PHP, a partir do arquivo de entrada situado em `public/`, use caminhos como:
+
+```php
+umask(0077);
+$pdo = new PDO('sqlite:' . __DIR__ . '/../data/app.sqlite3');
+error_log('Evento da aplicação' . PHP_EOL, 3, __DIR__ . '/../log/application.log');
+```
+
+Use nomes simples e extensões `.sqlite3`, `.sqlite` ou `.db`. O SQLite em uso continua na pasta real; não o edite pelo FileZilla. A transferência mostra `/private/data` e `/private/logs` com cópias somente leitura, atualizadas sob demanda, não um espelho ao vivo. Os registros admitidos são restritos ao próprio site e aos últimos 64 KiB por arquivo. O log de erros PHP pode exigir ativação controlada na aba Logs. **Retirar cópias** remove somente a área derivada; revogar SFTP também a retira, preservando originais.
+
+O fluxo depende do worker SFTP previamente homologado e instalado; em uma instalação existente que ainda tenha o modelo antigo do worker, a build 319+ inclui uma correção administrativa estrita, não automática: apenas após homologação e aprovação, o instalador independente permite ajustar o UID padrão do worker. Não edite unidades systemd manualmente nem abra portas para contornar recusas.
 
 ## Ainda não disponível integralmente
 
-Não trate como simples verificações manuais: exposição SFTP externa, backup remoto/off-site, captura de aplicação Python ativa, administração integral de firewall, MySQL nativo, gerenciamento completo SQL, RBAC por projeto, Cron Jobs, migração, e-mail, Telegram e atualização com assinatura de release independente. A atualização QA já usa revisão exata GitHub, aprovação CI e verificação SHA-256; isso não é assinatura de origem própria. Não habilitar atualização QA em produção.
+Não trate como simples verificações manuais: exposição SFTP externa permanente ou política de uso regular, backup remoto/off-site, captura de aplicação Python ativa, administração integral de firewall, MySQL nativo, gerenciamento completo SQL, RBAC por projeto, Cron Jobs, migração, e-mail, Telegram e atualização com assinatura de release independente. A atualização QA já usa revisão exata GitHub, aprovação CI e verificação SHA-256; isso não é assinatura de origem própria. Não habilitar atualização QA em produção.
 
 ## Homologação
 

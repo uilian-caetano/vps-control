@@ -3,6 +3,7 @@ set -eu
 
 LC_ALL=C
 export LC_ALL
+. "$(dirname -- "$0")/install_state.sh"
 
 usage() {
     printf '%s\n' 'Uso: sh installer/debian/preflight.sh [--inspect | --dry-run]'
@@ -149,10 +150,8 @@ fi
 check_storage
 check_ports
 
-if [ -e /etc/vps-control ] || [ -L /etc/vps-control ] ||
-    [ -e /opt/vps-control ] || [ -L /opt/vps-control ] ||
-    [ -e /var/lib/vps-control ] || [ -L /var/lib/vps-control ]; then
-    block 'Foram encontrados caminhos de uma instalação anterior; revise o estado antes de continuar.'
+if ! vps_require_fresh /; then
+    block 'Foram encontrados caminhos de instalação ou hospedagem anteriores; revise antes de continuar.'
 fi
 
 if timeout 5s getent ahosts deb.debian.org >/dev/null 2>&1; then

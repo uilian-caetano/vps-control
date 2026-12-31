@@ -5,6 +5,7 @@ export PATH=/usr/sbin:/usr/bin:/sbin:/bin
 export LC_ALL=C
 umask 077
 cd -- "$(dirname -- "$0")"
+. "$PWD/installer/debian/install_state.sh"
 die() { printf 'ERRO: %s\n' "$*" >&2; exit 1; }
 usage() {
     printf '%s\n' 'VPS Control — instalação via Git (QA)' \
@@ -23,11 +24,7 @@ esac
 [ "$#" = 1 ] || die "Argumentos inválidos."
 [ "$(id -u)" = 0 ] || die "Execute com sudo ou no console root."
 [ -t 0 ] && [ -t 1 ] || die "Use um terminal interativo."
-for path in /etc/vps-control-panel /opt/vps-control-panel /var/lib/vps-control-panel \
-            /etc/vps-control-lite /opt/vps-control-lite /etc/vps-control /opt/vps-control \
-            /var/lib/vps-control /var/lib/vps-control-agent-installer /run/vps-control; do
-    [ ! -e "$path" ] && [ ! -L "$path" ] || die "Instalação anterior ou parcial detectada em $path. Use --check; não sobrescreva."
-done
+vps_require_fresh / || die "A instalação não está limpa."
 sh installer/debian/preflight.sh --inspect
 [ "$(cat /proc/1/comm)" = systemd ] || die "Requer systemd como PID 1."
 command -v git >/dev/null || die "Git indisponível."
@@ -50,6 +47,7 @@ read -r -p 'Digite PREPARAR para confirmar: ' answer
 # Separate lock: setup takes its own installation locks later.
 exec 8>>/run/lock/vps-control-git-bootstrap.lock
 flock -n 8 || die "Outra preparação via Git está em andamento."
+vps_require_fresh / || die "O estado da instalação mudou."
 work=$(mktemp -d /var/backups/vps-control-git.XXXXXXXX)
 printf 'Área privada de pacote e diagnóstico: %s\n' "$work"
 trap 'printf "Operação interrompida. Preserve %s e verifique o estado antes de repetir.\n" "$work" >&2' ERR
@@ -67,6 +65,7 @@ read -r -p 'Confirma instalar as ferramentas listadas? Digite SIM: ' answer
 [ "$answer" = SIM ] || die "Cancelado."
 apt-get "${apt[@]}" -s install "${packages[@]}" > "$work/apt-plan-recheck.txt"
 cmp -s "$work/apt-plan.txt" "$work/apt-plan-recheck.txt" || die "Plano APT mudou."
+vps_require_fresh / || die "O estado da instalação mudou antes do APT."
 apt-get --no-remove --no-upgrade --no-install-recommends -y install "${packages[@]}" 2>&1 | tee "$work/apt-tools.log"
 [ "$(git rev-parse --verify HEAD)" = "$revision" ] || die "Commit mudou."
 [ -z "$(git status --porcelain --untracked-files=no)" ] || die "Checkout mudou."

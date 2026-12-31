@@ -99,6 +99,7 @@ def main():
     print("Recuperação dos pacotes pelo snapshot do provedor. Nenhum painel será ativado nesta operação.")
     require(input("Com snapshot disponível, digite PREPARAR para continuar: ") == "PREPARAR", "cancelado")
     require(plan() == planned, "plano APT mudou")
+    subprocess.run(["/bin/sh", "-c", '. "$1"; vps_require_fresh /', "fresh", str(source / "install_state.sh")], check=True, env=ENV)
     backup = Path(tempfile.mkdtemp(prefix="vps-control-prep-", dir="/var/backups"))
     print("Registro privado", backup, flush=True)
     (backup / "plan.json").write_text(json.dumps(planned))

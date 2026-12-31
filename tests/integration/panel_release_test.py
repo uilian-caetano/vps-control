@@ -41,7 +41,7 @@ class Maintenance(unittest.TestCase):
                      "vendor/autoload.php", "installer/debian/install_panel_dev.py",
                      "installer/debian/panel_release.py", "agent/src/collect_metrics.py",
                      "agent/src/metrics_history.py", "agent/src/local_health.py", "agent/src/python_worker.py",
-                     "agent/src/component_worker.py", "installer/debian/prepare_host.py",
+                     "agent/src/component_worker.py", "installer/debian/prepare_host.py", "installer/debian/preflight.sh", "installer/debian/install_state.sh",
                      "agent/src/site_data_worker.py", "agent/src/hosting_worker.py", "agent/src/hosting_dispatch.py", "agent/src/active_backup_dispatch.py", "agent/src/hosting_request_receipt.py", "agent/src/site_backup_worker.py", "agent/src/server.py", "installer/debian/site_files.py", "installer/debian/site_log_scope.py", "installer/debian/site_log_cli.py", "installer/debian/site_log_maintenance.py", "installer/debian/site_python_log_projection.py", "installer/debian/site_log_migration.py", "installer/debian/site_log_migration_runtime.py", "installer/templates/vps-control-site-log-worker.service", "installer/templates/vps-control-site-log-worker.timer", "installer/debian/site_sqlite.py",
              "installer/templates/vps-control-hosting-worker.service", "installer/templates/vps-control-hosting-worker.timer",
              "installer/templates/vps-control-site-data-worker.service",

@@ -1,6 +1,6 @@
 # Instalar VPS Control via Git — guia para iniciantes
 
-Entrega experimental 0.4.0-alpha.1, build 000073. Use apenas Debian 13 de testes, a partir de 1 GB RAM (piso detectado 900 MiB) e espaço suficiente. Não utilize aplicações ou dados de produção. Tenha snapshot recuperável. Nenhuma alteração de DNS será realizada.
+Entrega experimental QA; confira sempre VERSION, BUILD e REVISION do pacote da revisão aprovada. Use apenas Debian 13 de testes, a partir de 1 GB RAM (piso detectado 900 MiB) e espaço suficiente. Não utilize aplicações ou dados de produção. Tenha snapshot recuperável. Nenhuma alteração de DNS será realizada.
 
 ## 1. Conectar ao servidor
 
@@ -22,11 +22,11 @@ Confira o commit no GitHub e os resultados do CI desse commit. Para reproduzir u
 
     bash install-from-git.sh --check
 
-Este comando não instala nada. Se houver instalação anterior, não prossiga para o setup. Use o diagnóstico:
+Este comando não instala nada. Se houver instalação anterior ou parcial, **não** prossiga para o setup. A inspeção comum também reconhece vestígios específicos do produto, como árvores de sites, arquivos de backup, contas, unidades e configurações de hospedagem, inclusive links quebrados. Nenhum deles é apagado. Use o diagnóstico:
 
     sudo bash install-from-git.sh --doctor
 
-Preserve dados, configuração, snapshot e saída de diagnóstico. A atualização entre versões com unidades ou agente diferentes não é implementada integralmente; não tente reinstalar sobre a anterior.
+Preserve dados, configuração, snapshot e saída de diagnóstico. A atualização entre versões depende do manifesto, compatibilidade dos componentes e do procedimento QA; não tente reinstalar sobre a anterior. Uma instalação interrompida após preparar o agente exige revisão antes de usar o menu do mesmo pacote. Não confunda retomar a instalação do painel com repetir a preparação da base.
 
 ## 4. Instalar em Debian limpo
 
@@ -45,6 +45,10 @@ Crie a senha administrativa quando solicitada. O usuário inicial é admin-vps. 
 O painel usa HTTPS local em 127.0.0.1:18443. No cliente SSH, configure encaminhamento local 18443 para 127.0.0.1:18443 no servidor, restrito ao loopback do computador. Mantenha SSH conectado e acesse https://127.0.0.1:18443/ no navegador. O certificado utiliza uma CA local: obtenha apenas /etc/vps-control-panel/tls/ca.crt pelo canal SSH verificado e confira sua origem antes de confiar nela. Nunca desative a validação TLS nem copie chaves privadas. Configure TOTP e preserve códigos de recuperação offline. Não abra 18443 no firewall ou proxy.
 
 ## 6. Em caso de erro
+
+Se o setup recusar um vestígio de instalação, não remova arquivos, contas ou unidades para forçar o instalador. Preserve o snapshot e escolha instalação em VM descartável limpa ou diagnóstico/recuperação da instalação existente.
+
+### Exemplos históricos (não são instruções para a build atual)
 
 Se a build 000072 criou o administrador, publicou `/etc/vps-control-panel/release.json` e parou ao ativar `vps-control-backups.service`, não repita setup nem recrie o administrador. Após revisar e verificar o CI da build 000073, gere um novo pacote a partir do Git (script `installer/debian/package.sh` com Composer e configuração isolada) e use `bash install.sh --update` dentro do pacote extraído. A manutenção preserva dados e configurações e verifica a ativação do backup. Mantenha snapshot recuperável, não modifique a chave original e não desabilite o backup. Se o manifesto estiver ausente, interrompa e diagnostique.
 

@@ -17,6 +17,8 @@ on:
       - "installer/debian/package.sh"
       - "installer/debian/panel_release.py"
       - "installer/debian/prepare_host.py"
+      - "installer/debian/install_state.sh"
+      - "installer/debian/preflight.sh"
       - "installer/debian/install_components.py"
       - "update.sh"
       - "src/**"
@@ -43,6 +45,8 @@ on:
       - "installer/debian/package.sh"
       - "installer/debian/panel_release.py"
       - "installer/debian/prepare_host.py"
+      - "installer/debian/install_state.sh"
+      - "installer/debian/preflight.sh"
       - "installer/debian/install_components.py"
       - "update.sh"
       - "src/**"
@@ -89,6 +93,9 @@ jobs:
           python3 -I -B tests/integration/upgrade_074_smoke.py /tmp/legacy74 /tmp/review
           python3 -I -B tests/integration/python_activation_test.py
           python3 -I -B tests/installer/test_prepare_host.py
+          python3 -I -B tests/installer/test_install_state.py
+          test -f /tmp/review/installer/debian/install_state.sh
+          sh -n /tmp/review/installer/debian/install_state.sh
           python3 -I -B - <<'PY'
           import sys, tempfile
           from pathlib import Path

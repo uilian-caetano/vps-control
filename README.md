@@ -26,7 +26,7 @@ Se não estiver conectado como root, entre com `sudo -i` antes de clonar.
     cd vps-control
     bash install-from-git.sh --check
 
-O diagnóstico não instala nada. Para Debian limpo, após revisão do commit e snapshot, execute `sudo bash install-from-git.sh --install`. O fluxo prepara as ferramentas, empacota o código com dependências Composer e abre o instalador inteligente. Não execute em instalação anterior ou parcial.
+O diagnóstico não instala nada. Para Debian limpo, após revisão do commit e snapshot, execute `sudo bash install-from-git.sh --install`. O fluxo prepara as ferramentas, empacota o código com dependências Composer e abre o instalador inteligente. Não execute em instalação anterior ou parcial: o instalador também recusa vestígios de sites, backups, contas de serviço e unidades independentes.
 
 ## Pacote de desenvolvimento
 
@@ -49,7 +49,7 @@ A saída deve ser nova. SHA-256 detecta corrupção. Confira a origem do commit 
 - `--doctor` verifica painel e agente. `--repair` exige o pacote original. `--update` exige build superior e migrações idênticas. `--rollback` recupera o código anterior à última atualização compatível.
 - `--uninstall` retira o painel e suas unidades. Preserva agente, pacotes, configurações e dados. `--reinstall` valida e reativa a cópia preservada.
 
-A manutenção exige manifesto e pode interromper o painel. Atualizar o código não atualiza o agente nem adiciona unidades ausentes. Não use em produção.
+A manutenção exige manifesto e pode interromper o painel. A atualização manual de código não substitui a homologação do agente e das unidades independentes. O atualizador QA verifica CI, revisão e pacote, e pode atualizar o agente e unidades gerenciadas compatíveis; mantenha a revisão de dependências separada. Não use em produção.
 
 ## Recuperação do inventário
 
