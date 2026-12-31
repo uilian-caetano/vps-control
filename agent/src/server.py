@@ -360,6 +360,7 @@ DATA_ACTIONS = {
 }
 DATA_READS = {"list", "download", "tables", "rows","tail"}
 DATA_NAME = re.compile(r"[a-zA-Z][a-zA-Z0-9_-]{0,47}")
+DATA_SQLITE_READ_NAME = re.compile(r"[a-zA-Z][a-zA-Z0-9_-]{0,47}(?:\.(?:sqlite3|sqlite|db))?")
 DATA_PART = re.compile(r"[a-zA-Z0-9_][-a-zA-Z0-9_. ]{0,126}")
 
 
@@ -388,7 +389,8 @@ def validate_site_data(p):
         elif p["kind"]=="logs" and key=="name":
             if value not in {"php-error.log","python-error.log","application.log"}:return False
         elif key in ("name","backup"):
-            if not DATA_NAME.fullmatch(value):
+            pattern=DATA_SQLITE_READ_NAME if p["kind"]=="sqlite" and key=="name" and p["action"] in ("tables","rows") else DATA_NAME
+            if not pattern.fullmatch(value):
                 return False
         elif key == "table":
             if not 0 < len(value) <= 128 or "\0" in value:

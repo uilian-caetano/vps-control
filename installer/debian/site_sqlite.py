@@ -13,6 +13,7 @@ import time
 from urllib.parse import quote
 
 NAME = re.compile(r"[a-zA-Z][a-zA-Z0-9_-]{0,47}")
+READ_NAME = re.compile(r"[a-zA-Z][a-zA-Z0-9_-]{0,47}\.(?:sqlite3|sqlite|db)")
 MAX_BYTES = 64 * 1024 * 1024
 MAX_ROWS = 100
 
@@ -37,6 +38,18 @@ def private(path, create=False):
 def filename(directory, name):
     require(isinstance(name,str) and NAME.fullmatch(name),"nome inválido")
     return directory/(name+".sqlite3")
+
+
+def read_filename(directory,name):
+    """Read-only operations can target existing common SQLite extensions.
+
+    A bare name always means the original .sqlite3 file; never guess among
+    similarly named databases. Creation, backup and restore keep the existing
+    format contract.
+    """
+    if isinstance(name,str) and READ_NAME.fullmatch(name):
+        return directory/name
+    return filename(directory,name)
 
 
 def regular(path):
@@ -82,11 +95,21 @@ def create(directory,name):
 
 def listing(directory):
     rows=[]
-    for path in directory.glob("*.sqlite3"):
+    for path in directory.iterdir():
         try:
-            require(NAME.fullmatch(path.stem),"nome inválido")
+            require(READ_NAME.fullmatch(path.name),"nome inválido")
             regular(path)
-            rows.append({"name":path.stem,"bytes":path.stat().st_size})
+            # .db/.sqlite may belong to another database implementation.
+            # Inspect only the bounded file header as the site UID, without
+            # following aliases or opening a potentially blocking special file.
+            fd=os.open(path,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK|os.O_CLOEXEC)
+            try:
+                info=os.fstat(fd)
+                require(stat.S_ISREG(info.st_mode) and info.st_uid==os.geteuid()
+                        and info.st_nlink==1 and not info.st_mode&0o077
+                        and info.st_size<=MAX_BYTES and os.read(fd,16)==b"SQLite format 3\x00","banco inseguro ou inválido")
+                rows.append({"name":path.stem if path.suffix==".sqlite3" else path.name,"bytes":info.st_size})
+            finally:os.close(fd)
         except (OSError,ValueError):
             continue
         require(len(rows)<=100,"limite de bancos excedido")
@@ -153,6 +176,10 @@ def main():
     args=parser.parse_args()
     require(os.geteuid()==0 and _SLUG.fullmatch(args.slug),"site inválido ou execução sem root")
     require(args.action in ("list","tables","rows") or args.confirm,"confirmação obrigatória")
+    # Validate mutation names before preparing data/backups directories.
+    if args.action in ("create","backup","restore"):
+        filename(Path("."),args.name)
+        if args.action!="create":filename(Path("."),args.backup)
     lock=state_lock()
     record=read_manifest(manifest_path(args.slug))
     site=SiteSpec(args.slug,record["domain"],local=record["domain"].endswith(".test"))
@@ -168,7 +195,7 @@ def main():
     elif args.action=="create":
         create(directory,args.name)
     elif args.action in ("tables","rows"):
-        db=connection(filename(directory,args.name))
+        db=connection(read_filename(directory,args.name))
         try:
             print(json.dumps(tables(db) if args.action=="tables" else rows(db,args.table,args.offset,args.limit),
                              ensure_ascii=False))

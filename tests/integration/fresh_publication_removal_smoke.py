@@ -175,5 +175,29 @@ db.close()
     wait_page(DOMAIN,MARK.encode(),absent=True);wait_page(ALIAS,MARK.encode(),absent=True);wait_page(KEEP_DOMAIN,NEIGHBOR.encode())
     require(identity()==before,'identidade administrativa, chaves ou release alteradas')
     print('OK exact installed PHP site removal: wrong domain refused, alias/pool/socket retired, SQLite/log and original inode quarantined, neighbor/admin preserved; recovery bytes readable only by root.',flush=True)
+    # Existing application extensions are not interchangeable. The installed
+    # inspector must use exact names, with bare names still meaning .sqlite3.
+    code="""import os,sqlite3,sys
+from pathlib import Path
+p=Path(sys.argv[1]);os.umask(0o077)
+for suffix in ('db','sqlite'):
+ db=sqlite3.connect(p/('application.'+suffix))
+ db.execute('CREATE TABLE application(text)')
+ db.execute('INSERT INTO application VALUES (?)',('synthetic '+suffix,));db.commit();db.close()
+(p/'not-sqlite.db').write_text('not SQLite')
+"""
+    run('/usr/sbin/runuser','-u',neighbor.user,'--','/usr/bin/python3','-I','-B','-c',code,str(other/'data'))
+    query=('/usr/bin/python3','-I','-B',str(SCRIPTS/'site_sqlite.py'),KEEP)
+    rows=json.loads(run(*query,'list'))
+    require([r['name'] for r in rows]==['application','application.db','application.sqlite'],'catálogo SQLite divergente')
+    for name,marker,suffix in [('application',NEIGHBOR,'sqlite3'),('application.db','synthetic db','db'),
+                               ('application.sqlite','synthetic sqlite','sqlite'),('application.sqlite3',NEIGHBOR,'sqlite3')]:
+        path=other/('data/application.'+suffix);before=hashlib.sha256(path.read_bytes()).hexdigest()
+        require(json.loads(run(*query,'tables','--name',name))==['application'],'tabela SQLite indisponível')
+        require(json.loads(run(*query,'rows','--name',name,'--table','application'))['rows']==[[marker]],'consulta SQLite divergente')
+        require(hashlib.sha256(path.read_bytes()).hexdigest()==before,'consulta alterou banco')
+    run(*query,'create','--name','new.db','--confirm',ok=False)
+    require(not (other/'data/new.db').exists() and not (other/'data/new.db.sqlite3').exists(),'criação não homologada executada')
+    print('OK installed site-UID SQLite inspector: exact .db/.sqlite/.sqlite3, legacy stem, read-only and invalid mutations refused.',flush=True)
 
 if __name__=='__main__':main()

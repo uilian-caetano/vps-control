@@ -244,6 +244,14 @@ try {
     try {\VpsControl\SiteDataJobs::phpProfileParams($db,['slug'=>'fase4a','confirm'=>'no','workers'=>'1']);throw new RuntimeException('Perfil PHP não confirmado.');}catch(DomainException){}
     try {\VpsControl\SiteDataJobs::logEnableParams($db,['slug'=>'fase4a','confirm'=>'no']);throw new RuntimeException('Ativação não confirmada.');}catch(DomainException){}
     $db->exec("UPDATE sites SET state='reserved' WHERE slug='fase4a'");
+    foreach(['app','app.sqlite3','app.sqlite','app.db'] as $filename) {
+        $query=\VpsControl\SiteDataJobs::fromPost($db,['kind'=>'sqlite','action'=>'tables','slug'=>'fase4a','name'=>$filename,'offset'=>'0']);
+        ensure($query['name']===$filename&&\VpsControl\SiteDataJobs::readOnly($query),'Consulta SQLite válida recusada.');
+    }
+    foreach(['../app.db','app.db-wal','app.DB','path/app.sqlite'] as $badName) {
+        try {\VpsControl\SiteDataJobs::fromPost($db,['kind'=>'sqlite','action'=>'tables','slug'=>'fase4a','name'=>$badName,'offset'=>'0']);throw new RuntimeException('Caminho SQLite inseguro aceito.');}catch(DomainException){}
+    }
+    try {\VpsControl\SiteDataJobs::fromPost($db,['kind'=>'sqlite','action'=>'create','slug'=>'fase4a','name'=>'app.db']);throw new RuntimeException('Mutação com extensão não homologada aceita.');}catch(DomainException){}
     $log=\VpsControl\SiteDataJobs::fromPost($db,['kind'=>'logs','action'=>'tail','slug'=>'fase4a','name'=>'php-error.log']);
     ensure($log===['kind'=>'logs','action'=>'tail','slug'=>'fase4a','name'=>'php-error.log']&&\VpsControl\SiteDataJobs::readOnly($log),'Log privado sem leitura restrita.');
     try {\VpsControl\SiteDataJobs::fromPost($db,['kind'=>'logs','action'=>'tail','slug'=>'fase4a','name'=>'../data']);throw new RuntimeException('Log arbitrario aceito.');}catch(DomainException){}

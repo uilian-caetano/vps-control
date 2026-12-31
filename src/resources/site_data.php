@@ -50,6 +50,7 @@ function siteDataPanel(PDO $db,array $session,string $kind='files'): string
     $offset='<label>Começar no item <input type="number" name="offset" min="0" max="100000" value="0"></label>';
     $content='<label>Conteúdo <textarea name="content" maxlength="2048" rows="5"></textarea></label>';
     $dbName='<label>Nome do banco (sem extensão) <input name="name" maxlength="48" pattern="[a-zA-Z][a-zA-Z0-9_-]{0,47}" required></label>';
+    $dbReadName='<label>Banco para consulta (nome ou arquivo .sqlite3, .sqlite, .db) <input name="name" maxlength="56" pattern="[a-zA-Z][a-zA-Z0-9_\-]{0,47}(\.(sqlite3|sqlite|db))?" required placeholder="app.db"></label>';
     $backup='<label>Nome da cópia <input name="backup" maxlength="48" pattern="[a-zA-Z][a-zA-Z0-9_-]{0,47}" required></label>';
     if ($kind==='logs') {
         $phpSites='';
@@ -90,12 +91,12 @@ function siteDataPanel(PDO $db,array $session,string $kind='files'): string
     ]:[
         ['list','Listar bancos',$offset,false],
         ['create','Criar banco',$dbName,true],
-        ['tables','Listar tabelas',$dbName.$offset,false],
-        ['rows','Consultar registros',$dbName.'<label>Nome da tabela <input name="table" maxlength="128" required></label>'.$offset,false],
+        ['tables','Listar tabelas',$dbReadName.$offset,false],
+        ['rows','Consultar registros',$dbReadName.'<label>Nome da tabela <input name="table" maxlength="128" required></label>'.$offset,false],
         ['backup','Fazer backup',$dbName.$backup,true],
         ['restore','Restaurar em novo banco',$dbName.$backup,true],
     ];
-    $out='<h2 id="dados">'.$heading.'</h2><p class="muted">'.($kind==='files'?'Gerencie os arquivos do site selecionado. Informe index.php, pasta/arquivo.txt ou o caminho absoluto da pasta pública deste site. Conteúdo editável pelo painel limitado a 2 KiB.':'Consulte dados, crie bancos e faça cópias privadas.').'</p>'.$notice;
+    $out='<h2 id="dados">'.$heading.'</h2><p class="muted">'.($kind==='files'?'Gerencie os arquivos do site selecionado. Informe index.php, pasta/arquivo.txt ou o caminho absoluto da pasta pública deste site. Conteúdo editável pelo painel limitado a 2 KiB.':'Consulte SQLite em data/ fora da área pública. Nomes sem extensão referem-se a .sqlite3; para arquivos .db e .sqlite informe a extensão. Criação, backup e restauração pelo painel usam .sqlite3. Para consulta/download de outras extensões, use também as cópias privadas SFTP.').'</p>'.$notice;
     foreach($actions as $i=>[$action,$label,$fields,$write]) {
         $out.='<details'.($i===0?' open':'').'><summary>'.html($label).'</summary><form method="post" action="/sites?tab='.$kind.'">'.$common
             .'<input type="hidden" name="action" value="'.$action.'">'.$fields.($write?$confirm:'')

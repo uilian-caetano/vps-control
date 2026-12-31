@@ -142,6 +142,14 @@ class ProtocolTests(unittest.TestCase):
             self.assertEqual(server.parse_request(wire(request|{"params":bad})),(REQUEST_ID,"invalid_request"))
         self.assertTrue(server.validate_site_data({"kind":"sqlite","action":"rows","slug":"sample","name":"app","table":"my table","offset":0}))
         self.assertFalse(server.validate_site_data({"kind":"sqlite","action":"rows","slug":"sample","name":"../db","table":"my table","offset":0}))
+        for name in ("app.db","app.sqlite","app.sqlite3"):
+            self.assertTrue(server.validate_site_data({"kind":"sqlite","action":"rows","slug":"sample","name":name,"table":"my table","offset":0}))
+            self.assertTrue(server.validate_site_data({"kind":"sqlite","action":"tables","slug":"sample","name":name,"offset":0}))
+            self.assertFalse(server.validate_site_data({"kind":"sqlite","action":"create","slug":"sample","name":name}))
+            self.assertFalse(server.validate_site_data({"kind":"sqlite","action":"backup","slug":"sample","name":name,"backup":"copy"}))
+        for name in ("../app.db","app.db-wal","app.DB","a/b.sqlite"):
+            self.assertFalse(server.validate_site_data({"kind":"sqlite","action":"tables","slug":"sample","name":name,"offset":0}))
+
         self.assertEqual(server.parse_request(wire(PING|{"operation":"site.data.status","params":{"id":REQUEST_ID}})),(REQUEST_ID,"data_status"))
 
     def test_sftp_contract(self):

@@ -64,6 +64,11 @@ final class SiteDataJobs
                 $p[$key]=(int)$value;
             } elseif ($key==='path'||$key==='destination') {
                 $p[$key]=self::filePath($value,$slug,$action==='list'&&$key==='path');
+            } elseif ($kind==='sqlite'&&in_array($key,['name','backup'],true)) {
+                $read=$key==='name'&&in_array($action,['tables','rows'],true);
+                $pattern=$read?'/\A[A-Za-z][A-Za-z0-9_-]{0,47}(?:\.(?:sqlite3|sqlite|db))?\z/D':'/\A[A-Za-z][A-Za-z0-9_-]{0,47}\z/D';
+                if(!preg_match($pattern,$value)) throw new \DomainException($read?'Informe o nome do banco ou arquivo SQLite privado.':'Informe o nome do banco sem extensão (.sqlite3).');
+                $p[$key]=$value;
             } elseif ($kind==='logs'&&$key==='name') {
                 if (!in_array($value,['php-error.log','python-error.log','application.log'],true)) throw new \DomainException('Log inválido.');
                 $p[$key]=$value;
