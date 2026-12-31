@@ -690,6 +690,32 @@ def queue_site_data(request_id, params):
 
 
 BACKUP_ACTIONS=frozenset({"backup-site-plan","backup-site-apply","backup-site-init-plan","backup-site-init-apply","backup-site-key-plan","backup-site-key-apply","backup-site-list","backup-site-verify-plan","backup-site-verify-apply","backup-site-restore-plan","backup-site-restore-apply","backup-active-plan","backup-active-apply","backup-active-restore-plan","backup-active-restore-apply"})
+def active_build_path(entry):
+    """Production agent is copied OUTSIDE the panel application tree."""
+    entry=Path(entry)
+    if entry==Path("/opt/vps-control/agent/server.py"):
+        return Path("/opt/vps-control-panel/BUILD")
+    # Source checkout and exact integration fixture. Do not search arbitrary
+    # parent paths or fall back to an unrelated BUILD file on the host.
+    if entry.name=="server.py" and entry.parent.name=="src" and entry.parent.parent.name=="agent":
+        return entry.parents[2]/"BUILD"
+    raise ValueError("unknown agent layout")
+
+def active_build():
+    entry=Path(__file__).resolve();path=active_build_path(entry)
+    if entry==Path("/opt/vps-control/agent/server.py"):
+        if path.resolve()!=path:raise ValueError("noncanonical build")
+        fd=os.open(path,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK|os.O_CLOEXEC)
+        with os.fdopen(fd,"rb") as source:
+            info=os.fstat(source.fileno())
+            if not (stat.S_ISREG(info.st_mode) and info.st_uid==0 and info.st_nlink==1
+                    and not info.st_mode&0o022 and 6<=info.st_size<=7):
+                raise ValueError("invalid active build metadata")
+            value=source.read(8).decode("ascii").strip()
+    else:value=path.read_text().strip()
+    if not re.fullmatch(r"[0-9]{6}",value):raise ValueError("invalid active build version")
+    return value
+
 BACKUP_READY_REASONS={
     "not-prepared":{"not-prepared"},"prepared":{"ready"},
     "review":{"storage-base","active-recovery","log-recovery","legacy-layout","partial-setup","cipher-account","setup-journal","review-unknown"}}
@@ -708,7 +734,7 @@ def site_backup_readiness(now=None):
             if not (stat.S_ISREG(info.st_mode) and info.st_uid==0 and info.st_gid==os.getegid() and info.st_nlink==1
                     and stat.S_IMODE(info.st_mode)==0o640 and 0<info.st_size<=256):return {"status":"unavailable","reason":reason}
             data=json.loads(source.read(257))
-        build=(Path(__file__).resolve().parents[2]/"BUILD").read_text().strip()
+        build=active_build()
         if type(data) is not dict or set(data) not in ({"build","status","checked_at"},{"build","status","reason","checked_at"}):
             return {"status":"unavailable","reason":reason}
         if type(data["status"]) is not str or data["status"] not in BACKUP_READY_REASONS or type(data["checked_at"]) is not int:

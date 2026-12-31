@@ -179,6 +179,8 @@ final class ComponentJobs
         $ready=$component==='python'?'python_ready':'sftp_ready';
         if (($overview[$ready]??false)===true) return 'ready';
         $state=$states[$component]??'Indeterminado';
+        if ($state==='Pacote instalado'&&$component==='sftp-password'
+            &&($overview['last'][$component]['status']??null)==='sftp-ready') return 'recover-sftp';
         if ($state==='Pacote instalado') return 'verify';
         if ($state!=='Pacote ausente') return 'unavailable';
         if (($overview['last'][$component]['status']??null)==='plan') return 'resume-plan';

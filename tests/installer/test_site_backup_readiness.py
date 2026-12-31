@@ -29,6 +29,14 @@ class Tests(unittest.TestCase):
             q.assert_not_called()
         with patch.object(s,"site_backup_readiness",return_value={"status":"prepared"}),patch.object(s,"queue_site_job",return_value={"ok":True}) as q:
             self.assertEqual(s.queue_hosting(job,params),{"ok":True});q.assert_called_once()
+    def test_installed_agent_reads_panel_build_not_opt_parent(self):
+        self.assertEqual(s.active_build_path("/opt/vps-control/agent/server.py"),Path("/opt/vps-control-panel/BUILD"))
+        self.assertEqual(s.active_build_path("/opt/vps-control-panel/agent/src/server.py"),Path("/opt/vps-control-panel/BUILD"))
+        with self.assertRaises(ValueError):s.active_build_path("/opt/other/server.py")
+        # Exact runtime path is resolved without reading arbitrary files.
+        with patch.object(s,"__file__","/opt/vps-control/agent/server.py"),patch.object(Path,"resolve",lambda p:p),patch.object(os,"open",side_effect=FileNotFoundError) as opened:
+            with self.assertRaises(FileNotFoundError):s.active_build()
+            self.assertEqual(opened.call_args.args[0],Path("/opt/vps-control-panel/BUILD"))
     def test_stale_wrong_build_or_mode_refused(self):
         with tempfile.TemporaryDirectory() as d:
             root=Path(d);root.chmod(0o750);path=root/"site-backup-ready.json"

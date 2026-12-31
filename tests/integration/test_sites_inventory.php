@@ -387,6 +387,7 @@ try {
     ensure($next('sftp-password',array_replace($available,['blocked'=>true,'sftp_ready'=>true]),$installed)==='review','Pronto ignora revisao.');
     ensure($next('python',array_replace($available,['pending_age'=>2]),$installed)==='busy','Fila nao impede novo pedido.');
     ensure($next('python',['available'=>false],$absent)==='unavailable','Agente ausente libera instalacao.');
+    ensure($next('sftp-password',array_replace($available,['last'=>['sftp-password'=>['status'=>'sftp-ready']],'sftp_ready'=>false]),$installed)==='recover-sftp','SFTP homologado mas em revisão deve direcionar recuperação.');
     ensure($next('sftp-password',$available,[])==='unavailable','Estado desconhecido libera instalacao.');
     ensure($next('python',array_replace($available,['last'=>['python'=>['status'=>'plan']]]),$absent)==='resume-plan','Plano anterior nao reutilizado.');
     ensure(str_contains($componentsPage,'Componentes · Instalar recursos')&&str_contains($componentsPage,'Simulação de capacidade (avançado)'),'Fluxo simplificado ausente.');

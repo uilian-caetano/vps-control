@@ -649,8 +649,16 @@ def backup_queue():
     require(r["status"]=="review" and r["reason"]=="partial-setup" and r["build"]==(APP/"BUILD").read_text().strip()
             and info.st_uid==0 and info.st_gid==agent.pw_gid and stat.S_IMODE(info.st_mode)==0o640,
             "backup readiness projection divergent")
-    probe="import sys;sys.path.insert(0,'/opt/vps-control-panel/agent/src');from server import site_backup_readiness;print(site_backup_readiness()['status'])"
-    require(run("/usr/sbin/runuser","-u","vps-control-agent","--","/usr/bin/python3","-I","-B","-c",probe).stdout.strip()=="review","agent readiness projection unreadable")
+    # Actual deployed agent's source is outside the panel tree. Exercise
+    # the real installed path as unprivileged agent, not only the checkout.
+    installed=Path("/opt/vps-control/agent/server.py")
+    require(not os.path.lexists(installed),"installed agent fixture occupied")
+    fixed(installed,(APP/"agent/src/server.py").read_text())
+    probe="import sys;sys.path.insert(0,'/opt/vps-control/agent');from server import site_backup_readiness,active_build;print(active_build(),site_backup_readiness()['status'])"
+    def agent_ready(expected):
+        require(run("/usr/sbin/runuser","-u","vps-control-agent","--","/usr/bin/python3","-I","-B","-c",probe).stdout.strip()==(APP/"BUILD").read_text().strip()+" "+expected,
+                "installed agent readiness projection unreadable")
+    agent_ready("review")
     # Only the exact synthetic cipher account created earlier in this same
     # disposable container; verify it has no processes before retiring it.
     import grp
@@ -665,7 +673,7 @@ def backup_queue():
     try:grp.getgrnam(CIPHER)
     except KeyError:pass
     else:run("/usr/sbin/groupdel",CIPHER)
-    invoke();r=json.loads(readiness.read_text());require(r["status"]=="not-prepared" and r["reason"]=="not-prepared","clean setup not recognized")
+    invoke();r=json.loads(readiness.read_text());require(r["status"]=="not-prepared" and r["reason"]=="not-prepared","clean setup not recognized");agent_ready("not-prepared")
     # Real sysusers and root-private storage creation in this disposable host.
     # The production plan/approval and host inventory are not simulated here.
     SETUP.mkdir(mode=0o700)
@@ -675,7 +683,7 @@ def backup_queue():
     journal(record,{"phase":"preparing","plan":fixture_plan},initial=True)
     initialize(site);require(existing(site),"real setup account and private dirs not proved")
     journal(record,{"phase":"done","plan":fixture_plan})
-    invoke();r=json.loads(readiness.read_text());require(r["status"]=="prepared" and r["reason"]=="ready","prepared backup not recognized")
+    invoke();r=json.loads(readiness.read_text());require(r["status"]=="prepared" and r["reason"]=="ready","prepared backup not recognized");agent_ready("prepared")
     print("OK real disposable sysusers dedicated cipher identity and exact root-private storage; readiness review/initialize/prepared.",flush=True)
     normal=request("a4a39913-5ffa-47e7-936e-dc1577b9b14f",{"slug":"backupfixture","action":"reserve"})
     invoke();require(normal.exists(),"dedicated worker consumed ordinary operation")

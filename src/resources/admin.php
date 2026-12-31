@@ -150,6 +150,9 @@ $summaryReasons=['request'=>'Pedido inválido','queue'=>'Outra operação está 
 <?php elseif($next==='install'||$next==='resume-plan'): ?>
 <?php if($next==='resume-plan'): $resumeJob=$overview['last'][$resource]['job']; ?><p>Plano disponível. Confira as versões antes de instalar.</p><a href="/admin?maintenance_job=<?= html($resumeJob) ?>&amp;proof=<?= html(\VpsControl\ComponentJobs::proof($resumeJob,$session)) ?>#maintenance-result">Revisar plano</a><?php endif ?>
 <form method="post" action="/admin"><input type="hidden" name="csrf" value="<?= $token ?>"><input type="hidden" name="operation" value="components.maintenance-plan"><input type="hidden" name="component" value="<?= html($resource) ?>"><button><?= $next==='install'?'Preparar instalação':'Atualizar plano' ?></button></form>
+<?php elseif($next==='recover-sftp'): ?>
+<p role="status">A homologação anterior passou, mas o acesso não está disponível agora. Antes de repetir o teste local, confira o estado e recupere uma primeira tentativa de senha interrompida, se houver.</p>
+<a href="/sites?tab=sftp">Verificar acessos SFTP</a>
 <?php elseif($next==='verify'): ?>
 <p>Pacotes instalados. Falta testar o funcionamento e o isolamento com contas fictícias. O teste não abre portas externas.</p>
 <form method="post" action="/admin"><input type="hidden" name="csrf" value="<?= $token ?>"><input type="hidden" name="operation" value="<?= html($card[2]) ?>">
