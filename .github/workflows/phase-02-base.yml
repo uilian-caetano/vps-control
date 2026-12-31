@@ -204,6 +204,8 @@ jobs:
           done
           test "$ready" -eq 1
           docker exec -e VPS_CONTROL_CI_DISPOSABLE=1 cdns-install-qa python3 -I -B /repo/tests/integration/fresh_install_systemd_smoke.py after-restart
+      - name: Homologar publicação e retirada de dois sites PHP sintéticos
+        run: docker exec -e VPS_CONTROL_CI_DISPOSABLE=1 cdns-install-qa python3 -I -B /repo/tests/integration/fresh_publication_removal_smoke.py
       - name: Diagnosticar somente serviços do container descartável
         if: failure()
         run: |

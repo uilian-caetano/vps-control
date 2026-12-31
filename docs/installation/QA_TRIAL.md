@@ -76,6 +76,8 @@ Registre resultado de setup/doctor, login e TOTP, reinício e persistência de s
 
 ## Autenticação operacional (build 264+)
 
+A retirada de site não é um apagamento definitivo: desativa a publicação, exige revogação SFTP e recursos opcionais quando aplicável, preserva a árvore em quarentena root e retém a identidade de conta aposentada. Recuperação de um site retirado exige revisão administrativa do recibo, da árvore, do inventário e dos backups; não recrie o mesmo identificador nem mova a quarentena manualmente.
+
 O TOTP permanece no login/cadastro inicial do autenticador. Depois de autenticado, o administrador confirma as operações na própria sessão; CSRF, expiração, confirmação de plano e snapshot quando necessário são preservados. A exclusão de site exige digitar exatamente o domínio principal, sem outro código ou checkbox.
 
 ## Fluxo independente via GitHub (builds 168+)
