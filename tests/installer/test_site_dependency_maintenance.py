@@ -27,6 +27,20 @@ class DependencyMaintenanceTests(unittest.TestCase):
         self.assertTrue(m.expected_after(self.before,after,plan))
         for changed in (after|{'nginx':'1.27'},after|{'curl':'7.0'}):
             with self.assertRaises(RuntimeError):m.expected_after(self.before,changed,plan)
+    def test_debian_point_release_real_empty_upgrade_marker(self):
+        # Exact shape of a Debian 13.8 coordinated runtime simulation.
+        upgrades=[l.replace('Debian-Security:13/stable-security','Debian:13.8/stable')
+                  + (' []' if 'libpython3.13-minimal ' not in l else '') for l in self.upgrades]
+        new=[l.replace('Debian-Security:13/stable-security','Debian:13.8/stable')
+             .replace('Debian:13/stable','Debian:13.8/stable') for l in self.new]
+        self.assertEqual(self.parse(upgrades+new),self.parse(self.upgrades+self.new))
+        for suffix in (' [nginx]', ' [] []', ' [] other', ' [ ]'):
+            with self.subTest(suffix=suffix),self.assertRaises(RuntimeError):
+                self.parse([upgrades[0].removesuffix(' []')+suffix]+upgrades[1:]+new)
+        for origin in ('Other:13.8/stable','Debian:13.8/stable, Other:13.8/stable',
+                       'Debian:13.8/stable-backports'):
+            with self.subTest(origin=origin),self.assertRaises(RuntimeError):
+                self.parse([upgrades[0].replace('Debian:13.8/stable',origin)]+upgrades[1:]+new)
     def test_refuse_extra_origin_scope_and_states(self):
         for lines in (self.upgrades+self.new+['Inst redis-server (7.0 Debian:13/stable [amd64])'],
                       self.upgrades+self.new+['Conf nginx (1.26 Debian:13/stable [amd64])'],

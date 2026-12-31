@@ -1,4 +1,5 @@
-import json,sys,tempfile,unittest
+import json,stat,sys,tempfile,unittest
+from types import SimpleNamespace
 from pathlib import Path
 from unittest.mock import patch
 sys.path.insert(0,str(Path(__file__).resolve().parents[2]/"agent/src"))
@@ -8,6 +9,19 @@ JOB="a4a39913-5ffa-47e7-936e-dc1577b9b14f"
 PARAMS={"action":"backup-site-apply","slug":"demo","fingerprint":"a"*64,"admitted_bytes":65536,
         "approval":"b"*64,"snapshot":True}
 class Tests(unittest.TestCase):
+    def test_retirement_folder_exact_creation_identities(self):
+        # Ordinary and dedicated workers have different primary groups but
+        # the protected retirement directory is always root-owned mode 0700.
+        from unittest.mock import Mock
+        path=Mock();path.resolve.return_value=path
+        for gid in (0,123):
+            path.lstat.return_value=SimpleNamespace(st_mode=stat.S_IFDIR|0o700,st_uid=0,st_gid=gid)
+            w.checked_folder(path,0,0,0o700,alternate_gid=123)
+        for uid,gid,mode in ((0,987,0o700),(123,123,0o700),(0,123,0o750),(0,123,0o770)):
+            path.lstat.return_value=SimpleNamespace(st_mode=stat.S_IFDIR|mode,st_uid=uid,st_gid=gid)
+            with self.assertRaises(ValueError):w.checked_folder(path,0,0,0o700,alternate_gid=123)
+        path.lstat.return_value=SimpleNamespace(st_mode=stat.S_IFLNK|0o700,st_uid=0,st_gid=123)
+        with self.assertRaises(ValueError):w.checked_folder(path,0,0,0o700,alternate_gid=123)
     def test_stale_marker_never_replays(self):
         with tempfile.TemporaryDirectory() as d:
             root=Path(d);path=root/(JOB+".hosting-request");path.touch()

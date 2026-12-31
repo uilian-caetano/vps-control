@@ -116,7 +116,11 @@ def simulation(component,output,before):
             # Every candidate origin must describe Debian 13 stable or its
             # security/point updates. Do not accept a second foreign origin
             # for the same version, nor backports or testing.
-            origin=re.fullmatch(r'(.+) \[[a-z0-9-]+\]\)', ' '.join(fields[i+1:]))
+            # APT appends an empty dependency-breakage marker to some
+            # coordinated runtime upgrade rows: '(version origin [arch]) []'.
+            # Accept only that exact optional empty marker; nonempty brackets,
+            # other trailing text and foreign origins still fail closed.
+            origin=re.fullmatch(r'(.+) \[[a-z0-9-]+\]\)(?: \[\])?', ' '.join(fields[i+1:]))
             allowed=r'Debian(?:-Security)?:13(?:\.[0-9]+)?/(?:stable|oldstable|trixie)(?:-security|-updates)?'
             require(fields[1] not in seen and origin is not None
                     and all(re.fullmatch(allowed,o.strip()) for o in origin.group(1).split(',')),

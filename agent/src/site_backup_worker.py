@@ -16,9 +16,10 @@ STATE=HOSTING_RESULTS
 RETIRED=Path("/var/lib/vps-control-hosting/site-backup-retired")
 SHA=re.compile(r"[a-f0-9]{64}\Z")
 
-def checked_folder(path,uid,gid,mode):
+def checked_folder(path,uid,gid,mode,*,alternate_gid=None):
     i=path.lstat()
-    if (path.resolve()!=path or not stat.S_ISDIR(i.st_mode) or i.st_uid!=uid or i.st_gid!=gid
+    gids=(gid,) if alternate_gid is None else (gid,alternate_gid)
+    if (path.resolve()!=path or not stat.S_ISDIR(i.st_mode) or i.st_uid!=uid or i.st_gid not in gids
         or stat.S_IMODE(i.st_mode)!=mode):raise ValueError("unsafe backup queue directory")
 
 def publish(path,value,gid):
@@ -219,6 +220,10 @@ def main():
         try:params,receipt=read_exact(path,account.pw_uid,validate_hosting)
         except (OSError,ValueError):return  # ordinary worker owns malformed/expired jobs
         if destination(params)!="backup":return
-        checked_folder(RETIRED,0,0,0o700)
+        # The ordinary setup worker runs as root:vps-control-agent and
+        # creates this directory with mode 0700. The dedicated worker is
+        # root:root; either exact creation group is valid, but no group
+        # gets access, no arbitrary GID is accepted and ownership stays root.
+        checked_folder(RETIRED,0,0,0o700,alternate_gid=account.pw_gid)
         process(path,params,receipt,account.pw_gid)
 if __name__=="__main__":main()

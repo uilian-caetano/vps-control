@@ -696,6 +696,20 @@ def backup_queue():
     require(row=={"status":"failed"} and info.st_uid==0 and info.st_gid==agent.pw_gid
             and stat.S_IMODE(info.st_mode)==0o640 and not pending.exists() and not any(retired.iterdir()),
             "dedicated plan refusal or retirement not proved")
+    # Match the real initialize worker's primary group (root:agent),
+    # while the dedicated worker runs root:root. The 0700 boundary still
+    # denies the agent identity traverse/read access.
+    os.chown(retired,0,agent.pw_gid)
+    require(stat.S_IMODE(retired.stat().st_mode)==0o700,"retirement privacy changed")
+    run("/usr/sbin/runuser","-u","vps-control-agent","--","/usr/bin/test","-x",str(retired),success=False)
+    # An actual key-plan request takes the same dedicated dispatch path;
+    # no real site manifest exists, so prove safe refusal and retirement.
+    keyjob="a4a39913-5ffa-47e7-936e-dc1577b9b152"
+    pending=request(keyjob,{"action":"backup-site-key-plan","slug":"backupfixture","fingerprint":"a"*64})
+    invoke()
+    require(json.loads((state/(keyjob+".json")).read_text())=={"status":"failed"}
+            and not pending.exists() and not any(retired.iterdir()),"ordinary worker group retirement refused")
+    print("OK root:agent mode 0700 retirement, exact key plan refused and retired; agent traverse denied.",flush=True)
     job="a4a39913-5ffa-47e7-936e-dc1577b9b151"
     pending=request(job,{**params,"action":"backup-site-apply","approval":"b"*64,"snapshot":True})
     result=state/(job+".json");fixed(result,'{"status":"running","action":"backup-site-apply"}',0o640)

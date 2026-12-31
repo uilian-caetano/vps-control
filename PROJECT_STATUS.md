@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Correção da fila de backup e simulação APT — build 000297
+
+296 SHA 5d9eb2d892e3a5b08b69317ae778d62545f2751a instalada, verificação administrativa somente de leitura em 31/12 às 07h52 BRT: painel e site de teste HTTPS200, zero unidades com falha. Os dois planos de chave expiraram sem criação de chave: journal comprova divergência do grupo do diretório de aposentadoria (root:agente, 0700, criado pelo worker comum) em relação à expectativa root:root do worker dedicado. 297 reconhece unicamente as duas identidades de criação, preserva root:0700, recusa outros grupos/modos/links, não altera dados ou permissões na VPS. APT Debian 13.8 em simulação mostrou quatro upgrades coordenados Python 3.13 e 13 instalações, nenhum pacote removido; o marcador terminal vazio [] no formato real causava recusa da origem. Parser aceita somente esse sufixo vazio, preservando verificação de origem, versão, inventário, escopo e confirmações. Regressões unitárias e ensaio systemd descartável com grupo real e plano de chave; CI pendente. Nenhum pacote instalado, chave criada ou site alterado. Próximo: confirmar CI e instalação automática QA; revisar plano de chave e de dependências com as proteções existentes.
+
 ## Registro da homologação e guia de instalação — build 000296
 
 295 SHA 79d8aae71a91b6f4825ac7837985e2e0a88d1bfb aprovada nos oito fluxos CI e instalada automaticamente 21h23 BRT; healthz/login295/teste HTTPS200. Mantenedor confirmou snapshot. Preparação real do armazenamento de backup para o site teste concluída pela fila; chave e backup ainda pendentes. Simulação Python recusada 21h28 pelo diagnóstico específico de origem APT não reconhecida; exige inspeção administrativa somente leitura antes de mudar qualquer política. 296 atualiza o guia experimental de instalação e registro de validação, sem habilitar novas operações nem alterar código/guardas.
