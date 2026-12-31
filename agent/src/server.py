@@ -103,12 +103,18 @@ def component_inventory():
     return result
 
 
+def external_sftp_busy():
+    # The agent is unprivileged; only existence of these root-controlled
+    # directories is visible. Unknown/interrupted state blocks mutation.
+    return os.path.lexists("/run/vps-control-sftp-external-control") or os.path.lexists("/run/vps-control-sftp-external")
+
+
 def queue_python(frame, request_id):
     request=json.loads(frame)
     slug=request["params"]["slug"]
     queue=Path("/var/lib/vps-control-agent-jobs")
     with COMPONENT_LOCK:
-        if os.path.lexists(QA_RESULTS/"auto-running") or any(queue.glob("*.qa-request")) or any(queue.glob("*.sftp-request")) or len(list(queue.glob("*.request")))>=10:
+        if external_sftp_busy() or os.path.lexists(QA_RESULTS/"auto-running") or any(queue.glob("*.qa-request")) or any(queue.glob("*.sftp-request")) or len(list(queue.glob("*.request")))>=10:
             raise OSError("fila cheia ou atualizacao pendente")
         with (queue/(request_id+".request")).open("x") as output:
             output.write(slug)
@@ -282,7 +288,7 @@ def queue_component(request_id, component):
         if os.path.lexists(COMPONENT_RESULTS/"needs-review") and not (maintenance and component["component"]=="review"):
             raise OSError("component review required")
         target = COMPONENT_QUEUE / (request_id + ".component-request")
-        if (os.path.lexists(QA_RESULTS/"auto-running") or any(COMPONENT_QUEUE.glob("*.qa-request")) or any(COMPONENT_QUEUE.glob("*.sftp-request")) or len(list(COMPONENT_QUEUE.glob("*.component-request"))) >= 1 or
+        if (external_sftp_busy() or os.path.lexists(QA_RESULTS/"auto-running") or any(COMPONENT_QUEUE.glob("*.qa-request")) or any(COMPONENT_QUEUE.glob("*.sftp-request")) or len(list(COMPONENT_QUEUE.glob("*.component-request"))) >= 1 or
                 (maintenance and any(any(COMPONENT_QUEUE.glob(pattern)) for pattern in ("*.hosting-request","*.data-request","*.request"))) or
                 len(list(COMPONENT_RESULTS.glob("*.json"))) >= 100 or
                 os.path.lexists(target) or (COMPONENT_RESULTS / (request_id + ".json")).exists()):
@@ -770,7 +776,7 @@ def queue_site_job(request_id, params, results, suffix, limit):
     if not stat.S_ISDIR(info.st_mode) or info.st_uid!=0 or info.st_gid!=os.getegid() or info.st_mode & 0o027:
         raise OSError("site data worker unavailable")
     with COMPONENT_LOCK:
-        if os.path.lexists(QA_RESULTS/"auto-running"):raise OSError("QA automatic update pending")
+        if external_sftp_busy() or os.path.lexists(QA_RESULTS/"auto-running"):raise OSError("QA/SFTP maintenance pending")
         if suffix in ("qa","sftp") or (suffix=="hosting" and params.get("action") in {"schema-plan","schema-apply","python-deploy","logs-enable","php-profile","timezone-plan","timezone-apply","redis-status","redis-smoke","redis-plan","redis-apply","backup-status","backup-site-plan","backup-site-apply","backup-site-init-plan","backup-site-init-apply","backup-site-key-plan","backup-site-key-apply","backup-site-list","backup-site-verify-plan","backup-site-verify-apply","backup-site-restore-plan","backup-site-restore-apply","backup-active-plan","backup-active-apply","backup-active-restore-plan","backup-active-restore-apply","mariadb-host-status","mariadb-host-plan","mariadb-host-apply","mariadb-tenant-plan","mariadb-tenant-apply"}):
             if any(any(COMPONENT_QUEUE.glob(pattern)) for pattern in ("*.hosting-request","*.data-request","*.component-request","*.request","*.qa-request","*.sftp-request")):raise OSError("operations pending")
         elif any(COMPONENT_QUEUE.glob("*.qa-request")) or any(COMPONENT_QUEUE.glob("*.sftp-request")):raise OSError("QA/SFTP update pending")

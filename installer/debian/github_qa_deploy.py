@@ -72,7 +72,9 @@ def backup_database(jobdir):
     return file_sha(target)
 
 
-def pending_jobs():
+def pending_jobs(*,include_external=True):
+    from site_sftp_external_block import busy as external_busy
+    if include_external and external_busy():return True
     from site_backup_active_request import pending as active_backup_pending
     from site_log_migration import pending as log_pending
     if active_backup_pending() or log_pending():return True

@@ -142,7 +142,7 @@ def exercise():
         fcntl.flock(fd,fcntl.LOCK_UN);os.close(account);account=None
         try:
             helper=subprocess.run(["/usr/bin/systemd-run","--unit=cdns-sftp-external-fixture.service","--wait","--pipe","--collect",
-                       "--setenv=VPS_CONTROL_CI_DISPOSABLE=1","/usr/bin/python3","-I","-B",__file__,"external"],capture_output=True,text=True,timeout=120,env=ENV)
+                       "--setenv=VPS_CONTROL_CI_DISPOSABLE=1","/usr/bin/python3","-I","-B",__file__,"external"],capture_output=True,text=True,timeout=210,env=ENV)
             print(helper.stdout,flush=True)
             if helper.returncode:
                 print(helper.stderr[-4000:],file=sys.stderr,flush=True)
@@ -237,6 +237,12 @@ def external():
         client("aliasfirst","ls /public\nquit\n")
         require(stable_host(plan)==host and read_registry(STATE)==records and committed()==saved,"baseline externo mudou")
         print("OK actual managed alias daemon external lease: allowed password, other site/source rejected, local key and admin SSH unchanged.",flush=True)
+        require(revoke(runtime,active_row)=={"status":"closed"} and runtime.finish(),"coordenador não retornou local")
+        active_row=None
+        lock_context.__exit__(None,None,None);lock_context=None
+        # Exercise exact installed production CLI with a synthetic updater
+        # state; this entire helper runs only in the network-none container.
+        cli_trial(server,source,remote,secret,host,saved)
     finally:
         if runtime is not None and active_row is not None:
             require(revoke(runtime,active_row)=={"status":"closed"} and runtime.finish(),"coordenador não retornou local")
@@ -248,6 +254,72 @@ def external():
         if not admin_active:run(ctl,"stop","ssh.service")
     require(system.verify_service_identity(alias=True)>1 and read_registry(STATE)==records and committed()==saved,"retorno local divergente")
     print("OK managed external lease fenced, local listener restored before exact guard deletion.",flush=True)
+
+def cli_trial(server,source,remote,secret,host,saved):
+    from site_sftp_external_cli import UNIT,SCRIPT,plan as prepare
+    from site_sftp_external_block import busy
+    from site_sftp_external_runtime import locks,CONTROL,LEASE,table_absent
+    from github_qa_deploy import pending_jobs
+    from site_sftp_external_boundary import stable_host
+    from site_sftp_external_plan import proposal
+    from types import SimpleNamespace
+    base=Path("/var/lib/vps-control-qa-updater")
+    require(not os.path.lexists(base),"estado QA sintético já ocupado")
+    base.mkdir(mode=0o700)
+    path=base/"auto.json"
+    create(path,json.dumps({"enabled":True,"status":"waiting","next_check":int(time.time())+900,
+                            "last_sha":None,"last_build":None}).encode(),0o640)
+    command=["/usr/bin/python3","-I","-B",SCRIPT]
+    unit_started=False
+    try:
+        for kill in (True,False):
+            args=SimpleNamespace(slug=B.slug,address=server,client=source,seconds=60)
+            direct=prepare(args)
+            argv=[B.slug,server,source,"60"]
+            approved=json.loads(run(*command,"plan",*argv))
+            require(direct==approved and approved["login"]=="aliassecond","CLI plano divergente")
+            result=json.loads(run(*command,"launch",*argv,approved["approval"],"--confirm","--snapshot","--console"))
+            require(result["status"]=="starting","CLI não enfileirou unidade")
+            job=result["job"];unit_started=True
+            deadline=time.monotonic()+25
+            while time.monotonic()<deadline:
+                try:
+                    state=json.loads(run(*command,"status",job))
+                    if state["status"]=="active":break
+                except RuntimeError:pass
+                time.sleep(.3)
+            else:
+                print(run("/usr/bin/journalctl","--no-pager","-u",UNIT,"-n","60",success=None),flush=True)
+                raise RuntimeError("CLI lease não ativou")
+            require(busy() and pending_jobs() and CONTROL.is_dir() and LEASE.is_dir(),"bloqueio concorrente ausente")
+            try:
+                with locks():raise RuntimeError("locks do lease não retidos")
+            except BlockingIOError:pass
+            remote("aliassecond",source,secret)
+            if kill:run("/usr/bin/systemctl","kill","--kill-whom=main","--signal=SIGKILL",UNIT)
+            deadline=time.monotonic()+90
+            while time.monotonic()<deadline:
+                try:
+                    state=json.loads(run(*command,"status",job))
+                    if state["status"]=="closed":break
+                except RuntimeError:pass
+                time.sleep(.5)
+            else:
+                print(run("/usr/bin/journalctl","--no-pager","-u",UNIT,"-n","60",success=None),flush=True)
+                raise RuntimeError("CLI lease não fechou")
+            require(not busy() and table_absent() and system.verify_service_identity(alias=True)>1 and committed()==saved,
+                    "CLI retorno local não comprovado")
+            remote("aliassecond",source,secret,ok=False)
+            client("aliasfirst","ls /public\nquit\n")
+            require(stable_host(proposal(enabled=True,address=server,observed_addresses=[server],clients=[source]))==host,"SSH administrativo mudou")
+            unit_started=False
+            print("OK transient lease "+("SIGKILL ExecStopPost recovery" if kill else "automatic deadline closure")+" restored local, blocked concurrent jobs, preserved admin.",flush=True)
+    finally:
+        if unit_started:
+            run("/usr/bin/systemctl","stop",UNIT,success=None)
+            print(run("/usr/bin/journalctl","--no-pager","-u",UNIT,"-n","60",success=None),flush=True)
+        path.unlink();base.rmdir()
+
 
 def cleanup():
     boundary();require(require_stopped() and read_registry(STATE)==[],"fixture ativa")

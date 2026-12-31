@@ -57,8 +57,8 @@ def window(seconds):
     from github_qa_deploy import pending_jobs,QUEUE
     from site_backup_active_request import require_clear
     from hosting_runtime import available_memory
-    require_clear()
-    require(not pending_jobs() and not any(QUEUE.glob("*.qa-request")),"há operações pendentes")
+    require_clear(include_external=False)
+    require(not pending_jobs(include_external=False) and not any(QUEUE.glob("*.qa-request")),"há operações pendentes")
     require(available_memory()>=384*1024,"margem de memória SFTP insuficiente")
     base=Path("/var/lib/vps-control-qa-updater");directory(base)
     path=base/"auto.json";st=path.lstat()
@@ -192,6 +192,10 @@ class Runtime:
                 "fechamento não comprovado")
         directory(CONTROL,private=True)
         require({p.name for p in CONTROL.iterdir()}=={"transaction.json"},"controle externo inesperado")
+        if os.path.lexists(LAST):
+            previous=json.loads(read_bytes(LAST,0o600,65536),object_pairs_hook=unique)
+            require(type(previous) is dict and set(previous)=={"row","grants","host"}
+                    and previous["row"].get("phase") in ("closed","rolled_back"),"recibo anterior exige revisão")
         journal(LAST,value,initial=not os.path.lexists(LAST))
         path.unlink();CONTROL.rmdir();sync_directory(CONTROL.parent)
         return True

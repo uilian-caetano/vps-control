@@ -82,7 +82,9 @@ def receipts(*,root=REQUESTS,owner=0):
 def pending(*,root=REQUESTS,owner=0):
     return any(row["phase"] in ("prepared","running","review") for row in receipts(root=root,owner=owner))
 
-def require_clear():
+def require_clear(*,include_external=True):
+    from site_sftp_external_block import busy as external_busy
+    require(not include_external or not external_busy(),"lease SFTP ou recuperação externa ativa")
     from site_log_migration import pending as log_pending
     require(not pending() and not log_pending(),"recuperação de site ativo ou logs pendente")
 
