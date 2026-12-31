@@ -329,6 +329,25 @@ final class SiteDataJobs
         return 'ssh-ed25519 '.base64_encode($raw);
     }
 
+    /** Canonical local-only connection: never infer a public host from HTTP/DNS. */
+    public static function sftpConnection(string $slug, ?array $entry): ?array
+    {
+        SiteInventory::slug($slug);
+        if ($entry===null||!in_array($entry['method']??null,['key','password'],true)) return null;
+        $login=$entry['login']??('vps-site-'.$slug);
+        if (!self::validSftpLogin($slug,$login)) return null;
+        return ['host'=>'127.0.0.1','port'=>2222,'login'=>$login,'path'=>'/public',
+            'url'=>'sftp://'.rawurlencode($login).'@127.0.0.1:2222','external'=>false];
+    }
+
+    private static function validSftpLogin(string $slug,mixed $login): bool
+    {
+        return is_string($login)&&($login==='vps-site-'.$slug||
+            (preg_match('/\A[a-z](?:[a-z0-9-]{0,30}[a-z0-9])?\z/D',$login)
+            &&!preg_match('/\A(?:vps-|systemd-|cdns-)/D',$login)
+            &&!in_array($login,['root','admin','administrator','sshd','nobody','www-data','daemon','system','ftp','sftp','backup','operator','postmaster','mail','sudo','cdns'],true)));
+    }
+
     public static function sftpInfo(array $sites): ?array
     {
         $slugs=array_column(array_filter($sites,static fn($site)=>in_array($site['state'],['reserved','active'],true)),'slug');
@@ -348,10 +367,7 @@ final class SiteDataJobs
                     $method=$entry['method']??'key';$fields=array_keys($entry);sort($fields);
                     $login=$entry['login']??null;
                     if (array_key_exists('login',$entry)) {
-                        if (!is_string($login)||($login!=='vps-site-'.$entry['slug']&&
-                            (!preg_match('/\A[a-z](?:[a-z0-9-]{0,30}[a-z0-9])?\z/D',$login)
-                             ||preg_match('/\A(?:vps-|systemd-|cdns-)/D',$login)
-                             ||in_array($login,['root','admin','administrator','sshd','nobody','www-data','daemon','system','ftp','sftp','backup','operator','postmaster','mail','sudo','cdns'],true)))) return null;
+                        if (!self::validSftpLogin($entry['slug'],$login)) return null;
                         $fields=array_values(array_diff($fields,['login']));
                     }
                     if ($method==='key') {

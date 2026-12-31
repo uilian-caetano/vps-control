@@ -320,7 +320,9 @@ $maLabels=['capacity'=>'Perfil Lite incompatível com MariaDB.','not-ready'=>'Ho
 
 <?php elseif($tab==='sftp'): ?>
 <article id="sftp" data-live-panel="sftp"><h2>Acesso SFTP aos sites</h2>
-<p class="muted">Cada conta tem acesso apenas à pasta pública do próprio site, sem terminal SSH. Esta versão de homologação usa exclusivamente o endereço local 127.0.0.1:2222; ainda não aceita acesso externo.</p>
+<p class="muted">Cada conta tem acesso apenas à pasta pública do próprio site, sem terminal SSH. Use SFTP (SSH File Transfer Protocol), não FTP sem criptografia.</p>
+<p><strong>Dados de conexão:</strong> <span class="badge reserved">Somente local na VPS</span><br>Protocolo: <strong>SFTP</strong> · Servidor: <code>127.0.0.1</code> · Porta: <code>2222</code> · Pasta: <code>/public</code></p>
+<p class="muted" id="sftp-local-notice">O link local usa o endereço da própria VPS. Ainda não funciona no FileZilla ou WinSCP de outro computador; o acesso externo depende de liberação específica.</p>
 <?php
 $sftpState=null;$sftpBusy=false;
 if(isset($_GET['sftp_job'])||isset($_GET['sftp_proof'])) {
@@ -344,8 +346,9 @@ $sftpInfo=\VpsControl\SiteDataJobs::sftpInfo($sftpSites);
 <label>Digite o domínio exato <input name="domain_confirm" required maxlength="253" autocomplete="off" spellcheck="false"></label><button>Verificar e recuperar</button></form></details><?php endif ?>
 <?php else: ?>
 <div class="table-wrap"><table><thead><tr><th>Site</th><th>Usuário</th><th>Autenticação</th><th>Ações</th></tr></thead><tbody>
-<?php foreach($sftpSites as $s): $entry=$sftpInfo['records'][$s['slug']]??null;$registered=$entry!==null;$passwordMode=($entry['method']??null)==='password';$passwordAvailable=$sftpInfo['password_available']; ?>
-<tr><td><?= html($s['primary_domain']) ?></td><td><code><?= html($registered?($entry['login']??('vps-site-'.$s['slug'])):'Definido ao cadastrar') ?></code><br><small>/public</small></td>
+<?php foreach($sftpSites as $s): $entry=$sftpInfo['records'][$s['slug']]??null;$registered=$entry!==null;$passwordMode=($entry['method']??null)==='password';$passwordAvailable=$sftpInfo['password_available'];$sftpConnection=\VpsControl\SiteDataJobs::sftpConnection($s['slug'],$entry); ?>
+<tr><td><?= html($s['primary_domain']) ?></td><td><code><?= html($sftpConnection['login']??'Definido ao cadastrar') ?></code><br><small>/public</small>
+<?php if($sftpConnection!==null&&!$sftpBusy): ?><br><small>Link local (VPS): <a href="<?= html($sftpConnection['url']) ?>" rel="noreferrer" aria-describedby="sftp-local-notice"><code><?= html($sftpConnection['url']) ?></code></a></small><?php endif ?></td>
 <td><span class="badge <?= $registered?'active':'reserved' ?>"><?= $registered?($passwordMode?'Senha configurada':'Chave cadastrada'):'Sem acesso' ?></span><?php if($registered&&!$passwordMode): ?><br><small><?= html($entry['fingerprint']) ?></small><?php endif ?></td>
 <td><?php if(!$sftpBusy): ?>
 <details><summary><?= $passwordMode?'Trocar para chave':($registered?'Trocar chave':'Cadastrar chave') ?></summary>

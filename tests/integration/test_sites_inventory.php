@@ -209,12 +209,19 @@ try {
         sitesPage($db,['username'=>'admin-test','csrf_token'=>'synthetic-csrf']);
         $view=ob_get_clean();
         if ($tab==='backups') ensure(!str_contains($view,'value="backup-site-plan"')&&str_contains($view,'Serviço de backup indisponível')&&str_contains($view,'O agente não respondeu com um estado válido.'),'Backup ativo sem prova de prontidão.');
+        if ($tab==='sftp') ensure(str_contains($view,'Somente local na VPS')&&str_contains($view,'Servidor: <code>127.0.0.1</code>')&&str_contains($view,'Porta: <code>2222</code>')&&!str_contains($view,'href="sftp://'),'Dados locais SFTP ausentes ou link sem conta.');
         if ($tab==='cloudflare') ensure(str_contains($view,'Adicionar zona')&&!str_contains($view,'Site autorizado'),'Zona deve ser independente do site.');
         ensure(str_contains($view,$title)&&str_contains($view,'tab='.$tab.'" aria-current="page"')
             &&!str_contains($view,'name="site_type"'),'Aba incorreta.');
     }
     unset($_GET['tab']);
     $db->exec("UPDATE sites SET state='reserved' WHERE slug='fase4a'");
+    $local=\VpsControl\SiteDataJobs::sftpConnection('fase4a',['method'=>'password','login'=>'caetano']);
+    ensure($local===['host'=>'127.0.0.1','port'=>2222,'login'=>'caetano','path'=>'/public','url'=>'sftp://caetano@127.0.0.1:2222','external'=>false],'URI SFTP local divergente.');
+    ensure(\VpsControl\SiteDataJobs::sftpConnection('fase4a',['method'=>'key'])['url']==='sftp://vps-site-fase4a@127.0.0.1:2222','URI legada divergente.');
+    foreach ([null,[],['method'=>'ftp','login'=>'caetano'],['method'=>'password','login'=>'root'],['method'=>'key','login'=>'evil@domain'],['method'=>'password','login'=>'vps-site-outro'],['method'=>'key','login'=>'"><script>']] as $bad) {
+        ensure(\VpsControl\SiteDataJobs::sftpConnection('fase4a',$bad)===null,'URI SFTP insegura ou acesso inexistente.');
+    }
     $key='ssh-ed25519 '.base64_encode(pack('N',11).'ssh-ed25519'.pack('N',32).str_repeat('a',32));
     ensure(\VpsControl\SiteDataJobs::sftpKey($key.' fixture')===$key,'Chave publica nao canonizada.');
     foreach ([$key."\n".$key,'ssh-rsa '.substr($key,12),'command="id" '.$key,'ssh-ed25519 AAAA',$key."\0"] as $invalidKey) {
