@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Ensaio externo SFTP em rede artificial — build 000307
+
+306 aprovada nos cinco fluxos CI e instalada automaticamente às 13h34 BRT; aba SFTP verificada autenticada (usuário Caetano/senha preservados, link local, protocolo, servidor e porta), saúde e site HTTPS200. 307 acrescenta modelo puro de endpoint explícito IPv4 e origens /32 limitadas, desativado por padrão, e renderização exclusiva para ensaio de tabela nftables descartável, sem executor real. Novo container Debian --network none, dois namespaces veth sem rota padrão, instala filtro antes do listener sintético, prova admissão origem exata e loopback, bloqueio outra origem IPv4 e IPv6, porta alheia intocada; real OpenSSH isolado com conta/chaves/senha descartáveis, teste de envio/download e login, chroot e bloqueio de shell. Fecha listeners antes de remover filtro. Seis testes puros aprovados; prova real CI pendente. **Não existe ativação externa no painel ou VPS nesta build**, sem mudança de portas, firewall ou conta. Mantenedor disponível até 17h24; avisar somente após evidência ou antes da saída.
+
 ## Endereço SFTP completo na apresentação — build 000306
 
 305 não foi aprovada: ambas as suítes Debian da Fase 04 passaram os testes de protocolo e o novo modelo URI, mas uma asserção anterior exige o endereço combinado 127.0.0.1:2222 também quando ainda não há conta. Inclui a informação combinada no aviso local preservando servidor e porta individuais, link somente para credencial confirmada, e aviso externo indisponível. Sem mudança de segurança, credencial ou listener; fica mantida a conta Caetano cadastrada pelo mantenedor. CI obrigatório.

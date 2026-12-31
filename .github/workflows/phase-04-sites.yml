@@ -231,6 +231,9 @@ jobs:
           done
           test "$ready" -eq 1
           docker exec -e VPS_CONTROL_CI_DISPOSABLE=1 cdns-systemd-qa python3 -I -B /repo/tests/integration/site_systemd_sandbox_smoke.py
+      - name: Provar acesso SFTP em rede artificial, sem VPS
+        run: |
+          docker run --rm --name cdns-sftp-network-qa --privileged --network none --sysctl net.ipv6.conf.all.disable_ipv6=0 --memory=512m --tmpfs /run --tmpfs /tmp --mount type=bind,src="$GITHUB_WORKSPACE",dst=/repo,readonly -e GITHUB_ACTIONS=true -e VPS_CONTROL_CI_DISPOSABLE=1 --entrypoint /usr/bin/python3 cdns-systemd-qa:fixture -I -B /repo/tests/integration/site_sftp_external_network_smoke.py
       - name: Diagnóstico do container de teste
         if: failure()
         run: |
