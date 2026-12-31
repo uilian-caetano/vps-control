@@ -23,7 +23,8 @@ from site_backup_transaction import digest
 from site_hosting_transaction import require,create
 from site_hosting_tls_transaction import read_record
 from site_backup_quiescence import require_only_uid_process
-from activate_hosting_site import syntax,reload_services
+from activate_hosting_site import reload_services
+from site_backup_active_maintenance import syntax
 from site_removal import wait_idle
 BASE=Path("/var/lib/cdns-active-fixture")
 SLUG="activefixture"

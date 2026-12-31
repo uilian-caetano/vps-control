@@ -40,8 +40,7 @@ class Tests(unittest.TestCase):
 class ReconcileTests(unittest.TestCase):
     def setUp(self):
         import os
-        from site_backup_manifest import site_identity
-        from site_specs import SiteSpec
+        from site_backup_manifest import site_identity,SiteSpec
         from site_backup_active_maintenance import record_for
         from site_hosting_transaction import journal
         from site_backup_transaction import plan,digest
@@ -53,7 +52,7 @@ class ReconcileTests(unittest.TestCase):
         self.job="1"*8+"-"+"1"*4+"-"+"1"*4+"-"+"1"*4+"-"+"1"*12
         self.folder=self.history/self.job.replace("-","");self.folder.mkdir(mode=0o700)
         self.http_dir=self.folder/"http";self.http_dir.mkdir(mode=0o700)
-        self.site=site_identity(SiteSpec("demo","demo.example.net"),1,2,1001,runtime="php")
+        self.site=site_identity(SiteSpec("demo","demo.example.net"),1,1796083200,1001,runtime="php")
         self.source={"site":self.site,"runtime":"original"}
         self.services={"protected":"active"}
         self.expected=plan({"site":self.site,"release":"a"*64,"services":digest(self.services),
