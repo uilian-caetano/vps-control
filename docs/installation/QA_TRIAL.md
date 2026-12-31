@@ -58,7 +58,7 @@ Não trate como simples verificações manuais: exposição SFTP externa permane
 
 ## Prova automatizada de instalação Essencial (build 322+)
 
-O CI inclui uma segunda fixture Debian 13 iniciada por systemd, sem rede no momento da instalação, com dependências APT da base previamente instaladas na imagem e serviços padrão mascarados. Ela empacota a revisão exata, executa `install.sh --setup` por PTY (modo Essencial, senha descartável), verifica o diagnóstico real do agente e do HTTPS local, a recusa de repetir setup e a persistência após reinício do container. A execução só é aceita em container descartável com a única interface loopback. Isso **não** homologa a instalação APT em uma VPS limpa do provedor nem substitui snapshot e teste real; as duas etapas são distintas. Nenhum serviço real é alterado pelo CI.
+O CI inclui uma segunda fixture Debian 13 iniciada por systemd (preparando somente o tmpfs /run do container para propagação interna de mounts de credenciais), sem rede no momento da instalação, com dependências APT da base previamente instaladas na imagem e serviços padrão mascarados. Ela empacota a revisão exata, executa `install.sh --setup` por PTY (modo Essencial, senha descartável), verifica o diagnóstico real do agente e do HTTPS local, a recusa de repetir setup e a persistência após reinício do container. A execução só é aceita em container descartável com a única interface loopback. Isso **não** homologa a instalação APT em uma VPS limpa do provedor nem substitui snapshot e teste real; as duas etapas são distintas. Nenhum serviço real é alterado pelo CI.
 
 ## Homologação
 

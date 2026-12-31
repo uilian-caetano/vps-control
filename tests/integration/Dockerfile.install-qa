@@ -9,5 +9,11 @@ RUN printf '#!/bin/sh\nexit 101\n' >/usr/sbin/policy-rc.d \
  && systemctl --root=/ disable nginx.service php8.4-fpm.service ssh.service \
  && systemctl --root=/ mask nginx.service php8.4-fpm.service ssh.service ssh.socket \
  && rm -f /usr/sbin/policy-rc.d
+# systemd >=257 assembles LoadCredential mounts in a helper namespace.
+# Docker's private /run prevents propagation back to the service manager.
+# Only this network-none disposable container changes its own /run mount.
+COPY install-qa-init.sh /usr/local/sbin/cdns-install-qa-init
+RUN chmod 0755 /usr/local/sbin/cdns-install-qa-init
 STOPSIGNAL SIGRTMIN+3
+ENTRYPOINT ["/usr/local/sbin/cdns-install-qa-init"]
 CMD ["/sbin/init"]

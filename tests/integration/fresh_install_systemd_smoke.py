@@ -56,6 +56,39 @@ def extract():
     require((PACKAGE/'vendor/autoload.php').is_file(),'pacote incompleto')
     require(not any(p.is_symlink() for p in PACKAGE.rglob('*')),'pacote contém links')
 
+def credential_probe():
+    # Reproduce LoadCredential under the same service restrictions without
+    # touching the application's real key, before any CDNS accounts exist.
+    require(run('/usr/bin/findmnt','-n','-o','PROPAGATION','--target','/run').strip()=='shared',
+            'tmpfs /run da fixture não propaga mounts de credenciais')
+    source=PACKAGE.parent/'credential-probe.key'
+    source.write_bytes(b'Q'*32);source.chmod(0o600)
+    code="""import os,stat,pathlib
+p=pathlib.Path(os.environ.get('CREDENTIALS_DIRECTORY',''))
+assert str(p)=='/run/credentials/cdns-install-credential-probe.service'
+for q in [p,p/'probe.key']:
+ try:
+  i=q.lstat();print('credential metadata',q.name,i.st_uid,oct(stat.S_IMODE(i.st_mode)),flush=True)
+ except OSError as e:
+  print('credential unreachable',q.name,e.errno,flush=True);raise
+assert p.is_dir() and not p.is_symlink() and (p.stat().st_mode&0o777) in (0o500,0o550)
+f=p/'probe.key'
+assert f.is_file() and not f.is_symlink() and f.stat().st_nlink==1 and (f.stat().st_mode&0o777) in (0o400,0o440)
+assert f.read_bytes()==b'Q'*32
+assert not os.access('/var/backups/cdns-fresh-install-fixture/credential-probe.key',os.R_OK)
+"""
+    try:
+        out=run('/usr/bin/systemd-run','--unit=cdns-install-credential-probe.service','--wait','--pipe','--collect',
+                '--property=User=nobody','--property=Group=nogroup','--property=UMask=0077',
+                '--property=LoadCredential=probe.key:'+str(source),'--property=NoNewPrivileges=yes',
+                '--property=PrivateDevices=yes','--property=PrivateTmp=yes','--property=ProtectHome=yes',
+                '--property=ProtectSystem=strict','--property=RestrictAddressFamilies=AF_UNIX',
+                '--property=CapabilityBoundingSet=','/usr/bin/python3','-I','-B','-c',code,timeout=30)
+        print(out,flush=True)
+        print('OK fixture actual systemd private LoadCredential readable only through service mount.',flush=True)
+    finally:source.unlink()
+
+
 def interactive_setup():
     password=secrets.token_urlsafe(24).encode()
     prompts=[(b'digite PREPARAR para continuar:',b'PREPARAR'),
@@ -132,6 +165,7 @@ def setup():
     require(not APP.exists() and not CONFIG.exists() and not DB.exists(),'host já instalado')
     extract()
     require('Sem caminhos conhecidos de instalação.' in run('/bin/bash',str(PACKAGE/'install.sh'),'--qa-status'),'host não limpo')
+    credential_probe()
     interactive_setup()
     verify()
     before=identity()
