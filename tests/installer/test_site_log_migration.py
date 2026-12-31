@@ -54,3 +54,42 @@ class MigrationTests(unittest.TestCase):
         with self.assertRaises(RuntimeError):restore(self.site,self.pool,self.http,self.folder,row,**self.hooks())
         self.assertEqual(self.pool.read_bytes(),b"external change")
         self.assertTrue(pending(self.history))
+
+
+class ProfileTests(MigrationTests):
+    def setUp(self):
+        super().setUp()
+        # Exact profile migration retains the existing logging variant.
+        self.old=self.site.fpm_pool(workers=2,private_logs=True).encode()
+        self.new=self.site.fpm_pool(workers=1,private_logs=True).encode()
+        self.pool.write_bytes(self.old)
+        self.record["files"][self.key]=digest(self.old)
+        journal(self.http,self.record)
+    def apply(self,**kwargs):
+        hooks=self.hooks();hooks.update(kwargs)
+        return apply(self.site,"b"*64,2,self.pool,self.http,self.folder,new_workers=1,**hooks)
+    def test_recover_interrupted_config_without_journal_commit(self):
+        self.folder.mkdir(mode=0o700);create(self.folder/"old-pool.conf",self.old,0o600)
+        row=row_for(self.site,"b"*64,2,self.record,"preparing",new_workers=1)
+        journal(self.folder/"transaction.json",row,initial=True);self.pool.write_bytes(self.new)
+        self.assertTrue(pending(self.history))
+        self.assertTrue(restore(self.site,self.pool,self.http,self.folder,row,**self.hooks()))
+        self.assertEqual(self.pool.read_bytes(),self.old)
+        self.assertEqual(read_record(self.http),self.record)
+        self.assertFalse(pending(self.history))
+    def test_unknown_config_never_overwritten(self):
+        self.folder.mkdir(mode=0o700);create(self.folder/"old-pool.conf",self.old,0o600)
+        row=row_for(self.site,"b"*64,2,self.record,"review",new_workers=1)
+        journal(self.folder/"transaction.json",row,initial=True)
+        self.pool.write_bytes(b"external change")
+        with self.assertRaises(RuntimeError):restore(self.site,self.pool,self.http,self.folder,row,**self.hooks())
+        self.assertEqual(self.pool.read_bytes(),b"external change")
+        self.assertTrue(pending(self.history))
+    def test_unlogged_variant_same_log_mode_and_invalid_profile(self):
+        record={**self.record,"files":{**self.record["files"],self.key:digest(self.site.fpm_pool(workers=2).encode())}}
+        old,new,following=records(self.site,2,record,new_workers=1)
+        self.assertEqual(old,self.site.fpm_pool(workers=2).encode())
+        self.assertEqual(new,self.site.fpm_pool(workers=1).encode())
+        self.assertEqual(following["files"]["etc/nginx/sites-available/vps-site-alpha.conf"],"a"*64)
+        for invalid in (True,0,2,3,"1"):
+            with self.assertRaises(RuntimeError):records(self.site,2,record,new_workers=invalid)

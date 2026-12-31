@@ -197,7 +197,7 @@ def private_site_log():
     with sqlite3.connect(db) as con:con.execute("UPDATE sites SET local_only=0,state='active'")
     write_manifest(manifest_path(site.slug),{"slug":site.slug,"domain":site.domain,"status":"active","uid":account.pw_uid,"gid":account.pw_gid})
     name="vps-site-logfixture.conf";pool=Path("/etc/php/8.4/fpm/pool.d")/name;nginx=Path("/etc/nginx/sites-available")/name;link=Path("/etc/nginx/sites-enabled")/name
-    fixed(pool,site.fpm_pool(workers=1));fixed(nginx,_public_server(site,["8.8.8.8"]));link.symlink_to(nginx)
+    fixed(pool,site.fpm_pool(workers=2));fixed(nginx,_public_server(site,["8.8.8.8"]));link.symlink_to(nginx)
     run("/usr/sbin/nginx","-t");run("/usr/sbin/php-fpm8.4","-t")
     for svc in ("php8.4-fpm.service","nginx.service"):run("/usr/bin/systemctl","reload",svc)
     # Actual canonical PHP runtime migration, with synthetic inventory/IPs
@@ -208,23 +208,39 @@ def private_site_log():
     from site_hosting_plan import plan as hosting_plan
     from site_removal_public import expected_dns
     from site_hosting_transaction import journal,digest
-    from site_log_migration_runtime import enable,recover_all
+    from site_log_migration_runtime import enable,recover_all,resize
     from site_log_migration import ROOT,row_for
     from site_backup_active_maintenance import replace_exact
     target,_,occupied=load(site.slug);ips={"8.8.8.8"}
-    candidate=hosting_plan(site,list(target.names),ips,expected_dns(target,ips),occupied,workers=1)
+    candidate=hosting_plan(site,list(target.names),ips,expected_dns(target,ips),occupied,workers=2)
     http={"slug":site.slug,"domains":candidate["domains"],"status":"active","enabled":"etc/nginx/sites-enabled/"+name,
           "files":{key:digest(body.encode("ascii")) for key,body in candidate["files"].items()}}
     hosting.STATE.mkdir(mode=0o700,exist_ok=True)
     journal(hosting.STATE/(site.slug+".json"),http,initial=True)
     ROOT.mkdir(mode=0o700);folder=ROOT/site.slug;folder.mkdir(mode=0o700)
-    fixed(folder/"old-pool.conf",site.fpm_pool(workers=1),0o600)
-    journal(folder/"transaction.json",row_for(site,target.fingerprint,1,http,"preparing"),initial=True)
-    replace_exact(pool,site.fpm_pool(workers=1).encode("ascii"),site.fpm_pool(workers=1,private_logs=True).encode("ascii"))
+    fixed(folder/"old-pool.conf",site.fpm_pool(workers=2),0o600)
+    journal(folder/"transaction.json",row_for(site,target.fingerprint,2,http,"preparing"),initial=True)
+    replace_exact(pool,site.fpm_pool(workers=2).encode("ascii"),site.fpm_pool(workers=2,private_logs=True).encode("ascii"))
     with patch.object(hosting,"read_ips",lambda:ips),patch.object(hosting,"UNITS",("nginx.service","php8.4-fpm.service")):
-        require(recover_all() and pool.read_bytes()==site.fpm_pool(workers=1).encode("ascii"),"interrupted migration rollback failed")
+        require(recover_all() and pool.read_bytes()==site.fpm_pool(workers=2).encode("ascii"),"interrupted migration rollback failed")
         require(enable(site.slug,target.fingerprint),"existing PHP migration failed")
         require(enable(site.slug,target.fingerprint),"existing PHP migration not idempotent")
+        old_nginx=nginx.read_bytes();old_link=link.lstat().st_ino;old_content=source.read_bytes()
+        require(resize(site.slug,target.fingerprint,1),"PHP Lite profile refused")
+        require(pool.read_bytes()==site.fpm_pool(workers=1,private_logs=True).encode("ascii")
+                and nginx.read_bytes()==old_nginx and link.lstat().st_ino==old_link
+                and source.read_bytes()==old_content and resize(site.slug,target.fingerprint,1),
+                "profile changed unrelated material or private logging")
+        from hosting_runtime import CapacityError
+        with patch.object(hosting,"hosting_capacity_budget",return_value=(1,[],0)),patch("hosting_runtime.available_memory",return_value=0):
+            try:resize(site.slug,target.fingerprint,2)
+            except CapacityError:pass
+            else:raise RuntimeError("profile increase without capacity accepted")
+        require(pool.read_bytes()==site.fpm_pool(workers=1,private_logs=True).encode("ascii"),
+                "refused increase changed pool")
+        require(not __import__("site_log_migration").pending(),"profile recovery still pending")
+        print("OK real PHP two-to-one profile, original log mode, Nginx link and site content preserved.",flush=True)
+
     print("OK real PHP log migration recovered interrupted pool then activated canonical private template.",flush=True)
     req=urllib.request.Request("http://127.0.0.1/",headers={"Host":site.domain})
     deadline=time.monotonic()+15

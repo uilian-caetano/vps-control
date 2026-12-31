@@ -194,6 +194,15 @@ class ProtocolTests(unittest.TestCase):
         for bad in (params|{"fingerprint":"unknown"},params|{"path":"/etc/php"},params|{"slug":"../bad"},params|{"command":"id"}):
             self.assertFalse(server.validate_hosting(bad))
 
+    def test_php_profile_contract(self):
+        params={"action":"php-profile","slug":"sample","fingerprint":"a"*64,"workers":1}
+        self.assertTrue(server.validate_hosting(params))
+        self.assertTrue(server.validate_hosting(params|{"workers":2}))
+        for bad in (params|{"workers":True},params|{"workers":"1"},params|{"workers":0},
+                    params|{"workers":3},params|{"fingerprint":"unknown"},params|{"path":"/etc/php"},
+                    params|{"slug":"../bad"}):
+            self.assertFalse(server.validate_hosting(bad))
+
     def test_private_log_read_contract(self):
         params={"kind":"logs","action":"tail","slug":"sample","name":"php-error.log"}
         self.assertTrue(server.validate_site_data(params))

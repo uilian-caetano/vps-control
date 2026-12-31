@@ -403,6 +403,11 @@ def process(path, uid, parsed=None):
             publish(result,{"status":"running",**params})
             publish_site_status(params,job,stage,"running")
             value=execute_removal(params,job)
+        elif params["action"]=="php-profile":
+            from site_log_migration_runtime import resize
+            publish(result,{"status":"running"})
+            if not resize(params["slug"],params["fingerprint"],params["workers"]):raise RuntimeError("PHP profile not applied")
+            value={"status":"done"}
         elif params["action"]=="logs-enable":
             from site_log_migration_runtime import enable
             publish(result,{"status":"running"})

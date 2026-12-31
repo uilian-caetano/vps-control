@@ -135,7 +135,7 @@ function sitesPage(PDO $database, array $session, ?string $message = null, int $
     elseif ($operation==='python.schema'||isset($_GET['schema_job'])||$operation==='python.deploy'||isset($_GET['deploy_job'])) $tab='python';
     elseif ($operation==='domain.add') $tab='domains';
     elseif ($operation==='python.activate'||$operation==='python.status') $tab='python';
-    elseif ($operation==='logs.enable'||isset($_GET['logs_job'])) $tab='logs';
+    elseif (in_array($operation,['logs.enable','php.profile'],true)||isset($_GET['logs_job'])||isset($_GET['profile_job'])) $tab='logs';
     elseif ($operation==='data.submit') $tab=in_array($_POST['kind']??null,['files','sqlite','logs'],true)?$_POST['kind']:'files';
     elseif ($operation==='hosting.submit'&&in_array($_POST['action']??null,['dns-configure','dns-zone-configure','dns-zone-enable'],true)) $tab='cloudflare';
     elseif ($operation==='hosting.submit'||$operation==='site.add'||(isset($_GET['hosting_job'])&&$tab!=='cloudflare')) $tab='sites';
@@ -643,6 +643,18 @@ function authRequest(string $path, string $method): void
             } catch (Throwable $error) {
                 sitesPage($connection,$session,\VpsControl\SiteDataJobs::userError($error,'Operação de hospedagem indisponível. Tente novamente após a atualização.'),409);
             } finally { unset($_POST['api_token']); }
+            return;
+        }
+        if (($_POST['operation']??null)==='php.profile') {
+            try {
+                $p=\VpsControl\SiteDataJobs::phpProfileParams($connection,$_POST);
+                if (!$mfa->authorizeOperation($session,$now)) { redirectTo('/login'); return; }
+                $job=\VpsControl\SiteDataJobs::hostingSubmit($p);
+                error_log('VPS Control: PHP profile administrator='.(int)$session['administrator_id'].' job='.$job.' slug='.$p['slug'].' workers='.$p['workers']);
+                redirectTo('/sites?tab=logs&profile_job='.$job.'&profile_proof='.\VpsControl\SiteDataJobs::hostingProof($job,$session).'#dados');
+            } catch (Throwable $error) {
+                sitesPage($connection,$session,\VpsControl\SiteDataJobs::userError($error,'Ajuste PHP indisponível. Confira o estado do site e a capacidade.'),409);
+            }
             return;
         }
         if (($_POST['operation']??null)==='logs.enable') {

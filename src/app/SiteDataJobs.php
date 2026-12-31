@@ -86,6 +86,15 @@ final class SiteDataJobs
         return ['action'=>'logs-enable','slug'=>$site['slug'],'fingerprint'=>$site['fingerprint']];
     }
 
+    public static function phpProfileParams(\PDO $db,array $post): array
+    {
+        if (($post['confirm']??null)!=='yes'||!is_string($post['slug']??null)
+            ||!in_array($post['workers']??null,['1','2'],true)) throw new \DomainException('Confirme o novo limite PHP.');
+        $site=SiteInventory::publicationTarget($db,$post['slug']);
+        if ($site['state']!=='active'||$site['runtime']!=='php') throw new \DomainException('Selecione um site PHP ativo.');
+        return ['action'=>'php-profile','slug'=>$site['slug'],'fingerprint'=>$site['fingerprint'],'workers'=>(int)$post['workers']];
+    }
+
     public static function proof(string $job,array $session): string
     {
         return hash_hmac('sha256',$job,$session['csrf_token']);

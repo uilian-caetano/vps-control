@@ -223,6 +223,12 @@ try {
     $db->exec("UPDATE sites SET state='active' WHERE slug='fase4a'");
     $enableLog=\VpsControl\SiteDataJobs::logEnableParams($db,['slug'=>'fase4a','confirm'=>'yes']);
     ensure($enableLog['action']==='logs-enable'&&$enableLog['slug']==='fase4a','Ativação de log sem inventário.');
+    $profile=\VpsControl\SiteDataJobs::phpProfileParams($db,['slug'=>'fase4a','confirm'=>'yes','workers'=>'1']);
+    ensure($profile['action']==='php-profile'&&$profile['slug']==='fase4a'&&$profile['workers']===1,'Perfil PHP sem inventário.');
+    foreach (['0','3',1,true] as $invalidWorker) {
+        try {\VpsControl\SiteDataJobs::phpProfileParams($db,['slug'=>'fase4a','confirm'=>'yes','workers'=>$invalidWorker]);throw new RuntimeException('Limite PHP inseguro aceito.');}catch(DomainException){}
+    }
+    try {\VpsControl\SiteDataJobs::phpProfileParams($db,['slug'=>'fase4a','confirm'=>'no','workers'=>'1']);throw new RuntimeException('Perfil PHP não confirmado.');}catch(DomainException){}
     try {\VpsControl\SiteDataJobs::logEnableParams($db,['slug'=>'fase4a','confirm'=>'no']);throw new RuntimeException('Ativação não confirmada.');}catch(DomainException){}
     $db->exec("UPDATE sites SET state='reserved' WHERE slug='fase4a'");
     $log=\VpsControl\SiteDataJobs::fromPost($db,['kind'=>'logs','action'=>'tail','slug'=>'fase4a','name'=>'php-error.log']);

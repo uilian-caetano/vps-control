@@ -64,10 +64,18 @@ function siteDataPanel(PDO $db,array $session,string $kind='files'): string
                 $activation='<div data-live-panel="logs-activation" aria-live="polite"><span hidden data-live-pending="'.($waiting?'1':'0').'"></span><p role="status">'.html(['queued'=>'Na fila','running'=>'Ativando logs','done'=>'Logs PHP ativados','failed'=>'Recusado','review'=>'Revisão necessária','unknown'=>'Indisponível'][$status]).'</p></div>';
             } catch(Throwable) {$activation='<p role="status">Resultado indisponível.</p>';}
         }
+        if(isset($_GET['profile_job'])) {
+            try {
+                $status=\VpsControl\SiteDataJobs::hostingStatus($_GET['profile_job'],$_GET['profile_proof']??null,$session);
+                $waiting=in_array($status,['queued','running'],true);
+                $activation.='<div data-live-panel="php-profile" aria-live="polite"><span hidden data-live-pending="'.($waiting?'1':'0').'"></span><p role="status">'.html(['queued'=>'Na fila','running'=>'Ajustando concorrência PHP','done'=>'Limite PHP aplicado e verificado','failed'=>'Recusado; confira a capacidade e a publicação','review'=>'Revisão necessária','unknown'=>'Indisponível'][$status]).'</p></div>';
+            } catch(Throwable) {$activation.='<p role="status">Resultado indisponível.</p>';}
+        }
         $out='<h2 id="dados">Logs privados do site</h2><p class="muted">Últimos registros da pasta log, fora de public. Erros SQL aparecem quando a aplicação os registra. Não são copiados nos backups dos sites.</p>'.$activation.$notice
             .'<form method="post" action="/sites?tab=logs">'.$common.'<input type="hidden" name="action" value="tail">'
             .'<label>Arquivo <select name="name"><option value="php-error.log">PHP</option><option value="python-error.log">Python</option><option value="application.log">Aplicação</option></select></label><button>Consultar últimos registros</button></form>';
         if($phpSites!=='')$out.='<details><summary>Ativar logs em site PHP existente</summary><p>Verifica o pool atual e migra apenas a configuração do PHP, com retorno ao estado anterior em caso de falha. Não altera o site, DNS ou TLS.</p><form method="post" action="/sites?tab=logs"><input type="hidden" name="csrf" value="'.$token.'"><input type="hidden" name="operation" value="logs.enable"><label>Site PHP <select name="slug" required>'.$phpSites.'</select></label>'.$confirm.'<button>Ativar logs</button></form></details>';
+        if($phpSites!=='')$out.='<details><summary>Ajustar concorrência PHP de um site</summary><p>Um processo simultâneo (Lite) reduz a reserva de memória em 64 MiB em relação a dois. O aumento exige capacidade comprovada. Verifica a publicação, mantém os arquivos e logs existentes e reverte a configuração anterior se houver falha. Não altera outros sites, DNS nem TLS.</p><form method="post" action="/sites?tab=logs"><input type="hidden" name="csrf" value="'.$token.'"><input type="hidden" name="operation" value="php.profile"><label>Site PHP <select name="slug" required>'.$phpSites.'</select></label><label>Novo limite <select name="workers" required><option value="1">1 processo (Lite)</option><option value="2">2 processos (se houver capacidade)</option></select></label>'.$confirm.'<button>Aplicar limite PHP</button></form></details>';
         return $out;
     }
     $actions=$kind==='files'?[

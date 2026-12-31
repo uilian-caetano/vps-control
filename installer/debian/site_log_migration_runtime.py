@@ -10,7 +10,7 @@ from site_hosting_plan import match_http_plan
 from site_removal_public import resources,expected_dns
 from site_backup_active_runtime import published_runtime_health
 from site_backup_active_request import pending as active_backup_pending
-from site_log_migration import ROOT,pending,apply,restore,row_for
+from site_log_migration import ROOT,pending,apply,restore,row_for,records
 from site_log_scope import omit_ephemeral_log
 from provision_site_account import state_lock,manifest_path,read_manifest,verify
 import activate_hosting_site as hosting
@@ -39,16 +39,17 @@ def prepare_logs(site):
                     site.slug,"prepare","php-error.log","--confirm"],
                    stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,check=True,timeout=15)
 
-def boundary_for(target,occupied,ips,account):
+def boundary_for(target,occupied,ips,account,*,check_logs=True):
     site=target.site
     def boundary():
         current,current_occupied=site_target(site.slug,target.fingerprint)
         require(current==target and current_occupied==occupied and hosting.read_ips()==ips
                 and read_manifest(manifest_path(site.slug))==account,"inventário mudou")
         verify(site,account)
-        fd=os.open(Path(site.root).parent,os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW)
-        try:require(omit_ephemeral_log(fd,account["uid"],account["gid"]),"log privado divergente")
-        finally:os.close(fd)
+        if check_logs:
+            fd=os.open(Path(site.root).parent,os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW)
+            try:require(omit_ephemeral_log(fd,account["uid"],account["gid"]),"log privado divergente")
+            finally:os.close(fd)
         return True
     return boundary
 
@@ -65,6 +66,61 @@ def reload_php():
 
 def paths(site):
     return Path("/etc/php/8.4/fpm/pool.d")/("vps-site-"+site.slug+".conf"),hosting.STATE/(site.slug+".json"),ROOT/site.slug
+
+def archive_previous(folder,site,fingerprint,http):
+    # A later adjustment may follow a completed log activation or an
+    # earlier concurrency change. Retain the complete old journal only if
+    # the precise current generation and canonical variant still match.
+    if not os.path.lexists(folder):return
+    directory(folder,private=True)
+    previous=read_record(folder/"transaction.json")
+    require(previous.get("status") in {"done","rolled_back"}
+            and previous.get("fingerprint")==fingerprint
+            and previous==row_for(site,fingerprint,previous["workers"],previous["old"],previous["status"],
+                                  new_workers=previous.get("new_workers"))
+            and http==previous["new" if previous["status"]=="done" else "old"]
+            and {p.name for p in folder.iterdir()}=={"old-pool.conf","transaction.json"},
+            "histórico PHP exige revisão")
+    old,_,_=records(site,previous["workers"],previous["old"],new_workers=previous.get("new_workers"))
+    check_private_backup(folder/"old-pool.conf",old)
+    history=ROOT.parent/"log-migrations-retained"
+    history.mkdir(mode=0o700,exist_ok=True);directory(history,private=True)
+    require(len(list(history.iterdir()))<128,"histórico PHP extenso")
+    dest=history/(site.slug+"."+uuid.uuid4().hex)
+    require(not os.path.lexists(dest),"histórico PHP ocupado")
+    folder.rename(dest);sync_directory(history);sync_directory(ROOT)
+
+def resize(slug,fingerprint,new_workers):
+    """Explicit authenticated profile change: preserve files, UID and logging.
+    Increasing concurrency must meet the same admission rule as publication;
+    reduction never changes any other pool or lowers its safety reserve.
+    """
+    require(os.geteuid()==0 and type(new_workers) is int and new_workers in {1,2},"limite PHP inválido")
+    def action():
+        require(not pending(),"recuperação de configuração PHP pendente")
+        account_fd=state_lock()
+        try:
+            target,occupied=site_target(slug,fingerprint);site=target.site
+            account=read_manifest(manifest_path(slug));verify(site,account)
+            ips=hosting.read_ips();pool,http_path,folder=paths(site);http=read_record(http_path)
+            candidate,workers=match_http_plan(site,list(target.names),ips,expected_dns(target,ips),occupied,http,status="active")
+            body=candidate["files"]["etc/php/8.4/fpm/pool.d/"+pool.name].encode("ascii")
+            private=body==site.fpm_pool(workers=workers,private_logs=True).encode("ascii")
+            boundary=boundary_for(target,occupied,ips,account,check_logs=private)
+            proof=verify_for(target,occupied,ips,boundary)
+            require(proof() is True,"runtime publicado não comprovado")
+            if workers==new_workers:return True
+            if new_workers>workers:
+                from hosting_runtime import available_memory,mixed_capacity
+                count,limits,optional=hosting.hosting_capacity_budget(ips)
+                mixed_capacity(available_memory(),count+new_workers-workers,limits,optional_mib=optional)
+            if not os.path.lexists(ROOT):ROOT.mkdir(mode=0o700)
+            directory(ROOT,private=True)
+            archive_previous(folder,site,fingerprint,http)
+            return apply(site,fingerprint,workers,pool,http_path,folder,boundary=boundary,
+                         syntax=hosting.syntax,reload=reload_php,verify=proof,new_workers=new_workers)
+        finally:os.close(account_fd)
+    return locked(action)
 
 def enable(slug,fingerprint):
     """Explicit verified caller; migrate only an existing canonical PHP site."""
@@ -85,18 +141,7 @@ def enable(slug,fingerprint):
             if body==site.fpm_pool(workers=workers,private_logs=True).encode("ascii"):return True
             if not os.path.lexists(ROOT):ROOT.mkdir(mode=0o700)
             directory(ROOT,private=True)
-            if os.path.lexists(folder):
-                directory(folder,private=True)
-                previous=read_record(folder/"transaction.json")
-                require(previous==row_for(site,target.fingerprint,workers,http,"rolled_back")
-                        and {p.name for p in folder.iterdir()}=={"old-pool.conf","transaction.json"},"histórico de logs exige revisão")
-                check_private_backup(folder/"old-pool.conf",body)
-                history=ROOT.parent/"log-migrations-retained"
-                history.mkdir(mode=0o700,exist_ok=True);directory(history,private=True)
-                require(len(list(history.iterdir()))<128,"histórico de logs extenso")
-                dest=history/(slug+"."+uuid.uuid4().hex)
-                require(not os.path.lexists(dest),"histórico de logs ocupado")
-                folder.rename(dest);sync_directory(history);sync_directory(ROOT)
+            archive_previous(folder,site,target.fingerprint,http)
             return apply(site,fingerprint,workers,pool,http_path,folder,boundary=boundary,
                          syntax=hosting.syntax,reload=reload_php,verify=proof)
         finally:os.close(account_fd)
@@ -116,13 +161,18 @@ def recover_all():
                 if row["status"] not in {"preparing","review"}:continue
                 target,occupied=site_target(row["slug"],row["fingerprint"]);site=target.site
                 account=read_manifest(manifest_path(site.slug));verify(site,account)
-                ips=hosting.read_ips();boundary=boundary_for(target,occupied,ips,account)
+                ips=hosting.read_ips()
+                # Recovery uses the original log variant, not a newly
+                # created site log. Legacy log-enable rows always require it.
+                old,_,_=records(site,row["workers"],row["old"],new_workers=row.get("new_workers"))
+                check_logs=row.get("new_workers") is None or old==site.fpm_pool(workers=row["workers"],private_logs=True).encode("ascii")
+                boundary=boundary_for(target,occupied,ips,account,check_logs=check_logs)
                 proof=verify_for(target,occupied,ips,boundary)
                 pool,http_path,expected_folder=paths(site);require(folder==expected_folder,"histórico de logs divergente")
                 # Both journal variants must be exact known canonical records.
                 for record in (row["old"],row["new"]):
                     match_http_plan(site,list(target.names),ips,expected_dns(target,ips),occupied,record,status="active")
-                require(row==row_for(site,target.fingerprint,row["workers"],row["old"],row["status"]),"diário de migração divergente")
+                require(row==row_for(site,target.fingerprint,row["workers"],row["old"],row["status"],new_workers=row.get("new_workers")),"diário de migração divergente")
                 restore(site,pool,http_path,folder,row,boundary=boundary,syntax=hosting.syntax,reload=reload_php,verify=proof)
             return True
         finally:os.close(account_fd)
