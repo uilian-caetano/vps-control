@@ -270,6 +270,9 @@ def mutate(slug,fingerprint,method,credential,job,*,confirm=False,require_ready=
         try:
             from site_backup_active_request import require_clear
             require_clear()
+            if allow_short:
+                from site_sftp_alias_lock_proof import normalize_maintenance
+                normalize_maintenance(fd)
             return mutate_locked(slug,fingerprint,method,credential,job,confirm=confirm,require_ready=require_ready,allow_short=allow_short)
         finally:os.close(account)
     finally:os.close(fd)

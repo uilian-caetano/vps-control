@@ -42,6 +42,31 @@ def file_ids(paths=LOCKS,*,uid=0):
         result.append((info.st_dev,info.st_ino))
     return result
 
+def normalize_maintenance(fd,*,maintenance=MAINTENANCE,account=ACCOUNT,uid=0):
+    """Tighten only the native legacy 0644 lock in place, under both FLOCKs.
+
+    Historic installation opened this fixed lock with the default umask.
+    Do not treat other permissions as proof, replace the inode, or release
+    either lock. The strict daemon verification remains 0600.
+    """
+    path=Path(maintenance);parent=path.parent.lstat();info=path.lstat();opened=os.fstat(fd)
+    require(path.resolve()==path and stat.S_ISDIR(parent.st_mode) and parent.st_uid==uid
+            and (not parent.st_mode&0o022 or parent.st_mode&stat.S_ISVTX)
+            and stat.S_ISREG(info.st_mode) and info.st_uid==uid and info.st_nlink==1
+            and stat.S_IMODE(info.st_mode) in (0o600,0o644)
+            and (opened.st_dev,opened.st_ino,opened.st_uid,opened.st_mode,opened.st_nlink)
+                ==(info.st_dev,info.st_ino,info.st_uid,info.st_mode,info.st_nlink),
+            "trava de manutenção legada insegura")
+    ids=[(info.st_dev,info.st_ino),*file_ids((account,),uid=uid)]
+    lock_rows(Path("/proc/locks").read_text(),os.getpid(),ids)
+    if stat.S_IMODE(info.st_mode)==0o644:
+        os.fchmod(fd,0o600)
+    require(file_ids((path,account),uid=uid)==ids
+            and (os.fstat(fd).st_dev,os.fstat(fd).st_ino)==ids[0],
+            "trava de manutenção mudou")
+    lock_rows(Path("/proc/locks").read_text(),os.getpid(),ids)
+    return True
+
 def identity(pid,*,proc=Path("/proc"),boot=BOOT,unit=UNIT,uid=0):
     require(type(pid) is int and pid>1,"PID de origem inválido")
     path=proc/str(pid)

@@ -4,7 +4,7 @@ sys.path.insert(0,str(Path(__file__).resolve().parents[2]/"installer/debian"))
 from test_site_sftp_alias_startup import OLD,NEW,G0,G1,O,N,JOB_ID,RELEASE,OWNER
 from site_sftp_alias_startup import intent
 from site_sftp_alias_store import Store,snapshot
-from site_sftp_alias_lock_proof import file_ids,lock_rows
+from site_sftp_alias_lock_proof import file_ids,lock_rows,normalize_maintenance
 from site_hosting_transaction import TransactionError
 
 E=(RuntimeError,ValueError)
@@ -77,6 +77,35 @@ class NativeFlock(unittest.TestCase):
                 with self.assertRaises(TransactionError):lock_rows(Path("/proc/locks").read_text(),os.getpid()+1,ids)
                 fcntl.flock(fds[0],fcntl.LOCK_UN)
                 with self.assertRaises(TransactionError):lock_rows(Path("/proc/locks").read_text(),os.getpid(),ids)
+            finally:
+                for fd in fds:os.close(fd)
+    def test_legacy_lock_tightened_only_under_both_native_locks(self):
+        with tempfile.TemporaryDirectory() as folder:
+            paths=tuple(Path(folder)/name for name in ("maintenance","account"))
+            fds=[os.open(path,os.O_RDWR|os.O_CREAT|os.O_EXCL,0o600) for path in paths]
+            try:
+                os.fchmod(fds[0],0o644)
+                fcntl.flock(fds[0],fcntl.LOCK_EX|fcntl.LOCK_NB)
+                kwargs={"maintenance":paths[0],"account":paths[1],"uid":os.geteuid()}
+                before=paths[0].stat()
+                with self.assertRaises(TransactionError):normalize_maintenance(fds[0],**kwargs)
+                self.assertEqual(paths[0].stat().st_mode&0o777,0o644)
+                fcntl.flock(fds[1],fcntl.LOCK_EX|fcntl.LOCK_NB)
+                self.assertTrue(normalize_maintenance(fds[0],**kwargs))
+                after=paths[0].stat()
+                self.assertEqual((before.st_dev,before.st_ino),(after.st_dev,after.st_ino))
+                self.assertEqual(after.st_mode&0o777,0o600)
+                self.assertTrue(normalize_maintenance(fds[0],**kwargs))
+                for bad in (0o664,0o640,0o666,0o1600):
+                    os.fchmod(fds[0],bad)
+                    with self.assertRaises(TransactionError):normalize_maintenance(fds[0],**kwargs)
+                    self.assertEqual(paths[0].stat().st_mode&0o7777,bad)
+                os.fchmod(fds[0],0o644)
+                os.fchmod(fds[1],0o644)
+                with self.assertRaises(TransactionError):normalize_maintenance(fds[0],**kwargs)
+                self.assertEqual(paths[0].stat().st_mode&0o777,0o644)
+                os.fchmod(fds[1],0o600)
+                with self.assertRaises(TransactionError):normalize_maintenance(fds[1],**kwargs)
             finally:
                 for fd in fds:os.close(fd)
     def test_waiter_not_accepted(self):

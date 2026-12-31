@@ -15,7 +15,7 @@ from site_sftp_mixed_store import read_registry
 from site_sftp_password_store import read as read_passwords
 from site_sftp_alias_coordinator import coordinator,Runtime,committed
 from site_sftp_alias_runtime import release_identity
-from site_sftp_alias_lock_proof import identity,prove
+from site_sftp_alias_lock_proof import identity,prove,normalize_maintenance
 from site_sftp_alias_assets import read_names
 from site_sftp_plan import HOSTKEY,public_key
 from site_sftp_password_pam import admin_snapshot
@@ -101,7 +101,12 @@ def exercise():
     fd=os.open(LOCK,os.O_RDWR|os.O_CREAT|os.O_NOFOLLOW,0o600);account=None
     try:
         fcntl.flock(fd,fcntl.LOCK_EX|fcntl.LOCK_NB);account=state_lock()
+        original=os.fstat(fd);os.fchmod(fd,0o644)
+        require(normalize_maintenance(fd) and stat.S_IMODE(LOCK.stat().st_mode)==0o600
+                and (LOCK.stat().st_dev,LOCK.stat().st_ino)==(original.st_dev,original.st_ino),
+                "normalização da trava legada não comprovada")
         owner=identity(os.getpid());require(prove(owner),"FLOCKs reais não comprovados")
+        print("OK native historical 0644 maintenance lock tightened to 0600 under both real FLOCKs; inode unchanged.",flush=True)
         release=release_identity();hosts={r.pw_name for r in pwd.getpwall()}
         _,au,ag=live_identity(A.slug);_,bu,bg=live_identity(B.slug)
         key=public_key((ROOT/"key.pub").read_text().strip()).strip()
