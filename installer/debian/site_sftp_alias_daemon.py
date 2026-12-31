@@ -92,30 +92,39 @@ def bind_material(current,files):
                 and mount_record(Path("/proc/1/mountinfo").read_text(),target) is None,
                 "bind privado não comprovado")
 
-def verify_effective(selected):
+def verify_effective(selected,external=None):
     run("/usr/sbin/sshd","-t","-f",str(CONFIG))
     names=read_names(selected["names"],selected["records"])
+    listeners={"127.0.0.1:2222"} if external is None else set(external["proof"]["listen"])
+    allow=set(item[3] for item in names.values()) if external is None else set(external["proof"]["allow_users"])
     for record in selected["records"]:
         slug,user=record["slug"],record["user"];login=names[slug][3];password=record["method"]=="password"
-        lines=set(run("/usr/sbin/sshd","-T","-f",str(CONFIG),"-C","user="+login+",host=localhost,addr=127.0.0.1").splitlines())
-        expected={"port 2222","listenaddress 127.0.0.1:2222","permitrootlogin no","disableforwarding yes",
-                  "permittty no","forcecommand internal-sftp -d /public -u 0022 -P symlink,hardlink",
-                  "chrootdirectory "+ROOT+"/"+user,"authorizedkeysfile "+KEYS+"/"+user,
-                  "passwordauthentication "+("yes" if password else "no"),
-                  "pubkeyauthentication "+("no" if password else "yes"),
-                  "authenticationmethods "+("password" if password else "publickey")}
-        require(expected<=lines and len([x for x in lines if x.startswith("listenaddress ")])==1,"política de login divergente")
+        sources=["127.0.0.1"] if external is None else [a.removesuffix("/32") for a in external["marker"]["marker"]["plan"]["endpoint"]["clients"]]+["127.0.0.1"]
+        for source in sources:
+            lines=set(run("/usr/sbin/sshd","-T","-f",str(CONFIG),"-C","user="+login+",host=localhost,addr="+source).splitlines())
+            expected={"port 2222","permitrootlogin no","disableforwarding yes",
+                      "permittty no","forcecommand internal-sftp -d /public -u 0022 -P symlink,hardlink",
+                      "chrootdirectory "+ROOT+"/"+user,"authorizedkeysfile "+KEYS+"/"+user,
+                      "passwordauthentication "+("yes" if password else "no"),
+                      "pubkeyauthentication "+("no" if password else "yes"),
+                      "authenticationmethods "+("password" if password else "publickey")}
+            actual_listen={x.removeprefix("listenaddress ") for x in lines if x.startswith("listenaddress ")}
+            actual_allow={v for x in lines if x.startswith("allowusers ") for v in x.removeprefix("allowusers ").split()}
+            require(expected<=lines and actual_listen==listeners and actual_allow==allow,"política de login divergente")
 
 def main():
     require(len(sys.argv)==1,"argumentos proibidos")
     current=isolated()
     files,selected=material()
     require(scope()==current,"namespace mudou durante geração")
+    from site_sftp_external_daemon import prepare,recheck
+    files,external=prepare(files,selected)
     bind_material(current,files)
-    verify_effective(selected)
+    verify_effective(selected,external)
+    require(recheck(external,selected),"lease de partida não comprovado")
     from site_sftp_alias_receipt import publish
     require(publish(selected) is True,"recibo de geração não comprovado")
-    require(scope()==current,"namespace mudou antes do listener")
+    require(scope()==current and recheck(external,selected),"namespace ou lease mudou antes do listener")
     os.execv("/usr/sbin/sshd",["/usr/sbin/sshd","-D","-e","-f",str(CONFIG)])
 
 if __name__=="__main__":main()
