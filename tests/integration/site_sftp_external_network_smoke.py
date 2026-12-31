@@ -5,6 +5,7 @@ NET_ADMIN and SYS_ADMIN. Uses reserved documentation networks, fixed names
 and no default route. This is not a production firewall executor.
 """
 import os
+import json
 import pwd
 import secrets
 import tempfile
@@ -19,6 +20,10 @@ sys.path.insert(0,str(Path(__file__).resolve().parents[2]/"installer/debian"))
 from site_sftp_external_plan import proposal,firewall_candidate,timed_fixture_batch
 from site_sftp_external_guard_probe import prove as prove_guard
 from site_sftp_external_projection import scoped_users
+from site_sftp_external_guard_probe import LIVE_TABLE
+from site_sftp_external_marker_io import ROOT,NAME,read,verify_envelope,boot_digest,now_ns
+from site_sftp_external_transaction import material
+from site_sftp_external_lease import marker
 
 TABLE="cdns_sftp_ingress_fixture"
 NAMES=("cdns-sftp-allowed","cdns-sftp-denied")
@@ -202,6 +207,52 @@ Match User {other}
         import shutil
         shutil.rmtree(root)
 
+def exercise_marker(plan):
+    """Real /run ownership and real nft proof inside disposable container only."""
+    require(not os.path.lexists(ROOT),"marker fixture collision")
+    raw=run("nft","-j","-n","list","tables").stdout
+    require(LIVE_TABLE not in raw,"marker guard fixture collision")
+    created=False;root=False
+    try:
+        body=timed_fixture_batch(plan,60,table_name=LIVE_TABLE)
+        run("nft","-c","-f","-",body=body)
+        run("nft","-f","-",body=body);created=True
+        g=prove_guard(run("nft","-j","-n","list","table","inet",LIVE_TABLE).stdout,
+                      plan,timeout=60,table_name=LIVE_TABLE)
+        m=material(plan,"a"*64,generation="b"*64,release="c"*64,protected="d"*64,boot=boot_digest(),seconds=60)
+        envelope={"marker":marker(m,g,"1"*32,now_ns()),"grants":{"synthetic":[ALLOWED]}}
+        ROOT.mkdir(mode=0o700);root=True
+        path=ROOT/NAME
+        fd=os.open(path,os.O_WRONLY|os.O_CREAT|os.O_EXCL|os.O_NOFOLLOW,0o600)
+        with os.fdopen(fd,"w") as f:json.dump(envelope,f)
+        require(read()==envelope and verify_envelope(envelope,plan=m)==g,"real marker/guard proof failed")
+        path.chmod(0o644)
+        try:read()
+        except (RuntimeError,ValueError):pass
+        else:raise RuntimeError("world-readable marker accepted")
+        path.chmod(0o600)
+        path.unlink();path.symlink_to("/etc/hostname")
+        try:read()
+        except OSError:pass
+        else:raise RuntimeError("symlink marker accepted")
+        path.unlink()
+        fd=os.open(path,os.O_CREAT|os.O_EXCL|os.O_WRONLY|os.O_NOFOLLOW,0o600)
+        with os.fdopen(fd,"w") as f:f.write('{"marker":{},"marker":{},"grants":{}}')
+        try:read()
+        except (RuntimeError,ValueError):pass
+        else:raise RuntimeError("duplicate marker key accepted")
+        path.unlink()
+        run("nft","flush","set","inet",LIVE_TABLE,"clients4")
+        require(prove_guard(run("nft","-j","-n","list","table","inet",LIVE_TABLE).stdout,
+                            plan,timeout=60,active=False,table_name=LIVE_TABLE)==g,"explicit fence changed guard identity")
+        print("OK real root-private marker, boot and live guard proof; insecure markers refused; explicit fence retains handles.",flush=True)
+    finally:
+        if root:
+            if os.path.lexists(ROOT/NAME):(ROOT/NAME).unlink()
+            ROOT.rmdir()
+        if created:run("nft","delete","table","inet",LIVE_TABLE)
+
+
 def main():
     scope()
     existing=run("nft","list","table","inet",TABLE,check=False)
@@ -273,6 +324,10 @@ def main():
         print("OK expired timed guard retains exact rules and handles.",flush=True)
         print("OK kernel source timeout closes external traffic without changing local or other ports.",flush=True)
         # Close listeners BEFORE removing the admission barrier.
+        for sock in sockets:sock.close()
+        sockets.clear()
+        run("nft","delete","table","inet",TABLE);table=False
+        exercise_marker(plan)
     finally:
         for sock in sockets:sock.close()
         if table:run("nft","delete","table","inet",TABLE)

@@ -9,7 +9,7 @@ class Marker(unittest.TestCase):
     def setUp(self):
         self.endpoint=proposal(enabled=True,address="192.0.2.10",observed_addresses=["192.0.2.10"],clients=["192.0.2.11"])
         self.pl=material(self.endpoint,"a"*64,generation="b"*64,release="c"*64,protected="d"*64,boot="e"*64,seconds=180)
-        self.guard={"table":1,"set":2,"chain":3,"rules":[4,5,6],"approval":self.endpoint["approval"],"timeout":180}
+        self.guard={"table":1,"set":2,"chain":3,"rules":[4,5,6],"approval":self.endpoint["approval"],"timeout":180,"table_name":"vps_control_sftp_guard"}
         self.row=marker(self.pl,self.guard,"1"*32,1_000_000_000)
     def check(self,row=None,**kw):
         opts=dict(plan=self.pl,guard=self.guard,boot=self.pl["boot"],now_ns=2_000_000_000);opts.update(kw)

@@ -8,14 +8,16 @@ from site_sftp_external_plan import firewall_candidate
 from site_hosting_transaction import require
 
 TABLE="cdns_sftp_ingress_fixture"
+LIVE_TABLE="vps_control_sftp_guard"
 
 def counter(x):
     return (type(x) is dict and set(x)=={"counter"} and type(x["counter"]) is dict
             and set(x["counter"])=={"packets","bytes"}
             and all(type(n) is int and 0<=n<2**64 for n in x["counter"].values()))
 
-def prove(raw,plan,*,timeout=None,active=True):
+def prove(raw,plan,*,timeout=None,active=True,table_name=TABLE):
     firewall_candidate(plan)  # exact canonical plan
+    require(table_name in (TABLE,LIVE_TABLE),"tabela guard não reconhecida")
     require(type(active) is bool and (timeout is None and active or type(timeout) is int and 2<=timeout<=900),"prazo guard inválido")
     rows=parse(raw);require(len(rows)==6,"estrutura guard SFTP divergente")
     groups={k:[] for k in ("table","set","chain","rule")}
@@ -23,12 +25,12 @@ def prove(raw,plan,*,timeout=None,active=True):
         key=next(iter(row));require(key in groups,"objeto guard inesperado");groups[key].append(row[key])
     require([len(groups[k]) for k in groups]==[1,1,1,3],"estrutura guard SFTP divergente")
     table=canonical_row(groups["table"][0],("family","name"))
-    require(table=={"family":"inet","name":TABLE},"tabela guard divergente")
+    require(table=={"family":"inet","name":table_name},"tabela guard divergente")
     chain=canonical_row(groups["chain"][0],("family","table","name","type","hook","prio","policy"))
-    require(chain=={"family":"inet","table":TABLE,"name":"input","type":"filter","hook":"input","prio":-10,"policy":"accept"},"cadeia guard divergente")
+    require(chain=={"family":"inet","table":table_name,"name":"input","type":"filter","hook":"input","prio":-10,"policy":"accept"},"cadeia guard divergente")
     fields=("family","table","name","type")
     allowed=sorted(c.removesuffix("/32") for c in plan["clients"])
-    common={"family":"inet","table":TABLE,"name":"clients4","type":"ipv4_addr"}
+    common={"family":"inet","table":table_name,"name":"clients4","type":"ipv4_addr"}
     if timeout is None:
         values=canonical_row(groups["set"][0],fields+("elem",))
         elems=values.pop("elem")
@@ -61,10 +63,10 @@ def prove(raw,plan,*,timeout=None,active=True):
     for row,(match,verdict) in zip(groups["rule"],expected):
         item=canonical_row(row,("family","table","chain","expr"))
         expr=item["expr"]
-        require({k:v for k,v in item.items() if k!="expr"}=={"family":"inet","table":TABLE,"chain":"input"}
+        require({k:v for k,v in item.items() if k!="expr"}=={"family":"inet","table":table_name,"chain":"input"}
                 and type(expr) is list and len(expr)==len(match)+2
                 and expr[:-2]==match and counter(expr[-2]) and expr[-1]==verdict,"regra guard divergente")
         handles.append(row["handle"])
     # Handles are unique inside their object domains, not necessarily across types.
     require(len(set(handles[3:]))==3,"regras guard duplicadas")
-    return {"table":handles[0],"set":handles[1],"chain":handles[2],"rules":handles[3:],"approval":plan["approval"],"timeout":timeout}
+    return {"table":handles[0],"set":handles[1],"chain":handles[2],"rules":handles[3:],"approval":plan["approval"],"timeout":timeout,"table_name":table_name}

@@ -65,7 +65,7 @@ def firewall_candidate(value):
             "  }\n"
             "}\n")
 
-def timed_fixture_batch(value, seconds):
+def timed_fixture_batch(value, seconds, *, table_name="cdns_sftp_ingress_fixture"):
     """Exclusive disposable table setup with kernel-expiring origins.
 
     A production executor does not exist here. On expiry, the unchanged
@@ -74,7 +74,9 @@ def timed_fixture_batch(value, seconds):
     firewall_candidate(value)
     if type(seconds) is not int or not 2<=seconds<=900:
         raise ValueError("prazo de ensaio inválido")
-    prefix="inet cdns_sftp_ingress_fixture"
+    if table_name not in ("cdns_sftp_ingress_fixture","vps_control_sftp_guard"):
+        raise ValueError("tabela não reconhecida")
+    prefix="inet "+table_name
     addr=value["listen"][1].removesuffix(":2222")
     elements=", ".join(c.removesuffix("/32")+" timeout "+str(seconds)+"s" for c in value["clients"])
     return "\n".join([
