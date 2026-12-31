@@ -48,7 +48,7 @@ class Context:
         return source_material(self.slug,self.fp,native_locks_proven=lambda:native_proof(self.native),
                                disabled_backup=self.folder/"http" if paused else None,
                                recovery_backup=self.folder/"http" if recovering else None,
-                               worker=worker,pending_restore=self.compact)
+                               worker=worker,pending_restore=self.compact,scoped_restore=True)
     def material(self,params,pair):
         require(contract(params)["slug"]==self.slug and params["fingerprint"]==self.fp
                 and pair==compatible_pair(MINIMUM),"release de restauração ativa divergente")

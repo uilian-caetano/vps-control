@@ -23,3 +23,20 @@ class Unit(unittest.TestCase):
         with self.assertRaises(TransactionError):mount_proof(payload().replace(" / ro "," / rw "),"demo")
         with self.assertRaises(TransactionError):mount_proof(payload().replace(SITE,SITE+"-other"),"demo")
         with self.assertRaises((ValueError,RuntimeError)):arguments("../etc","11111111-2222-3333-4444-555555555555")
+
+    def test_publication_mount_exception_requires_active_restore_cgroup(self):
+        from unittest.mock import patch
+        from site_backup_active_boundary import publication_mounts
+        with self.assertRaises(TransactionError):publication_mounts("demo",Path(SITE),payload())
+        with patch("site_backup_cgroup.process_member",return_value=False):
+            with self.assertRaises(TransactionError):publication_mounts("demo",Path(SITE),payload(),scoped_restore=True)
+        with patch("site_backup_cgroup.process_member",return_value=True) as member:
+            self.assertTrue(publication_mounts("demo",Path(SITE),payload(),scoped_restore=True))
+            self.assertEqual(member.call_args.kwargs["unit"],ACTIVE_RESTORE_UNIT)
+            for bad in (payload([row(SITE)]),payload([row(SITE+"/public")]),
+                        payload([row("/srv/vps-control/sites/other")]),payload().replace(SITE,SITE+"-other"),
+                        payload().replace(SITE+" rw",SITE+" ro")):
+                with self.assertRaises(TransactionError):
+                    publication_mounts("demo",Path(SITE),bad,scoped_restore=True)
+            with self.assertRaises(TransactionError):
+                publication_mounts("demo",Path(SITE+"-other"),payload(),scoped_restore=True)

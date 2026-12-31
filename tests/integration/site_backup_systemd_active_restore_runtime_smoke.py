@@ -29,7 +29,15 @@ def main():
             and len(sys.argv)==3 and sys.argv[1]=="activefixture","somente fixture")
     slug,job=sys.argv[1:];source,http,ident=fixture_source(slug)
     def scoped_source(*args,**kwargs):
-        kwargs.pop("pending_restore",None);kwargs.pop("recovering_restore",None);return source(*args,**kwargs)
+        kwargs.pop("pending_restore",None);kwargs.pop("recovering_restore",None)
+        require(kwargs.pop("scoped_restore",False) is True,"active restore must request exact scoped mount proof")
+        # Use the real production mount guard against the actual selected
+        # site mount, not a synthetic publication-only boundary.
+        from site_backup_active_boundary import publication_mounts
+        from site_backup_restore_unit import site_path
+        require(publication_mounts(slug,site_path(slug),Path("/proc/self/mountinfo").read_text(),scoped_restore=True),
+                "active restore selected mount not proved")
+        return source(*args,**kwargs)
     paths=tuple(str(BASE) if p=="/var/lib/vps-control-hosting/site-backups" else p for p in unit.PATHS)
     def services():
         for svc in ("nginx.service","php8.4-fpm.service"):run("/usr/bin/systemctl","is-active","--quiet",svc)
