@@ -10,7 +10,7 @@ from site_backup_active_boundary import material as source_material
 from site_backup_active_unit import prove_active_unit
 from site_backup_active_restore_unit import prove_active_restore_unit
 from site_backup_active_locks import prove as native_proof
-from site_backup_active_maintenance import Maintenance,prove_current,recover
+from site_backup_active_maintenance import Maintenance,prove_current,recover,syntax
 from site_backup_active_runtime import published_runtime_health,maintenance_health,maintenance_window
 from site_backup_cgroup import ACTIVE_RESTORE_UNIT
 from site_backup_restore_runtime import common_material,restore
@@ -18,7 +18,7 @@ from site_backup_transaction import digest
 from site_backup_quiescence import require_only_uid_process
 from site_hosting_transaction import require
 from site_removal import wait_idle
-from activate_hosting_site import syntax,reload_services
+from activate_hosting_site import reload_services
 from site_dependency_maintenance import service_proof
 from release_compatibility import compatible_pair
 from site_redis_maintenance import locked

@@ -530,6 +530,8 @@ def backup_restore_scope():
 
 def active_backup():
     # Dedicated disposable Nginx/PHP site; never run on an installed VPS.
+    require(Path("/proc/sys/net/ipv4/ip_unprivileged_port_start").read_text().strip()=="1024",
+            "privileged-port threshold must match Debian VPS")
     import grp
     from site_specs import SiteSpec
     from site_hosting_plan import _public_server

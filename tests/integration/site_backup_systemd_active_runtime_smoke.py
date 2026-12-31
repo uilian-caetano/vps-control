@@ -64,6 +64,14 @@ def main():
     pair={"fixture":"approved disposable pair"};ring=Keyring(BASE/"keys",0)
     def reader(job):return read_exact(QUEUE/(job+".hosting-request"),pwd.getpwnam("vps-control-agent").pw_uid,lambda p:bool(contract(p)))
     def proof_unit():unit.prove_active_unit();return True
+    # Prove the production failure under the original worker cap set.
+    # Do not change that set or the system-wide low-port threshold.
+    import subprocess
+    direct=subprocess.run(["/usr/sbin/nginx","-t"],capture_output=True,text=True,timeout=15)
+    require(direct.returncode!=0 and "bind()" in direct.stderr and "Permission denied" in direct.stderr,
+            "restricted worker must not bind privileged ports")
+    rt.syntax()
+    print("OK restricted worker cannot bind privileged ports; fixed private-network syntax child passed.",flush=True)
     with patch.object(unit,"PATHS",paths),patch.multiple(base,STORE=STORE,HISTORY=HISTORY,ARCHIVES=ARCHIVES),patch.multiple(rt,
           ARCHIVES=ARCHIVES,source_material=source,compatible_pair=lambda _:pair,locked=lambda j,fn,**kw:fn(pair),
           system_keyring=lambda _:ring,service_proof=services,hosting_capacity_inventory=lambda _:(0,[],SimpleNamespace(total=0)),

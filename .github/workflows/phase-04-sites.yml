@@ -220,7 +220,7 @@ jobs:
         run: docker build -f tests/integration/Dockerfile.systemd-qa -t cdns-systemd-qa:fixture tests/integration
       - name: Executar prova real de unidades systemd em container descartável
         run: |
-          docker run -d --name cdns-systemd-qa --privileged --network none --cgroupns=private --memory=2g --tmpfs /run --tmpfs /run/lock --tmpfs /tmp --mount type=bind,src="$GITHUB_WORKSPACE",dst=/repo,readonly cdns-systemd-qa:fixture
+          docker run -d --name cdns-systemd-qa --privileged --network none --sysctl net.ipv4.ip_unprivileged_port_start=1024 --cgroupns=private --memory=2g --tmpfs /run --tmpfs /run/lock --tmpfs /tmp --mount type=bind,src="$GITHUB_WORKSPACE",dst=/repo,readonly cdns-systemd-qa:fixture
           ready=0
           for attempt in $(seq 1 60); do
             state=$(docker exec cdns-systemd-qa systemctl is-system-running 2>/dev/null || true)

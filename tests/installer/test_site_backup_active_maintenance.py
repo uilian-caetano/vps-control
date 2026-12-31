@@ -48,3 +48,36 @@ class ProbeTests(unittest.TestCase):
         value={"slug":"demo","addresses":["8.8.8.8"],"domains":["demo.example.net"],"tls":None}
         with patch("socket.create_connection",return_value=raw),patch("http.client.HTTPResponse",side_effect=[old,new]),patch("time.sleep"):
             self.assertTrue(maintenance_health(value));self.assertEqual(raw.sendall.call_count,2)
+
+class SyntaxTests(unittest.TestCase):
+    def test_exact_private_syntax_child_and_unchanged_worker_caps(self):
+        from unittest.mock import patch
+        from subprocess import CompletedProcess
+        from site_backup_active_maintenance import syntax,SYNTAX_UNIT,SYNTAX_PROPERTIES,SYNTAX_ENTRY
+        from site_backup_active_unit import PROPERTIES
+        ok=CompletedProcess([],0,"","nginx: the configuration file syntax is ok\nnginx: configuration file test is successful\n")
+        with patch("site_backup_active_maintenance.run",side_effect=[None,ok]) as cmd:
+            syntax()
+            self.assertEqual(cmd.call_args_list[0].args,("/usr/sbin/php-fpm8.4","-t"))
+            self.assertEqual(cmd.call_args.args[-5:-1],("/usr/bin/python3","-I","-B",SYNTAX_ENTRY))
+            self.assertTrue(cmd.call_args.args[-1].isdigit())
+            self.assertIn("--unit="+SYNTAX_UNIT,cmd.call_args.args)
+            self.assertIn("--property=PrivateNetwork=yes",cmd.call_args.args)
+            self.assertIn("--property=ProtectSystem=strict",cmd.call_args.args)
+            self.assertIn("--property=IPAddressDeny=any",cmd.call_args.args)
+            self.assertFalse(any("ReadWritePaths" in v for v in SYNTAX_PROPERTIES))
+            self.assertFalse(any("CAP_NET_BIND_SERVICE" in v for v in PROPERTIES))
+        for msg in ("", "syntax is ok\nconflicting server name\ntest is successful"):
+            with patch("site_backup_active_maintenance.run",side_effect=[None,CompletedProcess([],0,msg,"")]):
+                with self.assertRaises(TransactionError):syntax()
+
+    def test_private_network_capabilities_and_tmpfs_required(self):
+        from site_backup_active_maintenance import syntax_scope
+        state="NoNewPrivs: 1\nCapEff: 00000402\nCapPrm: 00000402\nCapBnd: 00000402\nCapInh: 0\nCapAmb: 0"
+        mounts="1 0 0:1 / / ro - overlay overlay ro\n2 1 0:2 / /run rw,nosuid,nodev,noexec - tmpfs tmpfs rw\n3 1 0:3 / /var/log/nginx rw,nosuid,nodev,noexec - tmpfs tmpfs rw"
+        self.assertTrue(syntax_scope(1,2,{"lo"},state,mounts))
+        for args in ((1,1,{"lo"},state,mounts),(1,2,{"lo","eth0"},state,mounts),
+                     (1,2,{"lo"},state.replace("00000402","00000403"),mounts),
+                     (1,2,{"lo"},state,mounts.replace("tmpfs tmpfs","ext4 disk")),
+                     (1,2,{"lo"},state,mounts.replace("/ / ro","/ / rw"))):
+            with self.assertRaises(TransactionError):syntax_scope(*args)
