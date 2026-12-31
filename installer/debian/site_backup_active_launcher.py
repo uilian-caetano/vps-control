@@ -2,11 +2,13 @@
 On failure, prove child stopped, then recover only the exact original
 publication; never resume/copy/replay the backup job. Preserve review data.
 """
-import os,re,subprocess,fcntl,stat
+import os,re,subprocess,fcntl,stat,sys,json
 from pathlib import Path
+if __name__=="__main__":
+    sys.path.insert(0,"/opt/vps-control-panel/installer/debian")
 from site_backup_active_request import prepare,collect,contract,receipts,RESTORE_ACTIONS
 from site_backup_active_unit import arguments,NAME
-from site_backup_active_locks import collect as collect_locks,prove
+from site_backup_active_locks import collect as collect_locks,prove,collect_review,prove_review,REVIEW
 from site_backup_active_boundary import material as source_material
 from site_backup_active_runtime import published_runtime_health
 from site_backup_active_maintenance import recover as recover_config,verify_saved,record_for
@@ -173,6 +175,76 @@ def recover_interrupted(job,queue=None):
     return {"status":"review"}
 
 
+# The operator CLI must never pretend to be the hosting queue parent.
+# A separate fixed one-shot unit proves its own cgroup and native locks,
+# permits no site/config writes, and only exposes the selected receipt folder
+# as writable for the separately confirmed apply. Native Certbot lock dirs
+# are writable solely for Certbot's existing lock acquisition/release.
+REVIEW_ENTRY="/opt/vps-control-panel/installer/debian/site_backup_active_launcher.py"
+REVIEW_NAME=REVIEW.rsplit("/",1)[1]
+REVIEW_PATHS=("/run/lock","/var/lib/vps-control-sites/.lock","/etc/letsencrypt",
+              "/var/lib/letsencrypt","/var/log/letsencrypt")
+REVIEW_PROPERTIES=("Type=oneshot","TimeoutStartSec=60","TimeoutStopSec=5","KillMode=control-group",
+                   "UMask=0077","NoNewPrivileges=yes","PrivateTmp=yes","PrivateDevices=yes",
+                   "ProtectHome=yes","ProtectSystem=strict","ProtectControlGroups=yes","ProtectKernelTunables=yes",
+                   "ProtectKernelModules=yes","RestrictNamespaces=yes",
+                   "RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK","IPAddressDeny=any",
+                   "IPAddressAllow=localhost","MemoryMax=128M","MemorySwapMax=0","MemoryZSwapMax=0",
+                   "TasksMax=8","CapabilityBoundingSet=CAP_DAC_OVERRIDE")
+
+def review_paths(job,applying):
+    from site_publication_journal import JOB
+    require(type(job) is str and JOB.fullmatch(job) and type(applying) is bool,"job de revisão inválido")
+    return (*REVIEW_PATHS,str(HISTORY/job.replace("-",""))) if applying else REVIEW_PATHS
+
+def review_mount_scope(raw,job,applying):
+    allowed=review_paths(job,applying);rows={}
+    protected=("/etc","/srv","/opt","/var/lib/vps-control-hosting","/var/lib/vps-control-sites")
+    for line in raw.splitlines():
+        f=line.split();require(len(f)>8 and "-" in f,"mount de revisão inconclusivo")
+        point=f[4];flags=set(f[5].split(","))
+        if point in ("/",*allowed):rows.setdefault(point,[]).append(flags)
+        require(not any(point==p or point.startswith(p+"/") for p in protected)
+                or "rw" not in flags or point in allowed,"mount de revisão gravável fora do escopo")
+    require(len(rows.get("/",[]))==1 and "ro" in rows["/"][0],"raiz de revisão gravável")
+    for path in allowed:
+        require(len(rows.get(path,[]))==1 and "rw" in rows[path][0],"mount de revisão divergente")
+    return True
+
+def review_scope(job,applying):
+    require(os.getresuid()==os.getresgid()==(0,0,0) and
+            Path("/proc/self/cgroup").read_text().splitlines()==["0::"+REVIEW],"unidade de revisão obrigatória")
+    fields=dict(line.split(":",1) for line in Path("/proc/self/status").read_text().splitlines() if ":" in line)
+    require(fields["NoNewPrivs"].strip()=="1" and
+            all(int(fields[k],16)==2 for k in ("CapEff","CapPrm","CapBnd")) and
+            all(int(fields[k],16)==0 for k in ("CapInh","CapAmb")),"capacidades de revisão divergentes")
+    return review_mount_scope(Path("/proc/self/mountinfo").read_text(),job,applying)
+
+def review_arguments(operation,job,domain,approval):
+    from site_specs import domain_name
+    from site_backup_transaction import SHA
+    require(type(domain) is str and domain_name(domain)==domain and
+            (operation=="plan" and approval is None or operation=="apply" and
+             type(approval) is str and SHA.fullmatch(approval)),"pedido de revisão inválido")
+    paths=review_paths(job,operation=="apply")
+    return ["/usr/bin/systemd-run","--wait","--collect","--pipe","--unit="+REVIEW_NAME,
+            *["--property="+p for p in (*REVIEW_PROPERTIES,"ReadWritePaths="+" ".join(paths))],
+            "/usr/bin/python3","-I","-B",REVIEW_ENTRY,"--worker",operation,job,domain,
+            *([approval] if approval is not None else [])]
+
+def review_cli(operation,job,domain,approval):
+    require(os.geteuid()==0 and Path(__file__).resolve()==Path(REVIEW_ENTRY),"CLI instalada de revisão obrigatória")
+    proc=subprocess.run(review_arguments(operation,job,domain,approval),stdin=subprocess.DEVNULL,
+                        stdout=subprocess.PIPE,stderr=subprocess.PIPE,timeout=70,env=ENV,check=True,text=True)
+    result=json.loads(proc.stdout)
+    from site_backup_transaction import SHA
+    require(type(result) is dict and result.get("job")==job and result.get("site")==domain and
+            (operation=="plan" and set(result)=={"job","site","approval"} and
+             type(result["approval"]) is str and SHA.fullmatch(result["approval"]) or
+             operation=="apply" and result=={"job":job,"site":domain,"status":"rolled_back","original_preserved":True}),
+            "recibo isolado de revisão divergente")
+    return result
+
 def reconciliation_material(job,domain,proof):
     """Narrow operator-only review of a proven pre-capture maintenance failure.
 
@@ -183,7 +255,7 @@ def reconciliation_material(job,domain,proof):
     """
     from site_publication_journal import JOB
     from site_backup_active_restore_unit import NAME as RESTORE_NAME
-    require(JOB.fullmatch(job) and prove(proof) and child_stopped() and
+    require(JOB.fullmatch(job) and prove_review(proof) and child_stopped() and
             child_stopped(name=RESTORE_NAME),"revisão sem trabalhadores inativos/locks")
     rows=receipts()
     matches=[row for row in rows if row["job"]==job]
@@ -206,14 +278,14 @@ def reconciliation_material(job,domain,proof):
     paused=folder/"http";exact_folder(paused,0o700)
     require({p.name for p in paused.iterdir()}=={"nginx.conf","fpm.conf","maintenance.conf",
             "deactivation.json","recovery.json","recovery-parent.json"},"evidência de manutenção divergente")
-    source,http=source_material(params["slug"],params["fingerprint"],native_locks_proven=lambda:prove(proof))
+    source,http=source_material(params["slug"],params["fingerprint"],native_locks_proven=lambda:prove_review(proof))
     body=http["maintenance"];saved=verify_saved(http,body,paused)
     parent=read_record(paused/"recovery-parent.json");child=read_record(paused/"recovery.json")
     require(saved==record_for(http,body,"review") and child==record_for(http,body,"review")
             and parent==record_for(http,body,"done"),"recuperação parental exata não comprovada")
     require(source["site"]==expected["site"] and digest(source)==expected["source"]
             and private_storage()==expected["destination"] and digest(service_proof())==expected["services"]
-            and published_runtime_health(params["slug"],http) and prove(proof),
+            and published_runtime_health(params["slug"],http) and prove_review(proof),
             "origem anterior ou serviços protegidos divergentes")
     # Project ONLY this already-proved exact record as rolled_back in an
     # in-memory inventory check: all other history and every archive on disk
@@ -230,7 +302,7 @@ def reconciliation_material(job,domain,proof):
     marker=folder/"reconciliation.json"
     if os.path.lexists(marker):
         require(read_record(marker)==record,"recibo de revisão anterior divergente")
-    require(prove(proof) and child_stopped() and child_stopped(name=RESTORE_NAME) and
+    require(prove_review(proof) and child_stopped() and child_stopped(name=RESTORE_NAME) and
             read_record(tx_path)==tx,"evidência de revisão mudou")
     return folder,record,rolled
 
@@ -239,8 +311,9 @@ def reconcile_pre_capture(job,domain,approval=None):
     from site_backup_transaction import SHA
     require(approval is None or (type(approval) is str and SHA.fullmatch(approval)),
             "aprovação de revisão inválida")
+    require(review_scope(job,approval is not None),"coordenador de revisão não comprovado")
     with certbot_locks():
-        proof=collect_locks()
+        proof=collect_review()
         def action(_pair):
             folder,record,rolled=reconciliation_material(job,domain,proof)
             token=digest(record)
@@ -248,20 +321,26 @@ def reconcile_pre_capture(job,domain,approval=None):
             require(approval==token,"plano de revisão mudou")
             marker=folder/"reconciliation.json"
             if not os.path.lexists(marker):journal(marker,record,initial=True)
-            require(read_record(marker)==record and prove(proof),"recibo de revisão não comprovado")
+            require(read_record(marker)==record and prove_review(proof),"recibo de revisão não comprovado")
             journal(folder/"transaction.json",rolled)
             require(read_record(folder/"transaction.json")==rolled,"revisão não registrada")
             return {"job":job,"site":domain,"status":"rolled_back","original_preserved":True}
         return recovery_locked(job,action)
 
 if __name__=="__main__":
-    import argparse,json
+    import argparse
     parser=argparse.ArgumentParser(description="Revisão de backup ativo recuperado antes da captura")
+    parser.add_argument("--worker",action="store_true",help=argparse.SUPPRESS)
     parser.add_argument("operation",choices=("plan","apply"))
     parser.add_argument("job");parser.add_argument("domain");parser.add_argument("approval",nargs="?")
     args=parser.parse_args()
     require((args.operation=="plan" and args.approval is None) or
             (args.operation=="apply" and args.approval is not None),"confirmação de revisão obrigatória")
-    try:print(json.dumps(reconcile_pre_capture(args.job,args.domain,args.approval),ensure_ascii=True))
+    try:
+        if args.worker:
+            require(Path(__file__).resolve()==Path(REVIEW_ENTRY),"worker instalado obrigatório")
+            value=reconcile_pre_capture(args.job,args.domain,args.approval)
+        else:value=review_cli(args.operation,args.job,args.domain,args.approval)
+        print(json.dumps(value,ensure_ascii=True))
     except (OSError,RuntimeError,ValueError,subprocess.SubprocessError):
         raise SystemExit("Revisão recusada; histórico preservado.") from None

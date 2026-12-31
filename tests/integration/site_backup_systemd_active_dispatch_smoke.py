@@ -136,5 +136,44 @@ def main():
     require(len(selected)==1 and set((STORE/"archives").iterdir())==archive_before,
             "independent restore fixture archive changed")
     print("OK real inventory refused interrupted journal; exact synthetic evidence retained outside disposable history.",flush=True)
+    # Construct exactly the pre-capture review shape, from the *synthetic*
+    # already recovered fixture. Preserve original interrupted bytes in the
+    # isolated folder; the new fixture represents a refused pause before
+    # capture. This never touches a real VPS or site.
+    from site_backup_active_maintenance import record_for
+    from site_hosting_transaction import journal,create
+    expected=record["plan"];folder.mkdir(mode=0o700);paused=folder/"http";paused.mkdir(mode=0o700)
+    source,http,_=fixture_source(slug)
+    from site_backup_active_locks import prove
+    with certbot_locks():
+        native=native_locks()
+        current,_=source(slug,params["fingerprint"],native_locks_proven=lambda:prove(native))
+    require(digest(current)==expected["source"],"synthetic original source changed")
+    for path,data in http["files"].items():create(paused/("nginx.conf" if path==http["nginx"] else "fpm.conf"),data,0o600)
+    create(paused/"maintenance.conf",http["maintenance"],0o600)
+    for name,status in (("deactivation.json","review"),("recovery.json","review"),("recovery-parent.json","done")):
+        journal(paused/name,record_for(http,http["maintenance"],status),initial=True)
+    review={**record,"phase":"review"};journal(folder/"transaction.json",review,initial=True)
+    def run_review(op,approval=None):
+        args=launcher.review_arguments(op,job,"activefixture.example.net",approval)
+        args=[a.replace(str(launcher.HISTORY),str(history)) if a.startswith("--property=ReadWritePaths=") else
+              str(APP/"tests/site_backup_review_systemd_smoke.py") if a==launcher.REVIEW_ENTRY else a for a in args]
+        args.insert(1,"--setenv=VPS_CONTROL_CI_DISPOSABLE=1")
+        result=subprocess.run(args,stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True,timeout=70)
+        require(result.returncode==0,"review unit refused: "+result.stderr[-1000:]+result.stdout[-500:])
+        return json.loads(result.stdout)
+    try:launcher.review_scope(job,False)
+    except TransactionError:pass
+    else:raise RuntimeError("hosting parent accepted as receipt-review unit")
+    dry=run_review("plan")
+    require(read_record(folder/"transaction.json")==review and not (folder/"reconciliation.json").exists(),
+            "dry review changed history")
+    applied=run_review("apply",dry["approval"])
+    require(applied["status"]=="rolled_back" and read_record(folder/"transaction.json")["phase"]=="rolled_back"
+            and read_record(folder/"reconciliation.json")["original"]==review
+            and set((STORE/"archives").iterdir())==archive_before and read_record(isolated/"transaction.json")==record,
+            "review receipt or archive preservation not proved")
+    resumed()
+    print("OK dedicated root receipt-review unit: real native locks, plan read-only, exact apply preserves original review, ciphertext and PHP.",flush=True)
 
 if __name__=="__main__":main()

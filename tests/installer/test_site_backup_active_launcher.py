@@ -72,11 +72,11 @@ class ReconcileTests(unittest.TestCase):
                   "fingerprint":"e"*64,"admitted_bytes":1<<20,"approval":digest(self.expected),"snapshot":True,"downtime":True}}
         stack=ExitStack();self.addCleanup(stack.close)
         stack.enter_context(patch.multiple(l,HISTORY=self.history,ARCHIVES=self.archives,STAGE=self.stage,
-              prove=lambda _:True,child_stopped=lambda **_:True,receipts=lambda:[self.row],
+              prove_review=lambda _:True,review_scope=lambda *_:True,child_stopped=lambda **_:True,receipts=lambda:[self.row],
               exact_folder=lambda p,m: (p.stat().st_dev,p.stat().st_ino),source_material=lambda *a,**k:(self.source,self.http),
               private_storage=lambda:"c"*64,service_proof=lambda:self.services,published_runtime_health=lambda *_:True,
               inspected=lambda identity,history,archives,**kw:inspected(identity,history,archives,owner=os.geteuid(),**kw),
-              certbot_locks=lambda:nullcontext(),collect_locks=lambda:{},recovery_locked=lambda j,fn:fn({})))
+              certbot_locks=lambda:nullcontext(),collect_review=lambda:{},recovery_locked=lambda j,fn:fn({})))
     def test_plan_no_write_exact_apply_preserves_original_review(self):
         from site_hosting_tls_transaction import read_record
         result=l.reconcile_pre_capture(self.job,"demo.example.net")
@@ -105,4 +105,28 @@ class ReconcileTests(unittest.TestCase):
         journal(self.http_dir/"recovery-parent.json",record_for(self.http,self.http["maintenance"],"review"))
         with self.assertRaises(TransactionError):l.reconcile_pre_capture(self.job,"demo.example.net")
         self.assertFalse((self.folder/"reconciliation.json").exists())
+
+
+class ReviewScopeTests(unittest.TestCase):
+    def test_plan_write_mounts_and_apply_exact_job_only(self):
+        job="a4a39913-5ffa-47e7-936e-dc1577b9b14f";domain="demo.example.net"
+        base="1 0 0:1 / / ro - overlay overlay ro\n"
+        def line(n,path):
+            return f"{n} 1 0:2 / {path} rw - ext4 disk rw\n"
+        plan_mounts=base+"".join(line(n,p) for n,p in enumerate(l.REVIEW_PATHS,2))
+        self.assertTrue(l.review_mount_scope(plan_mounts,job,False))
+        paths=l.review_paths(job,True);selected=paths[-1]
+        self.assertTrue(l.review_mount_scope(plan_mounts+line(8,selected),job,True))
+        for raw,applying in ((plan_mounts+line(8,selected),False),
+                           (plan_mounts,True),(plan_mounts+line(8,"/srv/vps-control/sites"),False),
+                           (plan_mounts+line(8,"/etc/nginx"),False)):
+            with self.assertRaises(TransactionError):l.review_mount_scope(raw,job,applying)
+        dry=l.review_arguments("plan",job,domain,None);apply=l.review_arguments("apply",job,domain,"a"*64)
+        self.assertNotIn(selected," ".join(dry));self.assertIn(selected," ".join(apply))
+        self.assertIn("--unit="+l.REVIEW_NAME,dry)
+        self.assertEqual(dry[-7:],["/usr/bin/python3","-I","-B",l.REVIEW_ENTRY,"--worker","plan",job,domain][-7:])
+        self.assertFalse(any("CAP_NET_BIND_SERVICE" in a for a in dry))
+        for operation,badjob,baddomain,token in (("apply",job,domain,None),("plan","../x",domain,None),
+                                                ("plan",job,"invalid/path",None),("plan",job,domain,"a"*64)):
+            with self.assertRaises((TransactionError,ValueError)):l.review_arguments(operation,badjob,baddomain,token)
 if __name__=="__main__":unittest.main()

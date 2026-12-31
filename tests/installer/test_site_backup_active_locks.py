@@ -25,3 +25,9 @@ class Tests(unittest.TestCase):
                 with self.assertRaises(TransactionError):lock_rows(Path("/proc/locks").read_text(),os.getpid(),ids)
             finally:
                 for fd in fds:os.close(fd)
+
+    def test_review_and_hosting_proofs_are_not_interchangeable(self):
+        from site_backup_active_locks import prove,prove_review,HOSTING,REVIEW
+        record={"pid":1,"start":2,"boot":"synthetic","unit":REVIEW,"locks":[]}
+        with self.assertRaises(TransactionError):prove(record)
+        with self.assertRaises(TransactionError):prove_review({**record,"unit":HOSTING})

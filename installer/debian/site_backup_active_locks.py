@@ -8,6 +8,7 @@ from site_backup_quiescence import process_start,process_uid
 from site_hosting_transaction import require
 
 HOSTING="/system.slice/vps-control-hosting-worker.service"
+REVIEW="/system.slice/vps-control-site-backup-review.service"
 PATHS=tuple(Path(x)/".certbot.lock" for x in ("/etc/letsencrypt","/var/lib/letsencrypt","/var/log/letsencrypt"))
 BOOT=Path("/proc/sys/kernel/random/boot_id")
 UUID=re.compile(r"[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}\Z")
@@ -57,11 +58,25 @@ def collect(pid=None):
     require(prove(value),"locks de renovação não comprovados")
     return value
 
-def prove(value):
+def _prove_unit(value,unit):
     require(type(value) is dict and set(value)=={"pid","start","boot","unit","locks"}
-            and value["unit"]==HOSTING,"recibo de locks inválido")
+            and value["unit"]==unit,"recibo de locks inválido")
     identity={k:v for k,v in value.items() if k!="locks"}
-    require(parent_identity(value["pid"])==identity and file_ids()==value["locks"],"origem ou locks mudaram")
+    require(parent_identity(value["pid"],unit=unit)==identity and file_ids()==value["locks"],"origem ou locks mudaram")
     lock_rows(Path("/proc/locks").read_text(),value["pid"],value["locks"])
-    require(parent_identity(value["pid"])==identity and file_ids()==value["locks"],"locks mudaram durante a prova")
+    require(parent_identity(value["pid"],unit=unit)==identity and file_ids()==value["locks"],"locks mudaram durante a prova")
     return True
+
+def prove(value):
+    # Original backup/restore handoffs continue to accept ONLY hosting parent.
+    return _prove_unit(value,HOSTING)
+
+def collect_review():
+    value={**parent_identity(os.getpid(),unit=REVIEW),"locks":file_ids()}
+    require(prove_review(value),"locks da revisão não comprovados")
+    return value
+
+def prove_review(value):
+    # This separate proof is usable ONLY by the receipt reconciliation CLI.
+    # It cannot authorize the original backup or restore handoff.
+    return _prove_unit(value,REVIEW)

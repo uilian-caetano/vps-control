@@ -564,7 +564,7 @@ def active_backup():
     for name in ("hosting_worker.py","site_data_worker.py","active_backup_dispatch.py"):
         target=APP/"agent/src"/name
         if not target.exists():fixed(target,(BASE/"agent/src"/name).read_text())
-    for name in ("site_backup_systemd_active_dispatch_smoke.py","site_backup_systemd_active_runtime_smoke.py"):
+    for name in ("site_backup_systemd_active_dispatch_smoke.py","site_backup_systemd_active_runtime_smoke.py","site_backup_review_systemd_smoke.py"):
         fixed(APP/"tests"/name,(BASE/"tests/integration"/name).read_text())
     run("/usr/sbin/nginx","-t");run("/usr/sbin/php-fpm8.4","-t")
     run("/usr/bin/systemctl","start","php8.4-fpm.service","nginx.service",timeout=30)
