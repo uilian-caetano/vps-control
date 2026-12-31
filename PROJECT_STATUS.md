@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Endereço SFTP completo na apresentação — build 000306
+
+305 não foi aprovada: ambas as suítes Debian da Fase 04 passaram os testes de protocolo e o novo modelo URI, mas uma asserção anterior exige o endereço combinado 127.0.0.1:2222 também quando ainda não há conta. Inclui a informação combinada no aviso local preservando servidor e porta individuais, link somente para credencial confirmada, e aviso externo indisponível. Sem mudança de segurança, credencial ou listener; fica mantida a conta Caetano cadastrada pelo mantenedor. CI obrigatório.
+
 ## Dados de conexão SFTP na interface — build 000305
 
 304 aprovada em sete fluxos CI e instalada automaticamente 12h48 BRT. Ensaio real autorizado de chave descartável no site teste: login curto, listener somente local, upload/download com SHA idêntico, bloqueio de área privada e shell, revogação e limpeza verificadas, painel e SSH normais. Às 12h55 novo cadastro de senha realizado pelo próprio mantenedor concluído para Caetano; login caetano, sem acesso à senha pelo agente. Este cadastro deve ser preservado. A pedido do mantenedor, 305 exibe protocolo SFTP, servidor local 127.0.0.1, porta 2222, pasta /public e URI clicável apenas para conta confirmada e sem operação pendente, identificando que não funciona de outro computador. URI usa login validado e constante local; não inclui senha ou chave, nem infere IP externo do HTTP/DNS. Testes positivos, negativos e view sem conta. CI obrigatório. Exposição externa permanece fechada e exige próxima fase com plano e prova específicos; mantenedor disponível até 17h24 BRT.

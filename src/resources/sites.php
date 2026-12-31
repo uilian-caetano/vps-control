@@ -322,7 +322,7 @@ $maLabels=['capacity'=>'Perfil Lite incompatível com MariaDB.','not-ready'=>'Ho
 <article id="sftp" data-live-panel="sftp"><h2>Acesso SFTP aos sites</h2>
 <p class="muted">Cada conta tem acesso apenas à pasta pública do próprio site, sem terminal SSH. Use SFTP (SSH File Transfer Protocol), não FTP sem criptografia.</p>
 <p><strong>Dados de conexão:</strong> <span class="badge reserved">Somente local na VPS</span><br>Protocolo: <strong>SFTP</strong> · Servidor: <code>127.0.0.1</code> · Porta: <code>2222</code> · Pasta: <code>/public</code></p>
-<p class="muted" id="sftp-local-notice">O link local usa o endereço da própria VPS. Ainda não funciona no FileZilla ou WinSCP de outro computador; o acesso externo depende de liberação específica.</p>
+<p class="muted" id="sftp-local-notice">O endereço completo local é <code>127.0.0.1:2222</code>. O link local usa o endereço da própria VPS. Ainda não funciona no FileZilla ou WinSCP de outro computador; o acesso externo depende de liberação específica.</p>
 <?php
 $sftpState=null;$sftpBusy=false;
 if(isset($_GET['sftp_job'])||isset($_GET['sftp_proof'])) {
