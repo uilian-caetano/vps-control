@@ -243,6 +243,11 @@ try {
     try {\VpsControl\SiteDataJobs::fromPost($db,['kind'=>'logs','action'=>'tail','slug'=>'fase4a','name'=>'../data']);throw new RuntimeException('Log arbitrario aceito.');}catch(DomainException){}
     $grant=\VpsControl\SiteDataJobs::sftpParams($db,['action'=>'grant','slug'=>'fase4a','confirm'=>'yes','public_key'=>$key.' fixture']);
     ensure($grant===['action'=>'grant','slug'=>'fase4a','fingerprint'=>$pub['fingerprint'],'key'=>$key],'Grant sem fingerprint correto.');
+    foreach (['private-refresh','private-clear'] as $action) {
+        $private=\VpsControl\SiteDataJobs::sftpParams($db,['action'=>$action,'slug'=>'fase4a','confirm'=>'yes']);
+        ensure($private===['action'=>$action,'slug'=>'fase4a','fingerprint'=>$pub['fingerprint']],'Exportação privada sem identidade.');
+        try {\VpsControl\SiteDataJobs::sftpParams($db,['action'=>$action,'slug'=>'fase4a','confirm'=>'no']);throw new RuntimeException('Exportação sem confirmação.');}catch(DomainException){}
+    }
     $revoke=\VpsControl\SiteDataJobs::sftpParams($db,['action'=>'revoke','slug'=>'fase4a','confirm'=>'yes','domain_confirm'=>'fase4a.test']);
     ensure($revoke===['action'=>'revoke','slug'=>'fase4a','fingerprint'=>$pub['fingerprint']],'Revogacao SFTP invalida.');
     $recover=\VpsControl\SiteDataJobs::sftpParams($db,['action'=>'recover-first','slug'=>'fase4a','confirm'=>'yes','domain_confirm'=>'fase4a.test']);

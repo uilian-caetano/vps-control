@@ -370,6 +370,14 @@ final class SiteDataJobs
                         if (!self::validSftpLogin($entry['slug'],$login)) return null;
                         $fields=array_values(array_diff($fields,['login']));
                     }
+                    $export=$entry['private_export']??null;
+                    if (array_key_exists('private_export',$entry)) {
+                        if ($login===null||!is_array($export)||count($export)!==3
+                            ||!is_int($export['files']??null)||$export['files']<0||$export['files']>19
+                            ||!is_int($export['bytes']??null)||$export['bytes']<0||$export['bytes']>67108864
+                            ||!is_int($export['created_at']??null)||$export['created_at']<1||$export['created_at']>time()+60) return null;
+                        $fields=array_values(array_diff($fields,['private_export']));
+                    }
                     if ($method==='key') {
                         if (!in_array($fields,[['fingerprint','slug'],['fingerprint','method','slug']],true)
                             ||!is_string($entry['fingerprint']??null)||!preg_match('/\ASHA256:[A-Za-z0-9+\/]{43}\z/D',$entry['fingerprint'])) return null;
@@ -378,6 +386,7 @@ final class SiteDataJobs
                         $found[$entry['slug']]=['method'=>'password'];
                     } else return null;
                     if ($login!==null) $found[$entry['slug']]['login']=$login;
+                    if ($export!==null) $found[$entry['slug']]['private_export']=$export;
                 }
             }
             return ['records'=>$found,'password_available'=>$passwordAvailable===true];
@@ -408,7 +417,7 @@ final class SiteDataJobs
     public static function sftpParams(\PDO $db,array $post): array
     {
         $action=$post['action']??null;$slug=$post['slug']??null;
-        if (!in_array($action,['grant','grant-password','revoke','recover-first'],true)||!is_string($slug)||($post['confirm']??null)!=='yes') throw new \DomainException('Confirmação obrigatória.');
+        if (!in_array($action,['grant','grant-password','revoke','recover-first','private-refresh','private-clear'],true)||!is_string($slug)||($post['confirm']??null)!=='yes') throw new \DomainException('Confirmação obrigatória.');
         $site=SiteInventory::publicationTarget($db,$slug);
         if (!in_array($site['state'],['reserved','active'],true)) throw new \DomainException('A conta do site ainda não foi criada.');
         $params=['action'=>$action,'slug'=>$slug,'fingerprint'=>$site['fingerprint']];
@@ -419,7 +428,7 @@ final class SiteDataJobs
             $publicKey=@file_get_contents('/etc/vps-control-panel/sftp-password-ingress.pub.pem',false,null,0,8192);
             if (!is_string($publicKey)) throw new \DomainException('Senha SFTP ainda indisponível.');
             $params['ciphertext']=self::sftpPasswordEnvelope($post['sftp_password']??null,$post['sftp_password_confirm']??null,$slug,$site['fingerprint'],$publicKey);
-        } else self::removalParams($db,$post); // exact domain confirmation, no removal submitted
+        } elseif (in_array($action,['revoke','recover-first'],true)) self::removalParams($db,$post); // exact domain confirmation, no removal submitted
         return $params;
     }
 

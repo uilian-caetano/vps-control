@@ -532,10 +532,10 @@ SFTP_RESULTS=Path("/var/lib/vps-control-sftp-worker")
 
 
 def validate_sftp(params):
-    if not isinstance(params,dict) or params.get("action") not in ("grant","grant-password","revoke","recover-first"):return False
+    if not isinstance(params,dict) or params.get("action") not in ("grant","grant-password","revoke","recover-first","private-refresh","private-clear"):return False
     expected={"action","slug","fingerprint"}|({"key"} if params["action"]=="grant" else ({"ciphertext"} if params["action"]=="grant-password" else set()))
     if set(params)!=expected or not isinstance(params.get("slug"),str) or not re.fullmatch(r"[a-z][a-z0-9-]{1,18}[a-z0-9]",params["slug"]) or not isinstance(params.get("fingerprint"),str) or not re.fullmatch(r"[a-f0-9]{64}",params["fingerprint"]):return False
-    if params["action"] in {"revoke","recover-first"}:return True
+    if params["action"] in {"revoke","recover-first","private-refresh","private-clear"}:return True
     if params["action"]=="grant-password":
         cipher=params.get("ciphertext")
         return isinstance(cipher,str) and re.fullmatch(r"[A-Za-z0-9+/]{512}",cipher) is not None
@@ -562,7 +562,10 @@ def sftp_metadata(value,slugs):
         else:
             method=row.get("method")
             expected={"slug","method","fingerprint"} if method=="key" else {"slug","method"}
-            if method not in {"key","password"} or set(row) not in (expected,expected|{"login"}):raise ValueError()
+            if method not in {"key","password"} or set(row)-{"login","private_export"}!=expected:raise ValueError()
+            if "private_export" in row:
+                export=row["private_export"]
+                if type(export) is not dict or set(export)!={"files","bytes","created_at"} or type(export["files"]) is not int or not 0<=export["files"]<=19 or type(export["bytes"]) is not int or not 0<=export["bytes"]<=64*1024*1024 or type(export["created_at"]) is not int or not 0<export["created_at"]<=int(time.time())+60:raise ValueError()
             if "login" in row:
                 login=row["login"]
                 if not isinstance(login,str) or not (login=="vps-site-"+row["slug"] or
@@ -593,6 +596,7 @@ def queue_sftp(request_id,params):
     status=sftp_registry([params["slug"]])
     if params["action"]!="recover-first" and (not status["available"] or (params["action"]=="grant-password" and not status["password_available"])):raise OSError("SFTP worker unavailable")
     if params["action"]=="recover-first" and status["available"]:raise OSError("SFTP recovery not needed")
+    if params["action"] in {"private-refresh","private-clear"} and not any(r["slug"]==params["slug"] and "login" in r for r in status["records"]):raise OSError("SFTP site unavailable")
     return queue_site_job(request_id,params,SFTP_RESULTS,"sftp",1)
 
 

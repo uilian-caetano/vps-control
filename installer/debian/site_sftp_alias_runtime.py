@@ -84,6 +84,9 @@ def material():
     # Read the one current canonical password file only after exact
     # generation selection; verify all managed config/units and live sites.
     verify_identities(records,live_identity)
+    from site_sftp_identity import check_mount
+    from site_sftp_mixed_inventory import site_for
+    for row in records:check_mount(site_for(row))
     hashes=read_passwords(CONFIG,records)
     verify_actual(CONFIG,UNITS,PAM,records,hashes,alias=True)
     actual=manifest(projection(records,hashes,alias=True))

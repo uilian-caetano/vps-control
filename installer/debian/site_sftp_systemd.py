@@ -226,6 +226,18 @@ def stop_mount(site,expected):
 def remove_empty_chroot(site):
     require_root();chroot=CHROOT/site.user;target=chroot/'public'
     require(mount_record(mountinfo(),target) is None,'mount ainda ativo');root_dir(chroot);root_dir(target)
+    if os.path.lexists(chroot/'private'):
+        # This site is already being revoked and its public mount is gone.
+        # Remove only the independently verified derived snapshots, never
+        # application files, live database or log source.
+        from site_sftp_identity import live_identity
+        from site_sftp_private_projection import read_sealed,remove_sealed
+        from site_removal_quarantine import no_nested_mounts
+        actual,uid,gid=live_identity(site.slug);require(actual==site,'identidade privada divergente')
+        no_nested_mounts(chroot/'private',mountinfo())
+        snapshot=read_sealed(chroot/'private',site=site.slug,uid=uid,gid=gid)
+        require(remove_sealed(chroot/'private',snapshot,guard=lambda:mount_record(mountinfo(),target) is None),
+                'projeção privada não removida')
     require(not any(target.iterdir()) and {p.name for p in chroot.iterdir()}=={'public'},'chroot nao vazio')
     target.rmdir();chroot.rmdir();sync_directory(CHROOT)
 

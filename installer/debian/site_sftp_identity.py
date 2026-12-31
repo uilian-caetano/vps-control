@@ -66,6 +66,14 @@ def check_mount(site,*,info=None,root=Path(ROOT)):
     require(isinstance(site,SiteSpec),'site invalido');root=Path(root);chroot=root/site.user;target=chroot/'public'
     root_dir(root);root_dir(chroot);info=mountinfo() if info is None else info
     result=verify_mount(Path(site.root),target,info)
+    # A derived private view is admitted only with exact site identity and
+    # sealed manifest; arbitrary sibling paths must never be served.
+    require({p.name for p in chroot.iterdir()} in ({'public'},{'public','private'}),'chroot fora do escopo')
+    if os.path.lexists(chroot/'private'):
+        from site_sftp_private_projection import read_sealed
+        _,uid,gid=live_identity(site.slug)
+        no_nested_mounts(chroot/'private',info)
+        read_sealed(chroot/'private',site=site.slug,uid=uid,gid=gid)
     for line in info.splitlines():
         fields=line.split();require(len(fields)>=10 and '-' in fields,'inventario mounts invalido')
         point=Path(decode_mount_path(fields[4]));require(target not in point.parents,'mount aninhado no chroot')

@@ -8,6 +8,7 @@ from site_data_worker import publish,read_request
 sys.path.insert(0,str(ROOT/'installer/debian'))
 from site_sftp_lifecycle import mutate,histories,Runtime
 from site_sftp_identity import STATE as REGISTRY_STATE
+from site_sftp_mixed_inventory import site_for
 from site_sftp_store import read_registry
 from site_sftp_mixed_store import read_registry as read_mixed
 from site_sftp_password_store import read as read_passwords
@@ -39,6 +40,15 @@ def publish_registry(state=STATE):
         metadata=[{"slug":r["slug"],"method":r["method"],**({"fingerprint":r["fingerprint"]} if r["method"]=="key" else {}),
                    **({"login":names[r["slug"]][3]} if r["slug"] in names else {})}
                   for r in records]
+        if generation is not None:
+            from site_sftp_private_runtime import metadata as private_metadata
+            for r,m in zip(records,metadata):
+                site=site_for(r)
+                from site_sftp_plan import ROOT as CHROOT
+                if os.path.lexists(Path(CHROOT)/site.user/'private'):
+                    export=private_metadata(site,r["uid"],r["gid"])
+                    require(export is not None,"projeção privada sem recibo")
+                    m["private_export"]=export
         publish(Path(state)/"registry.json",{"status":"ready","password_ready":ready,"records":metadata})
     else:
         legacy=read_registry(REGISTRY_STATE);Runtime().verify(legacy)
@@ -55,7 +65,10 @@ def process(path,uid):
     try:
         params=read_request(path,uid,validate_sftp);publish(result,{'status':'running'})
         ready=password_available();records=read_mixed(REGISTRY_STATE)
-        if params["action"]=="recover-first":
+        if params["action"] in {"private-refresh","private-clear"}:
+            from site_sftp_private_runtime import apply as private_apply
+            value=private_apply(params["slug"],params["fingerprint"],params["action"],job,confirm=True)
+        elif params["action"]=="recover-first":
             value=recover_first_grant(params["slug"],params["fingerprint"],confirm=True)
         elif params["action"]=="grant-password":
             require(ready,"SFTP senha ainda nao homologado")

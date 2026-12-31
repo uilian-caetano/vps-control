@@ -136,6 +136,38 @@ def exercise():
                 and (Path(B.root)/"two").stat().st_uid==bu,"isolamento de upload não comprovado")
         client("aliasfirst","get /public/two "+str(ROOT/"foreign")+"\n",success=False)
         require(not (ROOT/"foreign").exists(),"acesso cruzado");idle()
+        # Site UID creates a private application SQLite and log; export root
+        # worker receives only framed bytes from a resource-limited UID child.
+        source=Path(B.root).parent
+        app_code="""import os,sqlite3,pathlib,sys
+root=pathlib.Path(sys.argv[1]);os.umask(0o077)
+(root/'data').mkdir(mode=0o700,exist_ok=True)
+(root/'log').mkdir(mode=0o700,exist_ok=True)
+db=sqlite3.connect(root/'data'/'sample.db')
+db.execute('create table if not exists sample (text)');db.execute('insert into sample values (?)',('synthetic only',));db.commit();db.close()
+(root/'log'/'application.log').write_text('synthetic log\\n')
+"""
+        subprocess.run(["/usr/bin/python3","-I","-B","-c",app_code,str(source)],check=True,timeout=10,
+                       user=bu,group=bg,extra_groups=[],env=ENV)
+        from site_sftp_private_runtime import refresh,clear,metadata,STAGING
+        import hashlib,sqlite3
+        db_path=source/"data"/"sample.db";log_path=source/"log"/"application.log"
+        source_hash=hashlib.sha256(db_path.read_bytes()).hexdigest()
+        require(refresh(B,bu,bg,"2caaf000-1111-4444-aaaa-000000000021",lambda:prove(owner),cap=1<<20),"exporte privado recusado")
+        require(metadata(B,bu,bg)["files"]==2 and not any(STAGING.iterdir()),"recibo de exporte divergente")
+        client("aliassecond","get /private/data/sample.db "+str(ROOT/"db-download")+"\nget /private/logs/application.log "+str(ROOT/"log-download")+"\nquit\n",password=secret)
+        with sqlite3.connect(ROOT/"db-download") as db:require(db.execute("select text from sample").fetchall()==[("synthetic only",)],"SQLite exportado divergente")
+        require((ROOT/"log-download").read_text()=="synthetic log\n","log exportado divergente")
+        client("aliasfirst","get /private/data/sample.db "+str(ROOT/"private-foreign")+"\n",success=False)
+        client("aliassecond","put "+str(ROOT/"upload")+" /private/data/foreign.txt\nrm /private/data/sample.db\nquit\n",password=secret,success=None)
+        idle()
+        require(not (ROOT/"private-foreign").exists() and metadata(B,bu,bg)["files"]==2
+                and hashlib.sha256(db_path.read_bytes()).hexdigest()==source_hash,"escrita ou acesso cruzado em exporte privado")
+        require(refresh(B,bu,bg,"2caaf000-1111-4444-aaaa-000000000022",lambda:prove(owner),cap=1<<20),"refresh privado recusado")
+        require(clear(B,bu,bg,"2caaf000-1111-4444-aaaa-000000000023",lambda:prove(owner)) and metadata(B,bu,bg) is None,"retirada privada recusada")
+        require(refresh(B,bu,bg,"2caaf000-1111-4444-aaaa-000000000024",lambda:prove(owner),cap=1<<20),"nova projeção privada recusada")
+        require(hashlib.sha256(db_path.read_bytes()).hexdigest()==source_hash and log_path.read_text()=="synthetic log\n","originais privados mudaram")
+        print("OK private site SQLite/log export, real SFTP download, write/cross-site denied, refresh and clear preserve originals.",flush=True)
         # The normal restricted worker continues holding its native locks.
         # Separate full-root transient helper is permitted ONLY inside this
         # disposable fixture; no production worker capability is widened.
@@ -162,6 +194,11 @@ def exercise():
         client("aliassecond","ls /public\nquit\n",password=new_secret,success=False)
         idle()
         require(invoke(first,{},4)=={"status":"done","changed":True},"revogação de senha falhou")
+        from site_sftp_plan import ROOT as SFTP_ROOT
+        require(not (Path(SFTP_ROOT)/B.user).exists() and db_path.exists() and log_path.exists()
+                and hashlib.sha256(db_path.read_bytes()).hexdigest()==source_hash,
+                "revogação privada não preservou originais")
+        print("OK private projection removed on SFTP revocation; site SQLite/log originals preserved.",flush=True)
         client("aliasfirst","ls /public\n");idle()
         require(invoke([],{},5)=={"status":"done","changed":True} and require_stopped(),"última revogação falhou")
         require(read_registry(STATE)==[] and committed()["records"]==[] and not (CONFIG/"passwords").exists()

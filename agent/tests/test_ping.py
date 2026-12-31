@@ -159,6 +159,18 @@ class ProtocolTests(unittest.TestCase):
         for bad in (password|{"password":"plaintext"},password|{"hash":"synthetic"},password|{"key":key},password|{"ciphertext":"bad"}):
             self.assertEqual(server.parse_request(wire(req|{"params":bad})),(REQUEST_ID,"invalid_request"))
 
+    def test_sftp_private_export_contract(self):
+        import time
+        req={"action":"private-refresh","slug":"sample","fingerprint":"a"*64}
+        self.assertTrue(server.validate_sftp(req))
+        self.assertTrue(server.validate_sftp(req|{"action":"private-clear"}))
+        self.assertFalse(server.validate_sftp(req|{"path":"/etc"}))
+        row={"slug":"sample","method":"password","login":"sample","private_export":{"files":2,"bytes":4096,"created_at":int(time.time())}}
+        value={"status":"ready","password_ready":True,"records":[row]}
+        self.assertEqual(server.sftp_metadata(value,["sample"])["records"],[row])
+        for bad in ({"files":20,"bytes":1,"created_at":1},{"files":1,"bytes":2,"created_at":1,"path":"private"}):
+            with self.assertRaises(ValueError):server.sftp_metadata(value|{"records":[row|{"private_export":bad}]},["sample"])
+
     def test_active_restore_contract(self):
         plan={"action":"backup-active-restore-plan","slug":"sample","fingerprint":"a"*64,"archive_id":"b"*64}
         apply=plan|{"action":"backup-active-restore-apply","approval":"c"*64,"snapshot":True,"downtime":True}
