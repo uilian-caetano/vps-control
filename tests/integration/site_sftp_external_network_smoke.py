@@ -258,7 +258,8 @@ def main():
         timed=timed_fixture_batch(plan,5)
         run("nft","-c","-f","-",body=timed)
         run("nft","-f","-",body=timed);table=True
-        print("timed guard initial JSON:",run("nft","-j","-n","list","table","inet",TABLE).stdout,flush=True)
+        initial=prove_guard(run("nft","-j","-n","list","table","inet",TABLE).stdout,plan,timeout=5)
+        print("OK exact active timed guard handles and expiration verified.",flush=True)
         sockets.append(listener(SERVER,PORT,socket.AF_INET,seen))
         sockets.append(listener("127.0.0.1",PORT,socket.AF_INET,seen))
         sockets.append(listener(SERVER,PORT+1,socket.AF_INET,seen))
@@ -267,7 +268,9 @@ def main():
         probe(NAMES[0],SERVER,PORT,False)
         probe(None,"127.0.0.1",PORT,True)
         probe(NAMES[1],SERVER,PORT+1,True)
-        print("timed guard expired JSON:",run("nft","-j","-n","list","table","inet",TABLE).stdout,flush=True)
+        require(prove_guard(run("nft","-j","-n","list","table","inet",TABLE).stdout,plan,timeout=5,active=False)==initial,
+                "expired guard not exact same owned identity")
+        print("OK expired timed guard retains exact rules and handles.",flush=True)
         print("OK kernel source timeout closes external traffic without changing local or other ports.",flush=True)
         # Close listeners BEFORE removing the admission barrier.
     finally:

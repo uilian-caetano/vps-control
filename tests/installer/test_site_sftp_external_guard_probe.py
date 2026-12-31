@@ -31,3 +31,18 @@ class GuardProof(unittest.TestCase):
             y=copy.deepcopy(self.data);callback(y);variants.append(y)
         for v in variants:
             with self.assertRaises((RuntimeError,ValueError)):prove(json.dumps(v),self.plan)
+
+    def test_timed_proof(self):
+        row=self.data["nftables"][2]["set"]
+        row.update(flags=["timeout"],timeout=180,elem=[{"elem":{"val":"198.51.100.7","expires":179}}])
+        active=prove(json.dumps(self.data),self.plan,timeout=180)
+        row["elem"][0]["elem"]["expires"]=1
+        self.assertEqual(prove(json.dumps(self.data),self.plan,timeout=180),active)
+        for expires in (0,181,True,"1"):
+            row["elem"][0]["elem"]["expires"]=expires
+            with self.assertRaises((RuntimeError,ValueError)):prove(json.dumps(self.data),self.plan,timeout=180)
+        del row["elem"]
+        self.assertEqual(prove(json.dumps(self.data),self.plan,timeout=180,active=False),active)
+        with self.assertRaises((RuntimeError,ValueError)):prove(json.dumps(self.data),self.plan,timeout=180)
+        row["elem"]=[]
+        with self.assertRaises((RuntimeError,ValueError)):prove(json.dumps(self.data),self.plan,timeout=180,active=False)

@@ -14,8 +14,9 @@ def counter(x):
             and set(x["counter"])=={"packets","bytes"}
             and all(type(n) is int and 0<=n<2**64 for n in x["counter"].values()))
 
-def prove(raw,plan):
+def prove(raw,plan,*,timeout=None,active=True):
     firewall_candidate(plan)  # exact canonical plan
+    require(type(active) is bool and (timeout is None and active or type(timeout) is int and 2<=timeout<=900),"prazo guard inválido")
     rows=parse(raw);require(len(rows)==6,"estrutura guard SFTP divergente")
     groups={k:[] for k in ("table","set","chain","rule")}
     for row in rows:
@@ -25,12 +26,30 @@ def prove(raw,plan):
     require(table=={"family":"inet","name":TABLE},"tabela guard divergente")
     chain=canonical_row(groups["chain"][0],("family","table","name","type","hook","prio","policy"))
     require(chain=={"family":"inet","table":TABLE,"name":"input","type":"filter","hook":"input","prio":-10,"policy":"accept"},"cadeia guard divergente")
-    values=canonical_row(groups["set"][0],("family","table","name","type","elem"))
+    fields=("family","table","name","type")
     allowed=sorted(c.removesuffix("/32") for c in plan["clients"])
-    elems=values["elem"]
-    require(type(elems) is list and all(type(e) is str for e in elems)
-            and sorted(elems)==allowed,"origens guard divergentes")
-    require({k:v for k,v in values.items() if k!="elem"}=={"family":"inet","table":TABLE,"name":"clients4","type":"ipv4_addr"},"conjunto guard divergente")
+    common={"family":"inet","table":TABLE,"name":"clients4","type":"ipv4_addr"}
+    if timeout is None:
+        values=canonical_row(groups["set"][0],fields+("elem",))
+        elems=values.pop("elem")
+        require(type(elems) is list and all(type(e) is str for e in elems)
+                and sorted(elems)==allowed,"origens guard divergentes")
+        require(values==common,"conjunto guard divergente")
+    else:
+        values=canonical_row(groups["set"][0],fields+("flags","timeout")+(("elem",) if active else ()))
+        if active:
+            elems=values.pop("elem")
+            require(type(elems) is list and len(elems)==len(allowed),"origens temporárias divergentes")
+            addresses=[]
+            for item in elems:
+                require(type(item) is dict and set(item)=={"elem"},"elemento inesperado")
+                el=item["elem"]
+                require(type(el) is dict and set(el)=={"val","expires"}
+                        and type(el["val"]) is str and type(el["expires"]) is int
+                        and 1<=el["expires"]<=timeout,"prazo de origem divergente")
+                addresses.append(el["val"])
+            require(sorted(addresses)==allowed,"origens temporárias divergentes")
+        require(values=={**common,"flags":["timeout"],"timeout":timeout},"conjunto temporário divergente")
     dst=plan["listen"][1].removesuffix(":2222")
     port=expected_match("tcp","dport",2222)
     expected=[
@@ -48,4 +67,4 @@ def prove(raw,plan):
         handles.append(row["handle"])
     # Handles are unique inside their object domains, not necessarily across types.
     require(len(set(handles[3:]))==3,"regras guard duplicadas")
-    return {"table":handles[0],"set":handles[1],"chain":handles[2],"rules":handles[3:],"approval":plan["approval"]}
+    return {"table":handles[0],"set":handles[1],"chain":handles[2],"rules":handles[3:],"approval":plan["approval"],"timeout":timeout}
