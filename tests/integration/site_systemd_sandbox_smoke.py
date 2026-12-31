@@ -341,9 +341,13 @@ def sftp_alias_lifecycle():
     fixed(script,(BASE/"tests/integration/site_sftp_alias_lifecycle_smoke.py").read_text())
     run("/usr/bin/env","VPS_CONTROL_CI_DISPOSABLE=1","/usr/bin/python3","-I","-B",str(script),"setup",timeout=60)
     result=run("/usr/bin/systemd-run","--unit=vps-control-sftp-worker.service","--wait","--pipe","--collect",
-               "--setenv=VPS_CONTROL_CI_DISPOSABLE=1","--property=User=root","--property=Group=vps-control-agent",
+               "--setenv=VPS_CONTROL_CI_DISPOSABLE=1","--property=Group=vps-control-agent",
                "--property=CapabilityBoundingSet=CAP_CHOWN CAP_DAC_OVERRIDE CAP_DAC_READ_SEARCH CAP_FOWNER CAP_SETUID CAP_SETGID CAP_AUDIT_WRITE",
-               "--property=NoNewPrivileges=yes","/usr/bin/python3","-I","-B",str(script),"exercise",timeout=300,success=None)
+               "--property=NoNewPrivileges=yes","--property=PrivateTmp=yes","--property=PrivateDevices=yes","--property=ProtectHome=yes",
+               "--property=ProtectSystem=strict","--property=UMask=0077",
+               "--property=ReadWritePaths=/etc/vps-control-sftp /etc/systemd/system /srv/vps-control /var/lib/vps-control-sftp /var/lib/vps-control-agent-jobs /var/lib/vps-control-sites/.lock /run/lock /opt/cdns-sftp-lifecycle-fixture",
+               "--property=RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK",
+               "/usr/bin/python3","-I","-B",str(script),"exercise",timeout=300,success=None)
     print(result.stdout[-3000:],flush=True)
     if result.returncode:
         # Only synthetic unit logs, no plaintext or hashes in commands/errors.

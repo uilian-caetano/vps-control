@@ -136,4 +136,15 @@ class RootRefusal(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 produce(root,io.BytesIO(),0,os.getegid(),65536)
 
+class WorkerMigration(unittest.TestCase):
+    def test_exact_uid_migration_only(self):
+        from install_sftp_worker import worker_uid_pair,worker_uid_plan
+        template=(Path(__file__).resolve().parents[2]/'installer/templates/vps-control-sftp-worker.service').read_bytes()
+        old,new=worker_uid_pair(template)
+        self.assertEqual(old.replace(b'User=root\n',b'',1),new)
+        self.assertEqual(worker_uid_plan(old,new),(old,new,False))
+        self.assertEqual(worker_uid_plan(new,new),(old,new,True))
+        with self.assertRaises(RuntimeError):worker_uid_plan(old+b'AmbientCapabilities=CAP_SYS_ADMIN\n',new)
+        self.assertNotIn(b'AmbientCapabilities=',new)
+
 if __name__=='__main__':unittest.main()

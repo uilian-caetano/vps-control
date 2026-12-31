@@ -3,7 +3,6 @@ Description=VPS Control isolated SFTP access jobs (QA loopback)
 ConditionPathExistsGlob=/var/lib/vps-control-agent-jobs/*.sftp-request
 [Service]
 Type=oneshot
-User=root
 Group=vps-control-agent
 ExecStart=/usr/bin/python3 -I -B /opt/vps-control-panel/agent/src/sftp_worker.py
 TimeoutStartSec=240

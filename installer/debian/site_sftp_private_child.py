@@ -60,6 +60,9 @@ def main():
     a=p.parse_args();os.umask(0o077)
     site=SiteSpec(a.slug,'probe.test',local=True)
     require(os.getgroups()==[],"grupos suplementares proibidos")
+    fields=dict(line.split(':',1) for line in Path('/proc/self/status').read_text().splitlines() if ':' in line)
+    require(fields['NoNewPrivs'].strip()=='1' and all(int(fields[k],16)==0 for k in ('CapEff','CapPrm','CapInh','CapAmb')),
+            "filho de exporte mantém privilégios")
     produce(Path(site.root).parent,sys.stdout.buffer,a.uid,a.gid,a.cap)
 
 if __name__=='__main__':main()
