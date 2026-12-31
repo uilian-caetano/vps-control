@@ -181,6 +181,14 @@ def service_proof():
     return result
 
 
+def simulate_readonly(*targets):
+    # Never attach raw APT stdout/stderr to a panel result. Distinguish
+    # simulation failure from rejection of an otherwise returned plan.
+    try:return run(*APT,"-s","install",*targets)
+    except subprocess.TimeoutExpired:raise RuntimeError("simulacao APT expirou") from None
+    except subprocess.CalledProcessError:raise RuntimeError("simulacao APT falhou") from None
+    except OSError:raise RuntimeError("simulacao APT indisponivel") from None
+
 def root_plan(component,job=None):
     require(component in PACKAGES,'componente invalido')
     check_host(job)
@@ -194,8 +202,8 @@ def root_plan(component,job=None):
         except subprocess.CalledProcessError:raise RuntimeError('capacidade Python insuficiente') from None
     units={u:unit_state(u) for u in UNITS[component]}
     require(all(v=='not-found' for v in units.values()),'unidade opcional existente')
-    outcome=simulation(component,run(*APT,'-s','install',*PACKAGES[component]),before)
-    require(simulation(component,run(*APT,'-s','install',*exact(outcome)),before)==outcome,
+    outcome=simulation(component,simulate_readonly(*PACKAGES[component]),before)
+    require(simulation(component,simulate_readonly(*exact(outcome)),before)==outcome,
             'simulacao com versoes fixadas mudou')
     value={**outcome,'active_build':pair['active'],'rollback_build':pair['rollback'],
            'packages_before':fingerprint(before),'ssh':admin_snapshot([]),'services':service_proof(),'units':units}

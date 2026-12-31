@@ -107,6 +107,12 @@ $summaryReasons=['request'=>'Pedido inválido','queue'=>'Outra operação está 
     'ssh'=>'SSH administrativo não comprovado','services'=>'Saúde dos serviços não comprovada','pam'=>'PAM dedicado não comprovado',
     'schema'=>'Inventário Python ainda não preparado','sftp-preflight'=>'Pré-requisito SFTP ou conta ativa','python-preflight'=>'Pré-requisito Python não comprovado',
     'apply'=>'Instalação dos pacotes não comprovada','sftp-smoke'=>'Ensaio SFTP interrompido','python-smoke'=>'Ensaio Python interrompido',
+    'apt-command'=>'O APT não conseguiu produzir a simulação local. Nenhum pacote instalado.',
+    'apt-origin'=>'A simulação apresentou origem fora dos repositórios Debian 13 permitidos.',
+    'apt-runtime'=>'A revisão do runtime Python ou a versão de venv não está no conjunto permitido.',
+    'apt-scope'=>'O APT propôs dependência, alteração ou remoção fora do escopo permitido.',
+    'apt-format'=>'A lista de dependências ou versões não pôde ser validada.',
+    'apt-recheck'=>'A simulação de versões fixadas divergiu da primeira consulta.',
     'retention'=>'Histórico de operações exige revisão','unknown'=>'Operação não comprovada'];
 ?>
 <section aria-label="Estado dos componentes de hospedagem">

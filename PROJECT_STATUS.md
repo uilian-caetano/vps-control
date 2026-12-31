@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Diagnóstico de simulação APT dos componentes — build 000295
+
+294 SHA 03a7d3f77a505bb3a53760a64ba0b82c78119380 aprovada nos oito fluxos CI e instalada automaticamente 21h08 BRT. Painel autenticado: novo direcionamento de recuperação SFTP confirmado. Worker de backup retorna not-prepared e plano real somente leitura de inicialização para o site teste aprovado, aguardando snapshot/confirmação explícita (não fornecidos). Healthz/login294/teste HTTPS200. Plano Python somente leitura 21h03 recusado com motivo genérico; 295 diferencia falha do comando APT, origem, revisão de runtime, escopo, formato e rechecagem, por códigos fechados, sem projetar exceção/saída ou relaxar política de dependências. CI pendente; nenhuma instalação executada.
+
 ## Correção da leitura da versão pelo agente instalado — build 000294
 
 293 SHA 62faf075cce1468c3271ac5ef415392f29629865 aprovada nos seis fluxos CI, instalada automaticamente 20h53 BRT; painel autenticado confirmou, próxima 21h08; healthz/login293/teste HTTPS200. O diagnóstico real de backup mostrou projeção inválida. Revisão do código revelou divergência concreta: agente implantado em /opt/vps-control/agent/server.py, mas a leitura usava parents[2]/BUILD (/opt/BUILD), que não corresponde ao painel em /opt/vps-control-panel/BUILD. 294 seleciona o único caminho instalado explícito, exige arquivo root regular canônico não gravável por terceiros e versão válida, sem procurar fallback; acrescenta teste da montagem exata sob UID não privilegiado no CI. Mantém todos os gates de backup. Também direciona SFTP previamente homologado mas atualmente indisponível à revisão da tentativa de senha, sem reexecutar ensaio nem alterar credenciais. Simulação real Python exclusivamente de leitura solicitada, resultado ainda pendente; nenhum pacote ou snapshot confirmado. CI obrigatório.

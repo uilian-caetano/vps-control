@@ -180,7 +180,19 @@ def dependency_reason(error,default):
         "painel local indisponivel":"services","SSH administrativo alterado":"ssh","PAM administrativo divergente":"ssh",
         "SQLite invalido ou integridade divergente":"schema","colunas inesperadas":"schema",
         "homologacao exige acessos SFTP retirados":"sftp-preflight","ensaio exige SFTP vazio":"sftp-preflight",
-        "retenção requer revisão":"retention"}
+        "retenção requer revisão":"retention",
+        "simulacao APT expirou":"apt-command","simulacao APT falhou":"apt-command","simulacao APT indisponivel":"apt-command",
+        "origem APT fora de Debian 13":"apt-origin",
+        "upgrade Python fora da revisao Debian 13":"apt-runtime","runtime Python precisa atualizar como conjunto":"apt-runtime",
+        "venv nao corresponde ao runtime":"apt-runtime","versao anterior divergente":"apt-runtime",
+        "upgrade fora do escopo Python":"apt-scope","dependencias Python divergentes":"apt-scope","acao APT extra":"apt-scope",
+        "remocao proibida":"apt-scope","remoção proibida":"apt-scope","libuv sem dependencia uvloop":"apt-scope",
+        "plano PAM divergente":"apt-scope","plano APT ambiguo":"apt-format","plano APT invalido":"apt-format",
+        "plano APT inválido":"apt-format","versao APT divergente":"apt-format","instalacoes APT incompletas":"apt-format",
+        "pacote ou versão inválida":"apt-format","simulacao com versoes fixadas mudou":"apt-recheck"}
+    if default in ("plan","stale-plan") and any(message.startswith(prefix) for prefix in
+         ("instalacao fora do escopo ou pacote existente: ","dependência fora do escopo: ","alteração de pacote existente: ")):
+        return "apt-scope"
     return exact.get(message,default if default in DEPENDENCY_REASONS else "unknown")
 
 

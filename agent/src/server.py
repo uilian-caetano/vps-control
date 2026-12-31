@@ -138,7 +138,7 @@ COMPONENT_ALLOWED = ("python", "mariadb", "redis", "certbot")
 DEPENDENCY_ALLOWED = ("python", "sftp-password")
 DEPENDENCY_REASONS={"request","queue","window","capacity","packages","plan","stale-plan","prior-review",
                     "release","ssh","services","pam","schema","sftp-preflight","python-preflight","apply",
-                    "sftp-smoke","python-smoke","retention","unknown"}
+                    "sftp-smoke","python-smoke","retention","unknown","apt-command","apt-origin","apt-runtime","apt-scope","apt-format","apt-recheck"}
 
 
 def dependency_summary(value,component,now):

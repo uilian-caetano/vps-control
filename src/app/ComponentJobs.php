@@ -144,7 +144,7 @@ final class ComponentJobs
                 ||!in_array($row['status']??null,['running','plan','prepared','sftp-ready','python-ready','refused','review'],true)
                 ||!is_int($row['checked_at']??null)||$row['checked_at']<=0||$row['checked_at']>time()+300) continue;
             $reason=$row['reason']??null;
-            if ($reason!==null&&!in_array($reason,['request','queue','window','capacity','packages','plan','stale-plan','prior-review','release','ssh','services','pam','schema','sftp-preflight','python-preflight','apply','sftp-smoke','python-smoke','retention','unknown'],true)) continue;
+            if ($reason!==null&&!in_array($reason,['request','queue','window','capacity','packages','plan','stale-plan','prior-review','release','ssh','services','pam','schema','sftp-preflight','python-preflight','apply','sftp-smoke','python-smoke','retention','unknown','apt-command','apt-origin','apt-runtime','apt-scope','apt-format','apt-recheck'],true)) continue;
             $last[$component]=['component'=>$component,'action'=>$row['action'],'job'=>$row['job'],'status'=>$row['status'],
                 'reason'=>$reason,'checked_at'=>$row['checked_at']];
         }
