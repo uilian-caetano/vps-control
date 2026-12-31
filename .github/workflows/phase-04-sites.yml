@@ -135,7 +135,9 @@ jobs:
           VPS_CONTROL_CI_DISPOSABLE: "1"
         run: python3 -I -B tests/integration/site_dependency_smoke.py
       - name: Validar modelos e políticas
-        run: python3 -m unittest discover -s tests/installer -p 'test_site*.py' -v
+        run: |
+          python3 -m unittest discover -s tests/installer -p 'test_site*.py' -v
+          runuser -u nobody -- python3 -B -m unittest discover -s tests/installer -p test_site_sftp_private_exports.py -v
       - name: Validar autenticação SFTP no container descartável
         env:
           VPS_CONTROL_CI_DISPOSABLE: "1"

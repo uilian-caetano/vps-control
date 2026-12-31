@@ -3,7 +3,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 sys.path.insert(0,str(Path(__file__).resolve().parents[2]/"installer/debian"))
-from site_sftp_external_cli import command,UNIT,SCRIPT
+from site_sftp_external_cli import command,UNIT,SCRIPT,status
 from site_sftp_external_block import busy
 class CLI(unittest.TestCase):
     def setUp(self):
@@ -21,3 +21,9 @@ class CLI(unittest.TestCase):
     def test_blocker(self):
         for values,want in (((False,False),False),((True,),True),((False,True),True)):
             with patch("site_sftp_external_block.os.path.lexists",side_effect=values):self.assertEqual(busy(),want)
+
+    def test_terminal_journal_is_not_final_receipt(self):
+        for phase in ("closed","rolled_back"):
+            job="1"*32
+            with patch("site_sftp_external_cli.root"),patch("site_sftp_external_cli.os.path.lexists",return_value=True),patch("site_sftp_external_cli.load",return_value={"row":{"phase":phase}}):
+                self.assertEqual(status(job),{"status":"closing","job":job})

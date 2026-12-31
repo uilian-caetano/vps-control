@@ -113,6 +113,10 @@ def status(job):
         require(stable_local(committed()),"listener local não comprovado")
         return {"status":row["phase"],"job":job}
     value=load(job);row=value["row"]
+    # A terminal journal is not the final receipt. Until finish() (or the
+    # independent recovery unit) removes CONTROL and proves the local baseline,
+    # callers must not treat the lease as closed.
+    if row["phase"] in ("closed","rolled_back"):return {"status":"closing","job":job}
     if row["phase"]!="done":return {"status":row["phase"],"job":job}
     envelope=read();m=row["plan"]
     if envelope is None or now_ns()>=envelope["marker"]["expires_ns"]-2_000_000_000:return {"status":"closing","job":job}

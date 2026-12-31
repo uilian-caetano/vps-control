@@ -5,6 +5,7 @@ sys.path.insert(0,str(Path(__file__).resolve().parents[2]/'installer/debian'))
 
 import os, pathlib, tempfile, unittest, sqlite3
 from site_sftp_private_scope import capture,check_names
+@unittest.skipIf(os.geteuid()==0, "site-UID tests run separately as unprivileged user")
 class Scope(unittest.TestCase):
     def setUp(self):
         self.temp=tempfile.TemporaryDirectory();self.addCleanup(self.temp.cleanup)
@@ -42,6 +43,7 @@ class Frames(unittest.TestCase):
         self.fd=os.open(self.stage,os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW);self.addCleanup(os.close,self.fd)
     def recv(self,blob,dbs,logs,cap=65536):
         return receive(io.BytesIO(blob),self.fd,dbs,logs,max_bytes=cap,guard=lambda:True)
+    @unittest.skipIf(os.geteuid()==0, "site-UID fixture requires non-root")
     def test_round_trip(self):
         s=Scope();s.setUp();self.addCleanup(s.doCleanups)
         s.run_capture(['sample.sqlite3'],['application.log'])
@@ -65,6 +67,7 @@ class Frames(unittest.TestCase):
 import io,os,pathlib,tempfile,unittest
 from site_sftp_private_frames import emit,receive
 from site_sftp_private_projection import manifest,seal,verify_tree,publish_initial,withdraw,remove_sealed
+@unittest.skipIf(os.geteuid()==0, "projection model runs separately as unprivileged user")
 class Projection(unittest.TestCase):
     def setUp(self):
         self.temp=tempfile.TemporaryDirectory();self.addCleanup(self.temp.cleanup)
@@ -103,6 +106,7 @@ class Projection(unittest.TestCase):
 import io,os,pathlib,tempfile,unittest
 from site_sftp_private_child import produce
 from site_sftp_private_frames import read_header,receive
+@unittest.skipIf(os.geteuid()==0, "site-UID tests run separately as unprivileged user")
 class Child(unittest.TestCase):
     def setUp(self):
         self.temp=tempfile.TemporaryDirectory();self.addCleanup(self.temp.cleanup)
@@ -121,5 +125,15 @@ class Child(unittest.TestCase):
         (self.root/'data').symlink_to(self.stage)
         with self.assertRaises(RuntimeError):produce(self.root,io.BytesIO(),os.geteuid(),os.getegid(),65536)
 
+
+@unittest.skipUnless(os.geteuid()==0, "root-specific rejection")
+class RootRefusal(unittest.TestCase):
+    def test_root_capture_and_child_refused(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory)
+            with self.assertRaises(RuntimeError):
+                capture(root,root,0,os.getegid(),[],[],guard=lambda:True,max_bytes=65536)
+            with self.assertRaises(RuntimeError):
+                produce(root,io.BytesIO(),0,os.getegid(),65536)
 
 if __name__=='__main__':unittest.main()
