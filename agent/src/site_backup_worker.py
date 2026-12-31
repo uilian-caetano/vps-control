@@ -76,10 +76,13 @@ def execute(params,job):
     if params["action"] in {"backup-site-key-plan","backup-site-key-apply"}:return execute_setup(params,job,"key")
     if params["action"] in {"backup-site-list","backup-site-verify-plan","backup-site-verify-apply"}:
         from site_backup_verify_archive import list_archives,verify_plan,verify_apply
+        from site_backup_transaction import MAX_BACKUP_HISTORY
         if params["action"]=="backup-site-list":
             value=list_archives(params["slug"],params["fingerprint"],job)
-            if (type(value) is not dict or set(value)!={"status","archives","verified_content"} or value["status"]!="recorded"
-                or value["verified_content"] is not False or type(value["archives"]) is not list or len(value["archives"])>=64):
+            if (type(value) is not dict or set(value)!={"status","archives","verified_content","history_remaining"} or value["status"]!="recorded"
+                or value["verified_content"] is not False or type(value["history_remaining"]) is not int
+                or not 0<=value["history_remaining"]<=MAX_BACKUP_HISTORY or type(value["archives"]) is not list
+                or len(value["archives"])>MAX_BACKUP_HISTORY-value["history_remaining"]):
                 raise ValueError("invalid archive inventory")
             for row in value["archives"]:
                 if (type(row) is not dict or set(row)!={"archive_id","files","bytes","encrypted_bytes","recorded_at"}
@@ -89,7 +92,8 @@ def execute(params,job):
                     raise ValueError("invalid archive metadata")
             offset=params["offset"];page=value["archives"][offset:offset+10]
             return {"status":"done","site_backup_inventory":{"site":params["slug"],"archives":page,
-                "offset":offset,"next":offset+10 if offset+10<len(value["archives"]) else None,"verified_content":False}}
+                "offset":offset,"next":offset+10 if offset+10<len(value["archives"]) else None,"verified_content":False,
+                "history_remaining":value["history_remaining"]}}
         args=(params["slug"],params["fingerprint"],params["archive_id"],job)
         if params["action"]=="backup-site-verify-plan":
             value=verify_plan(*args)

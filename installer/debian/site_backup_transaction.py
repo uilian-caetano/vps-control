@@ -14,6 +14,7 @@ from site_hosting_transaction import require
 
 SHA=re.compile(r'[a-f0-9]{64}\Z')
 JOB=re.compile(r'[a-f0-9]{32}\Z')
+MAX_BACKUP_HISTORY=64
 def digest(v):
     return hashlib.sha256(json.dumps(v,sort_keys=True,separators=(',',':'),ensure_ascii=True).encode('ascii')).hexdigest()
 

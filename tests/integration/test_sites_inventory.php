@@ -102,6 +102,12 @@ try {
     ensure(\VpsControl\SiteDataJobs::validSiteBackupPlan(array_replace($backupPlan,['operation'=>'initialize','admitted_bytes'=>0])),'Plano de preparo inválido.');
     try {\VpsControl\SiteDataJobs::siteBackupApplyParams($db,$backupPlan,str_repeat('c',64),'yes','yes');throw new RuntimeException('Aprovação divergente aceita.');}catch(DomainException){}
     try {\VpsControl\SiteDataJobs::siteBackupStatus('a4a39913-5ffa-47e7-936e-dc1577b9b14f','invalid',['csrf_token'=>'synthetic']);throw new RuntimeException('Consulta sem prova aceita.');}catch(DomainException){}
+    $inventoryCheck=new ReflectionMethod(\VpsControl\SiteDataJobs::class,'validSiteBackupInventory');
+    $backupList=['site'=>'fase4a','offset'=>60,'next'=>null,'verified_content'=>false,'archives'=>[
+        ['archive_id'=>str_repeat('c',64),'files'=>1,'bytes'=>4,'encrypted_bytes'=>16,'recorded_at'=>1]]];
+    ensure($inventoryCheck->invoke(null,$backupList),'Recibo anterior válido recusado.');
+    ensure($inventoryCheck->invoke(null,$backupList+['history_remaining'=>0]),'Última página com histórico cheio recusada.');
+    foreach([-1,65,true,'0'] as $badSlots)ensure(!$inventoryCheck->invoke(null,$backupList+['history_remaining'=>$badSlots]),'Vagas inválidas aceitas.');
     $testKey=openssl_pkey_new(['private_key_bits'=>3072,'private_key_type'=>OPENSSL_KEYTYPE_RSA]);
     ensure($testKey!==false,'Chave sintetica indisponivel.');
     $testPublic=openssl_pkey_get_details($testKey)['key'];

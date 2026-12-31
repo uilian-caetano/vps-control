@@ -54,6 +54,14 @@ A cópia SQLite para consulta usa a API de backup SQLite, não uma cópia bruta 
 
 O fluxo depende do worker SFTP previamente homologado e instalado; em uma instalação existente que ainda tenha o modelo antigo do worker, a build 319+ inclui uma correção administrativa estrita, não automática: apenas após homologação e aprovação, o instalador independente permite ajustar o UID padrão do worker. Não edite unidades systemd manualmente nem abra portas para contornar recusas.
 
+## Retenção e agendamento de backups dos sites
+
+O timer `vps-control-backups.timer` copia apenas o SQLite administrativo diariamente, com retenção de sete cópias. O timer `vps-control-site-backup-worker.timer` atende a fila de pedidos, não agenda backups dos sites. Cada backup de site continua uma operação explícita; site PHP ativo pode exigir pausa curta e autorização de manutenção.
+
+Na listagem de backups (build 325+), as vagas restantes do histórico global contam todos os recibos de backup, inclusive os revertidos. No máximo 64 registros podem existir; o último registro autorizado continua acessível à consulta e à seleção de recuperação. Ao atingir o limite, novos backups ficam bloqueados até revisão de retenção, sem apagar automaticamente arquivos ou recibos. Espaço em disco, memória, chaves e os históricos independentes de verificação, restauração e pedidos ativos continuam sujeitos a outras travas.
+
+**Proposta a homologar antes de ativar:** agendamento por site desabilitado por padrão, fuso local do servidor explicitado, seleção da janela e autorização de pausa, máximo de uma operação de backup por vez com as travas existentes, sem disparos acumulados quando o servidor estiver indisponível, registro de motivos de adiamento e alertas. Retenção por site deve preservar a última cópia autenticada e exigir prova de recuperação e cópia externa antes de qualquer descarte; recibos históricos precisam de política de arquivamento e recuperação separada. Não apagar ou mover manualmente recibos, arquivos cifrados ou chaves para liberar vagas. Destino externo ainda não implementado: aprovar um armazenamento específico, enviar somente arquivos cifrados com identidade de checksum verificável, manter chaves de recuperação separadamente em local autorizado, comprovar restauração num host descartável. Nenhuma conta, transmissão externa, cron de site ou eliminação automática será ativada nesta etapa.
+
 ## Ainda não disponível integralmente
 
 Não trate como simples verificações manuais: exposição SFTP externa permanente ou política de uso regular, backup remoto/off-site, captura de aplicação Python ativa, administração integral de firewall, MySQL nativo, gerenciamento completo SQL, RBAC por projeto, Cron Jobs, migração, e-mail, Telegram e atualização com assinatura de release independente. A atualização QA já usa revisão exata GitHub, aprovação CI e verificação SHA-256; isso não é assinatura de origem própria. Não habilitar atualização QA em produção.

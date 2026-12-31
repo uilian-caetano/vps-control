@@ -6,7 +6,7 @@ hold common locks and pass strictly private managed directories.
 """
 import os,stat
 from pathlib import Path
-from site_backup_transaction import JOB,SHA,plan,artifact
+from site_backup_transaction import JOB,SHA,plan,artifact,MAX_BACKUP_HISTORY
 from site_backup_manifest import MAX_ARCHIVE
 from site_hosting_transaction import require
 from site_hosting_tls_transaction import read_record
@@ -21,7 +21,9 @@ def inspected(identity,history,archives,*,owner=0,reader=read_record):
     history,archives=map(Path,(history,archives))
     private(history,owner);private(archives,owner)
     entries=sorted(history.iterdir());files=sorted(archives.iterdir())
-    require(len(entries)<64 and len(files)<64,"inventário de backup extenso")
+    # Creation checks < limit *before* adding a journal. At the exact
+    # limit, existing archives must still be listable and restorable.
+    require(len(entries)<=MAX_BACKUP_HISTORY and len(files)<=MAX_BACKUP_HISTORY,"inventário de backup extenso")
     known={};output=[];selected={}
     for folder in entries:
         require(JOB.fullmatch(folder.name),"histórico de backup desconhecido")
@@ -54,7 +56,7 @@ def inspected(identity,history,archives,*,owner=0,reader=read_record):
                            "encrypted_bytes":st.st_size,"recorded_at":int(info.st_mtime)})
     require({p.name for p in files}==set(known),"arquivo desconhecido exige revisão")
     return {"status":"recorded","archives":sorted(output,key=lambda row:(row["recorded_at"],row["archive_id"]),reverse=True),
-            "verified_content":False},selected
+            "verified_content":False,"history_remaining":MAX_BACKUP_HISTORY-len(entries)},selected
 
 def inventory(identity,history,archives,*,owner=0,reader=read_record):
     return inspected(identity,history,archives,owner=owner,reader=reader)[0]

@@ -581,7 +581,10 @@ final class SiteDataJobs
     private static function validSiteBackupInventory(mixed $value): bool
     {
         if(!is_array($value))return false;$keys=array_keys($value);sort($keys);
-        if($keys!==['archives','next','offset','site','verified_content']||$value['verified_content']!==false
+        // A previously completed job may still use the old exact receipt.
+        if(!in_array($keys,[['archives','next','offset','site','verified_content'],['archives','history_remaining','next','offset','site','verified_content']],true)
+            ||(array_key_exists('history_remaining',$value)&&(!is_int($value['history_remaining'])||$value['history_remaining']<0||$value['history_remaining']>64))
+            ||$value['verified_content']!==false
             ||!is_string($value['site'])||preg_match('/\A[a-z][a-z0-9-]{1,18}[a-z0-9]\z/D',$value['site'])!==1
             ||!is_int($value['offset'])||$value['offset']<0||$value['offset']>60
             ||($value['next']!==null&&(!is_int($value['next'])||$value['next']!==$value['offset']+10||$value['next']>60))

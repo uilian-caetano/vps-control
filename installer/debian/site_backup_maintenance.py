@@ -12,7 +12,7 @@ from site_backup_quiescence import reserved_boundary,require_only_uid_process
 from site_backup_pipeline import capture,admission,poll_child,limits
 from site_backup_cgroup import prove as prove_cgroup,stage_identity,admit as admit_cgroup,plan_policy,check_children
 from site_backup_stream_worker import ROOT as STAGE
-from site_backup_transaction import backup,digest,plan,JOB as COMPACT
+from site_backup_transaction import backup,digest,plan,MAX_BACKUP_HISTORY,JOB as COMPACT
 from site_hosting_transaction import require,directory,journal,sync_directory
 from site_hosting_tls_transaction import read_record
 from site_removal_quarantine import no_nested_mounts,decode_mount_path
@@ -84,7 +84,7 @@ def material(slug,fingerprint,admitted,pair,*,dedicated=False):
 
 def check_history(job):
     require(COMPACT.fullmatch(job),'job de backup inválido')
-    entries=list(HISTORY.iterdir());require(len(entries)<64,'histórico de backup exige retenção revisada')
+    entries=list(HISTORY.iterdir());require(len(entries)<MAX_BACKUP_HISTORY,'histórico de backup exige retenção revisada')
     for p in entries:
         require(COMPACT.fullmatch(p.name) and p.name!=job,'histórico de backup desconhecido ou repetido')
         exact_folder(p,0o700)
