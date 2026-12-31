@@ -1,0 +1,9 @@
+[Unit]
+Description=VPS Control periodic PHP log retention
+[Timer]
+OnBootSec=10min
+OnUnitActiveSec=10min
+AccuracySec=1min
+Unit=vps-control-site-log-worker.service
+[Install]
+WantedBy=timers.target

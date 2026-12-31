@@ -1,0 +1,25 @@
+[Unit]
+Description=VPS Control read-only managed firewall inventory
+[Service]
+Type=oneshot
+User=root
+Group=vps-control-agent
+ExecStart=/usr/bin/python3 -I -B /opt/vps-control-panel/installer/debian/site_firewall_status.py
+StateDirectory=vps-control-firewall-status
+StateDirectoryMode=0750
+UMask=0077
+TimeoutStartSec=10
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectHome=yes
+ProtectSystem=strict
+ProtectControlGroups=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+RestrictAddressFamilies=AF_NETLINK AF_UNIX
+CapabilityBoundingSet=CAP_NET_ADMIN
+MemoryMax=48M
+TasksMax=8

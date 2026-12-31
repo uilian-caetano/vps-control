@@ -1,0 +1,7 @@
+[Unit]
+Description=Process approved VPS Control QA updates
+[Timer]
+OnBootSec=30s
+OnUnitInactiveSec=20s
+[Install]
+WantedBy=timers.target

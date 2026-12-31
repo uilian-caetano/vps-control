@@ -15,4 +15,6 @@ ProtectHome=yes
 ProtectSystem=strict
 RestrictAddressFamilies=AF_UNIX
 CapabilityBoundingSet=
+StateDirectory=vps-control-agent-jobs
+StateDirectoryMode=0700
 UMask=0077

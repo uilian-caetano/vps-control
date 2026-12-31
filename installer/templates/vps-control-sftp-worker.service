@@ -1,0 +1,19 @@
+[Unit]
+Description=VPS Control isolated SFTP access jobs (QA loopback)
+ConditionPathExistsGlob=/var/lib/vps-control-agent-jobs/*.sftp-request
+[Service]
+Type=oneshot
+Group=vps-control-agent
+ExecStart=/usr/bin/python3 -I -B /opt/vps-control-panel/agent/src/sftp_worker.py
+TimeoutStartSec=240
+StateDirectory=vps-control-sftp-worker
+StateDirectoryMode=0750
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectHome=yes
+ProtectSystem=strict
+ReadWritePaths=/etc/vps-control-sftp /etc/systemd/system /srv/vps-control /var/lib/vps-control-sftp /var/lib/vps-control-agent-jobs /var/lib/vps-control-sites/.lock /run/lock
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+CapabilityBoundingSet=CAP_CHOWN CAP_DAC_OVERRIDE CAP_DAC_READ_SEARCH CAP_FOWNER CAP_SETUID CAP_SETGID CAP_AUDIT_WRITE

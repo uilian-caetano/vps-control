@@ -1,0 +1,17 @@
+[Unit]
+Description=VPS Control Lite QA loopback web server
+Requires=vps-control-lite-php.service
+After=vps-control-lite-php.service
+[Service]
+Type=simple
+RuntimeDirectory=vps-control-lite-web
+RuntimeDirectoryMode=0755
+ExecStartPre=/usr/sbin/nginx -t -c /etc/vps-control-lite/nginx.conf
+ExecStart=/usr/sbin/nginx -c /etc/vps-control-lite/nginx.conf
+ExecReload=/bin/kill -HUP $MAINPID
+Restart=on-failure
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes
+[Install]
+WantedBy=multi-user.target

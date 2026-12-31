@@ -1,0 +1,17 @@
+[Unit]
+Description=VPS Control audit retention
+
+[Service]
+Type=oneshot
+User=vps-control-panel
+Group=vps-control-panel
+ExecStart=/usr/bin/php8.4 "@PANEL_APP@/src/bin/auth-security.php" prune "@PANEL_DATABASE@"
+UMask=0077
+NoNewPrivileges=yes
+PrivateDevices=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+ReadWritePaths="@PANEL_DATABASE_DIRECTORY@"
+RestrictAddressFamilies=AF_UNIX
+CapabilityBoundingSet=

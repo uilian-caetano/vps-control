@@ -1,0 +1,22 @@
+[Unit]
+Description=VPS Control daily encrypted panel backup
+After=vps-control-panel-fpm.service
+
+[Service]
+Type=oneshot
+User=vps-control-panel
+Group=vps-control-panel
+UMask=0077
+LoadCredential=backup.key:/etc/vps-control-panel/backup.key
+StateDirectory=vps-control-backups
+StateDirectoryMode=0700
+ExecStart=/usr/bin/php8.4 /opt/vps-control-panel/src/bin/panel-backup.php daily /var/lib/vps-control-panel/panel.sqlite3 /var/lib/vps-control-backups %d/backup.key
+TimeoutStartSec=180
+NoNewPrivileges=yes
+PrivateDevices=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+InaccessiblePaths=-/etc/vps-control-panel/mfa
+RestrictAddressFamilies=AF_UNIX
+CapabilityBoundingSet=

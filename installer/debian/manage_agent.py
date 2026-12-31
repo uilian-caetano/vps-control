@@ -30,6 +30,7 @@ UNIT_DIR = "etc/systemd/system"
 ENABLE_LINK = f"{UNIT_DIR}/sockets.target.wants/{SOCKET}"
 RUN_DIRECTORY = "run/vps-control"
 STATE_DIRECTORY = "var/lib/vps-control-agent-installer"
+SERVER_CODE = "opt/vps-control/agent/server.py"
 PAYLOADS = (*FILES, ENABLE_LINK)
 DIRECTORIES = {
     str(parent) for path in (*PAYLOADS, RUN_DIRECTORY)
@@ -339,7 +340,126 @@ class Installation:
             self.rollback()
             raise
 
+    def verify_static(self, exclude=()):
+        require(self.state["phase"] == "installed" and set(self.state["files"]) == set(PAYLOADS),
+                "agente fora de instalação gerenciada")
+        for relative, entry in self.state["files"].items():
+            self.directory(str(Path(relative).parent))
+            if relative not in exclude:
+                require(existing_fingerprint(self.root / relative) == entry["object"],
+                        f"arquivo alterado: /{relative}")
+        require(self.system.account_ids() == self.state["accounts"], "identidades alteradas")
+        self.check_units()
+        require(self.system.ctl("is-enabled", SOCKET) == "enabled", "socket não habilitado")
+
+    def code_backup(self, marker):
+        require(isinstance(marker, dict) and set(marker) == {"backup", "old", "new", "phase"}
+                and marker["phase"] in ("prepared", "complete"), "registro de atualização inválido")
+        name = marker["backup"]
+        require(isinstance(name, str) and name.startswith("server-") and name.endswith(".py")
+                and Path(name).name == name, "referência de backup inválida")
+        path = self.state_dir / name
+        info = path.lstat()
+        require(stat.S_ISREG(info.st_mode) and info.st_uid == self.owner and info.st_nlink == 1
+                and stat.S_IMODE(info.st_mode) == 0o600 and info.st_size <= 1024*1024,
+                "backup de agente inseguro")
+        data = path.read_bytes()
+        require(hashlib.sha256(data).hexdigest() == marker["old"], "backup de agente divergente")
+        return path, data
+
+    def replace_code(self, data, accepted):
+        target = self.root / SERVER_CODE
+        current = fingerprint(target)
+        require(current.get("sha256") in accepted and current.get("uid") == self.owner
+                and current.get("mode") == 0o644 and target.lstat().st_nlink == 1,
+                "código do agente não reconhecido")
+        fd, name = tempfile.mkstemp(prefix=".server-", dir=target.parent)
+        temporary = Path(name)
+        try:
+            with os.fdopen(fd, "wb") as output:
+                os.fchmod(output.fileno(), 0o644)
+                output.write(data)
+                output.flush()
+                os.fsync(output.fileno())
+            require(fingerprint(target) == current, "código do agente alterado durante atualização")
+            os.replace(temporary, target)
+            sync_directory(target.parent)
+        finally:
+            temporary.unlink(missing_ok=True)
+        self.state["files"][SERVER_CODE] = {"object": fingerprint(target)}
+        self.save()
+
+    def refresh_code(self):
+        self.verify()
+        previous = self.state.get("code_refresh")
+        if previous is not None:
+            require(previous["phase"] == "complete", "atualização interrompida; execute restore-code")
+            previous_path, _ = self.code_backup(previous)
+        source = REPO / FILES[SERVER_CODE]
+        for parent in (REPO, *[REPO / part for part in Path(FILES[SERVER_CODE]).parents if str(part) != "."]):
+            info = parent.lstat()
+            require(stat.S_ISDIR(info.st_mode) and info.st_uid == self.owner and not info.st_mode & 0o022,
+                    "diretório do pacote inseguro")
+        info = source.lstat()
+        require(stat.S_ISREG(info.st_mode) and info.st_uid == self.owner and info.st_nlink == 1
+                and not info.st_mode & 0o022 and info.st_size <= 1024*1024, "pacote de agente inseguro")
+        data = source.read_bytes()
+        compile(data, str(source), "exec")
+        old_data = (self.root / SERVER_CODE).read_bytes()
+        old, new = (hashlib.sha256(value).hexdigest() for value in (old_data, data))
+        require(old == self.state["files"][SERVER_CODE]["object"]["sha256"], "código ativo divergente")
+        if old == new:
+            print("OK agente já corresponde ao pacote.", flush=True)
+            return
+        backup = self.state_dir / ("server-" + uuid4().hex + ".py")
+        with backup.open("xb") as output:
+            os.fchmod(output.fileno(), 0o600)
+            output.write(old_data)
+            output.flush()
+            os.fsync(output.fileno())
+        sync_directory(self.state_dir)
+        marker = {"backup": backup.name, "old": old, "new": new, "phase": "prepared"}
+        self.state["code_refresh"] = marker
+        self.save()
+        try:
+            self.system.ctl("stop", SOCKET, SERVICE)
+            self.replace_code(data, {old})
+            self.system.ctl("start", SOCKET)
+            self.verify()
+            marker["phase"] = "complete"
+            self.save()
+        except BaseException:
+            self.restore_code()
+            raise
+        if previous is not None:
+            previous_path.unlink()
+            sync_directory(self.state_dir)
+        print("OK atualização do código do agente; socket, contas e unidades preservados.", flush=True)
+
+    def restore_code(self):
+        marker = self.state.get("code_refresh")
+        require(marker is not None, "não há backup de código do agente")
+        # An interrupted refresh might have swapped the inode before saving
+        # the installation journal. Only the two recorded digests are accepted.
+        self.verify_static(exclude={SERVER_CODE})
+        backup, data = self.code_backup(marker)
+        target = self.root / SERVER_CODE
+        live = fingerprint(target)
+        require(live.get("sha256") in {marker["old"], marker["new"]}
+                and live.get("uid") == self.owner and live.get("mode") == 0o644
+                and target.lstat().st_nlink == 1, "código externo; restauração recusada")
+        self.system.ctl("stop", SOCKET, SERVICE)
+        self.replace_code(data, {marker["old"], marker["new"]})
+        self.system.ctl("start", SOCKET)
+        self.verify()
+        del self.state["code_refresh"]
+        self.save()
+        backup.unlink()
+        sync_directory(self.state_dir)
+        print("OK código anterior do agente restaurado.", flush=True)
+
     def rollback(self):
+        require(self.state.get("code_refresh", {}).get("phase") != "prepared", "atualização de código interrompida; execute restore-code")
         if self.state["phase"] == "absent":
             print("OK nenhuma instalação ativa para reverter.", flush=True)
             return
@@ -390,6 +510,7 @@ class Installation:
                 print(f"AVISO diretório substituído preservado: /{relative}.", flush=True)
 
         self.system.ctl("daemon-reload")
+        self.state.pop("code_refresh", None)
         self.state.update(phase="absent", files={}, dirs={})
         self.save()
         print("OK rollback operacional concluído. Contas reservadas e registro foram preservados.", flush=True)
@@ -401,7 +522,7 @@ def interrupted(signum, _frame):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Instala, verifica ou reverte o agente no Debian 13.")
-    parser.add_argument("command", choices=("install", "verify", "rollback"))
+    parser.add_argument("command", choices=("install", "verify", "rollback", "refresh-code", "restore-code"))
     args = parser.parse_args(argv)
     try:
         release = Path("/etc/os-release").read_text().splitlines()
@@ -415,7 +536,7 @@ def main(argv=None):
             signal.signal(signum, interrupted)
         installation = Installation(Path("/"), System())
         with installation.locked():
-            getattr(installation, args.command)()
+            getattr(installation, args.command.replace("-", "_"))()
     except (OSError, KeyError, RuntimeError, ValueError, subprocess.TimeoutExpired, KeyboardInterrupt) as error:
         print(f"ERRO {error}", file=sys.stderr, flush=True)
         return 1

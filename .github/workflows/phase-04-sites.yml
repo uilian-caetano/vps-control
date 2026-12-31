@@ -1,0 +1,250 @@
+name: Fase 04 · contas de sites no Debian 13
+
+on:
+  push:
+    branches: [main, "feature/**", "fix/**"]
+    paths:
+      - "installer/debian/site_*.py"
+      - "installer/debian/prepare_python_site.py"
+      - "installer/debian/deploy_python.py"
+      - "tests/integration/site_python_smoke.py"
+      - "tests/integration/site_sftp_password_smoke.py"
+      - "tests/integration/site_sftp_name_systemd_smoke.py"
+      - "tests/integration/site_sftp_external_network_smoke.py"
+      - "tests/integration/site_sftp_alias_lifecycle_smoke.py"
+      - "tests/integration/site_dependency_smoke.py"
+      - "tests/integration/site_optional_database_smoke.py"
+      - "tests/integration/site_systemd_sandbox_smoke.py"
+      - "tests/integration/site_sftp_recovery_smoke.py"
+      - "tests/integration/site_backup_cgroup_smoke.py"
+      - "tests/integration/site_backup_systemd_transaction_smoke.py"
+      - "tests/integration/site_backup_systemd_restore_dispatch_smoke.py"
+      - "tests/integration/site_backup_systemd_restore_runtime_smoke.py"
+      - "tests/integration/site_backup_systemd_active_dispatch_smoke.py"
+      - "tests/integration/site_backup_systemd_active_runtime_smoke.py"
+      - "tests/integration/site_backup_review_systemd_smoke.py"
+      - "tests/integration/vps-control-site-backup-worker.fixture.service"
+      - "tests/integration/Dockerfile.systemd-qa"
+      - "tests/integration/site_firewall_inventory_smoke.py"
+      - "tests/integration/site_firewall_systemd_transaction_smoke.py"
+      - "tests/integration/site_backup_stream_smoke.py"
+      - "tests/integration/site_backup_process_smoke.py"
+      - "tests/integration/site_backup_keyring_smoke.py"
+      - "installer/debian/qa_base_packages.py"
+      - "installer/debian/qa_acme_http.py"
+      - "installer/debian/provision_site_account.py"
+      - "installer/debian/bind_site_inventory.py"
+      - "installer/debian/prepare_site_dev.py"
+      - "installer/debian/activate_site_dev.py"
+      - "installer/debian/activate_hosting_site.py"
+      - "installer/debian/activate_site_tls_dev.py"
+      - "tests/installer/test_site_*.py"
+      - "tests/installer/test_qa_base_packages.py"
+      - "tests/integration/site_account_provision_smoke.py"
+      - "tests/integration/test_sites_inventory.php"
+      - "database/migrations/005_sites_inventory.sql"
+      - "src/app/SiteInventory.php"
+      - "src/app/PanelDatabase.php"
+      - "src/app/Authentication.php"
+      - "src/routes/auth.php"
+      - "src/resources/admin.php"
+      - "src/bin/sites-inventory.php"
+      - "installer/debian/manage_inventory_dev.py"
+      - "tests/integration/site_inventory_upgrade_smoke.py"
+      - "tests/integration/site_runtime_smoke.py"
+      - "installer/debian/enable_sites_route_dev.py"
+      - "installer/templates/vps-control-panel.nginx.conf"
+      - "tests/installer/test_sites_route.py"
+      - ".github/workflows/phase-04-sites.yml"
+  pull_request:
+    paths:
+      - "installer/debian/site_*.py"
+      - "installer/debian/prepare_python_site.py"
+      - "installer/debian/deploy_python.py"
+      - "tests/integration/site_python_smoke.py"
+      - "tests/integration/site_sftp_password_smoke.py"
+      - "tests/integration/site_sftp_name_systemd_smoke.py"
+      - "tests/integration/site_sftp_external_network_smoke.py"
+      - "tests/integration/site_sftp_alias_lifecycle_smoke.py"
+      - "tests/integration/site_dependency_smoke.py"
+      - "tests/integration/site_optional_database_smoke.py"
+      - "tests/integration/site_systemd_sandbox_smoke.py"
+      - "tests/integration/site_sftp_recovery_smoke.py"
+      - "tests/integration/site_backup_cgroup_smoke.py"
+      - "tests/integration/site_backup_systemd_transaction_smoke.py"
+      - "tests/integration/site_backup_systemd_restore_dispatch_smoke.py"
+      - "tests/integration/site_backup_systemd_restore_runtime_smoke.py"
+      - "tests/integration/site_backup_systemd_active_dispatch_smoke.py"
+      - "tests/integration/site_backup_systemd_active_runtime_smoke.py"
+      - "tests/integration/site_backup_review_systemd_smoke.py"
+      - "tests/integration/vps-control-site-backup-worker.fixture.service"
+      - "tests/integration/Dockerfile.systemd-qa"
+      - "tests/integration/site_firewall_inventory_smoke.py"
+      - "tests/integration/site_firewall_systemd_transaction_smoke.py"
+      - "tests/integration/site_backup_stream_smoke.py"
+      - "tests/integration/site_backup_process_smoke.py"
+      - "tests/integration/site_backup_keyring_smoke.py"
+      - "installer/debian/qa_base_packages.py"
+      - "installer/debian/qa_acme_http.py"
+      - "installer/debian/provision_site_account.py"
+      - "installer/debian/bind_site_inventory.py"
+      - "installer/debian/prepare_site_dev.py"
+      - "installer/debian/activate_site_dev.py"
+      - "installer/debian/activate_hosting_site.py"
+      - "installer/debian/activate_site_tls_dev.py"
+      - "tests/installer/test_site_*.py"
+      - "tests/installer/test_qa_base_packages.py"
+      - "tests/integration/site_account_provision_smoke.py"
+      - "tests/integration/test_sites_inventory.php"
+      - "database/migrations/005_sites_inventory.sql"
+      - "src/app/SiteInventory.php"
+      - "src/app/PanelDatabase.php"
+      - "src/app/Authentication.php"
+      - "src/routes/auth.php"
+      - "src/resources/admin.php"
+      - "src/bin/sites-inventory.php"
+      - "installer/debian/manage_inventory_dev.py"
+      - "tests/integration/site_inventory_upgrade_smoke.py"
+      - "tests/integration/site_runtime_smoke.py"
+      - "installer/debian/enable_sites_route_dev.py"
+      - "installer/templates/vps-control-panel.nginx.conf"
+      - "tests/installer/test_sites_route.py"
+      - ".github/workflows/phase-04-sites.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  debian:
+    runs-on: ubuntu-24.04
+    container: debian:13
+    timeout-minutes: 8
+    steps:
+      - name: Preparar dependências no container descartável
+        run: |
+          apt-get update --error-on=any
+          apt-get install -y --no-install-recommends ca-certificates git openssl passwd python3 systemd-standalone-sysusers php8.4-cli php8.4-sqlite3 php8.4-fpm nginx openssh-server openssh-client
+          install -d -o root -g root -m 0755 /run/sshd
+          getent group www-data >/dev/null || groupadd --system www-data
+          useradd --system --no-create-home --shell /usr/sbin/nologin vps-control-panel
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+      - name: Validar plano exato e instalar Python/PAM no container descartável
+        env:
+          VPS_CONTROL_CI_DISPOSABLE: "1"
+        run: python3 -I -B tests/integration/site_dependency_smoke.py
+      - name: Validar modelos e políticas
+        run: |
+          python3 -m unittest discover -s tests/installer -p 'test_site*.py' -v
+          runuser -u nobody -- python3 -B -m unittest discover -s tests/installer -p test_site_sftp_private_exports.py -v
+      - name: Validar autenticação SFTP no container descartável
+        env:
+          VPS_CONTROL_CI_DISPOSABLE: "1"
+        run: python3 -I -B tests/integration/site_sftp_password_smoke.py
+      - name: Validar plano APT da base QA
+        run: python3 -m unittest discover -s tests/installer -p 'test_qa_base_packages.py' -v
+      - name: Criar e reverter duas contas no container
+        env:
+          VPS_CONTROL_CI_DISPOSABLE: "1"
+        run: python3 -I -B tests/integration/site_account_provision_smoke.py
+      - name: Validar Nginx e PHP-FPM temporários por UID de site
+        env:
+          VPS_CONTROL_CI_DISPOSABLE: "1"
+        run: |
+          python3 -I -B installer/debian/provision_site_account.py install fase4a fase4a.test
+          python3 -I -B tests/integration/site_backup_process_smoke.py
+          python3 -I -B tests/integration/site_backup_stream_smoke.py
+          public=/srv/vps-control/sites/fase4a/public
+          printf 'site fixture' > "$public/demo.txt"
+          chown vps-site-fase4a:www-data "$public/demo.txt"
+          chmod 0640 "$public/demo.txt"
+          python3 -I -B installer/debian/site_files.py fase4a list --search demo | grep -F demo.txt
+          python3 -I -B installer/debian/site_files.py fase4a download demo.txt > /tmp/download
+          cmp /tmp/download "$public/demo.txt"
+          rm "$public/demo.txt"
+          python3 -I -B tests/integration/site_python_smoke.py
+          python3 -I -B tests/integration/site_runtime_smoke.py
+          python3 -I -B installer/debian/provision_site_account.py rollback fase4a
+      - name: Validar migração e inventário privados
+        run: php8.4 tests/integration/test_sites_inventory.php
+      - name: Validar rota Nginx do painel
+        run: python3 -m unittest discover -s tests/installer -p 'test_sites_route.py' -v
+      - name: Instalar e reverter inventário no container
+        env:
+          VPS_CONTROL_CI_DISPOSABLE: "1"
+        run: python3 -I -B tests/integration/site_inventory_upgrade_smoke.py
+
+  optional-databases:
+    runs-on: ubuntu-24.04
+    container: debian:13
+    timeout-minutes: 8
+    steps:
+      - name: Preparar bancos somente no container descartável
+        run: |
+          apt-get update --error-on=any
+          if [ ! -e /usr/sbin/policy-rc.d ]; then
+            printf '#!/bin/sh\nexit 101\n' > /usr/sbin/policy-rc.d
+            chmod 0755 /usr/sbin/policy-rc.d
+          fi
+          apt-get install -y --no-install-recommends ca-certificates git passwd python3 systemd mariadb-server mariadb-client redis-server redis-tools php8.4-cli php8.4-mysql
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+      - name: Validar MariaDB e Redis locais com dois UIDs isolados
+        env:
+          VPS_CONTROL_CI_DISPOSABLE: "1"
+        run: python3 -I -B tests/integration/site_optional_database_smoke.py
+
+  firewall-inventory:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+      - name: Validar escrita de arquivo de backup como UID não privilegiado
+        run: |
+          test "$(id -u)" -ne 0
+          python3 -I -B tests/installer/test_site_backup_stream_worker.py -v
+          python3 -I -B tests/installer/test_site_backup_writer.py -v
+          python3 -I -B tests/installer/test_site_backup_restore_stage.py -v
+          python3 -I -B tests/installer/test_site_backup_capture.py -v
+      - name: Provar lotes e JSON nftables somente em namespace descartável
+        run: |
+          sudo apt-get update --error-on=any
+          sudo apt-get install -y --no-install-recommends nftables
+          sudo unshare --net env GITHUB_ACTIONS=true VPS_CONTROL_CI_DISPOSABLE=1 python3 -I -B tests/integration/site_firewall_inventory_smoke.py
+
+
+  systemd-isolation:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+      - name: Construir fixture Debian 13 isolada
+        run: docker build -f tests/integration/Dockerfile.systemd-qa -t cdns-systemd-qa:fixture tests/integration
+      - name: Executar prova real de unidades systemd em container descartável
+        run: |
+          docker run -d --name cdns-systemd-qa --privileged --network none --sysctl net.ipv4.ip_unprivileged_port_start=1024 --cgroupns=private --memory=2g --tmpfs /run --tmpfs /run/lock --tmpfs /tmp --mount type=bind,src="$GITHUB_WORKSPACE",dst=/repo,readonly cdns-systemd-qa:fixture
+          ready=0
+          for attempt in $(seq 1 60); do
+            state=$(docker exec cdns-systemd-qa systemctl is-system-running 2>/dev/null || true)
+            case "$state" in running|degraded) ready=1; break;; esac
+            sleep 1
+          done
+          test "$ready" -eq 1
+          docker exec -e VPS_CONTROL_CI_DISPOSABLE=1 cdns-systemd-qa python3 -I -B /repo/tests/integration/site_systemd_sandbox_smoke.py
+      - name: Provar acesso SFTP em rede artificial, sem VPS
+        run: |
+          docker run --rm --name cdns-sftp-network-qa --privileged --network none --sysctl net.ipv6.conf.all.disable_ipv6=0 --memory=512m --tmpfs /run --tmpfs /tmp --mount type=bind,src="$GITHUB_WORKSPACE",dst=/repo,readonly -e GITHUB_ACTIONS=true -e VPS_CONTROL_CI_DISPOSABLE=1 --entrypoint /usr/bin/python3 cdns-systemd-qa:fixture -I -B /repo/tests/integration/site_sftp_external_network_smoke.py
+      - name: Diagnóstico do container de teste
+        if: failure()
+        run: |
+          docker logs --tail 80 cdns-systemd-qa || true
+          docker exec cdns-systemd-qa journalctl --no-pager -n 80 -u vps-control-firewall-status.service -u vps-control-mariadb.service || true
+      - name: Retirar somente o container descartável
+        if: always()
+        run: docker rm -f cdns-systemd-qa || true

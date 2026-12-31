@@ -1,0 +1,216 @@
+name: Testes da base da Fase 02
+
+on:
+  push:
+    branches: [main, "feature/**", "fix/**"]
+    paths:
+      - "BUILD"
+      - "VERSION"
+      - "agent/**"
+      - "installer/debian/site_*.py"
+      - "installer/debian/activate_hosting*.py"
+      - "installer/debian/bind_site_inventory.py"
+      - "installer/templates/vps-control-hosting-worker.*"
+      - "composer.*"
+      - "install.sh"
+      - "install-from-git.sh"
+      - "installer/debian/package.sh"
+      - "installer/debian/panel_release.py"
+      - "installer/debian/prepare_host.py"
+      - "installer/debian/install_state.sh"
+      - "installer/debian/preflight.sh"
+      - "installer/debian/install_components.py"
+      - "update.sh"
+      - "src/**"
+      - "database/migrations/**"
+      - "installer/templates/vps-control-panel*"
+      - "installer/templates/vps-control-backups.*"
+      - "installer/templates/vps-control-python-worker.*"
+      - "installer/templates/vps-control-audit-prune.*"
+      - "installer/debian/install_panel_dev.py"
+      - "tests/integration/**"
+      - ".github/workflows/phase-02-base.yml"
+  pull_request:
+    paths:
+      - "BUILD"
+      - "VERSION"
+      - "agent/**"
+      - "installer/debian/site_*.py"
+      - "installer/debian/activate_hosting*.py"
+      - "installer/debian/bind_site_inventory.py"
+      - "installer/templates/vps-control-hosting-worker.*"
+      - "composer.*"
+      - "install.sh"
+      - "install-from-git.sh"
+      - "installer/debian/package.sh"
+      - "installer/debian/panel_release.py"
+      - "installer/debian/prepare_host.py"
+      - "installer/debian/install_state.sh"
+      - "installer/debian/preflight.sh"
+      - "installer/debian/install_components.py"
+      - "update.sh"
+      - "src/**"
+      - "database/migrations/**"
+      - "installer/templates/vps-control-panel*"
+      - "installer/templates/vps-control-backups.*"
+      - "installer/templates/vps-control-python-worker.*"
+      - "installer/templates/vps-control-audit-prune.*"
+      - "installer/debian/install_panel_dev.py"
+      - "tests/integration/**"
+      - ".github/workflows/phase-02-base.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  debian:
+    runs-on: ubuntu-24.04
+    container: debian:13
+    timeout-minutes: 8
+    steps:
+      - name: Preparar ferramentas descartáveis
+        run: |
+          apt-get update --error-on=any
+          apt-get install -y --no-install-recommends acl ca-certificates composer git nginx php8.4-cli php8.4-fpm php8.4-sqlite3 python3 systemd util-linux openssl unzip
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Testar migração, concorrência e restauração
+        run: |
+          COMPOSER_ALLOW_SUPERUSER=1 bash installer/debian/package.sh /tmp/dist
+          mkdir /tmp/review
+          tar -xzf /tmp/dist/vps-control-*.tar.gz -C /tmp/review
+          test ! -e /tmp/review/.local
+          test -z "$(find /tmp/review -mindepth 1 -perm /022 -print -quit)"
+          python3 -I -B tests/integration/panel_release_test.py
+          python3 -I -B tests/integration/test_link_contrast.py
+          mkdir /tmp/legacy74
+          git -c safe.directory="$PWD" archive 2f2367a059429aff23232e6134067877dc230d10 | tar -x -C /tmp/legacy74
+          cmp /tmp/legacy74/composer.lock /tmp/review/composer.lock
+          cp -a /tmp/review/vendor /tmp/legacy74/vendor
+          chmod -R go-w /tmp/legacy74
+          python3 -I -B tests/integration/upgrade_074_smoke.py /tmp/legacy74 /tmp/review
+          python3 -I -B tests/integration/python_activation_test.py
+          python3 -I -B tests/installer/test_prepare_host.py
+          python3 -I -B tests/installer/test_install_state.py
+          test -f /tmp/review/installer/debian/install_state.sh
+          sh -n /tmp/review/installer/debian/install_state.sh
+          python3 -I -B - <<'PY'
+          import sys, tempfile
+          from pathlib import Path
+          sys.path.insert(0, "/tmp/review/installer/debian")
+          import panel_release
+          with tempfile.TemporaryDirectory() as temp:
+              root = Path(temp)
+              panel_release.stage(Path("/tmp/review"), root)
+              assert panel_release.build(root) == int(Path("BUILD").read_text())
+              assert (root/"vendor/autoload.php").stat().st_mode & 4
+              assert not (root/".local").exists()
+          PY
+          bash -n /tmp/review/update.sh
+          bash -n /tmp/review/install.sh
+          bash -n install-from-git.sh
+          bash install-from-git.sh --help
+          bash install-from-git.sh --check
+          bash /tmp/review/install.sh --help
+          cp -a /tmp/review/vendor ./vendor
+          php8.4 -l src/bin/create-first-admin.php
+          php8.4 -l src/public/index.php
+          php8.4 tests/integration/capacity.php
+          php8.4 tests/integration/admin_boundary.php
+          php8.4 tests/integration/panel_backup.php
+          php8.4 tests/integration/site_backup_cipher.php
+          php8.4 tests/integration/test_admin_bootstrap.php
+          php8.4 tests/integration/test_auth_sessions.php
+          php8.4 tests/integration/test_mfa.php
+          php8.4 tests/integration/test_auth_security.php
+      - name: Exercitar Nginx, PHP-FPM e bootstrap em PTY
+        run: |
+          systemd-sysusers "$PWD/installer/templates/vps-control-sysusers.conf"
+          runuser -u vps-control-panel -- env GITHUB_ACTIONS=true VPS_CONTROL_CI_DISPOSABLE=1 \
+            python3 -I -B "$PWD/tests/integration/site_backup_pipeline_smoke.py"
+          # Model systemd LoadCredential's root-owned, read-only ACL layout inside
+          # the disposable CI container (no systemd PID 1 here).
+          (
+            set -eu
+            mkdir -p /run/credentials
+            cred=/run/credentials/vps-control-backups.service
+            mkdir -m 0700 "$cred"
+            trap 'rm -f "$cred/backup.key"; rmdir "$cred"' EXIT
+            umask 077
+            head -c 32 /dev/urandom > "$cred/backup.key"
+            chmod 0400 "$cred/backup.key"
+            setfacl -m u:vps-control-panel:r-- "$cred/backup.key"
+            chmod 0500 "$cred"
+            setfacl -m u:vps-control-panel:r-x "$cred"
+            runuser -u vps-control-panel -- env CREDENTIALS_DIRECTORY="$cred" \
+              php8.4 "$PWD/tests/integration/panel_backup.php" --systemd-credential
+          )
+          if ! python3 -I -B /tmp/review/installer/debian/install_panel_dev.py check-templates >/tmp/panel-dev-check.log 2>&1; then
+            cat /tmp/panel-dev-check.log
+            detail=$(tail -n 8 /tmp/panel-dev-check.log | tr '\n' ' ')
+            printf '::error::%s\n' "$detail"
+            exit 1
+          fi
+          cat /tmp/panel-dev-check.log
+          python3 tests/integration/panel_base_smoke.py --ci
+          python3 tests/integration/panel_base_smoke.py --auth
+          python3 -I -B tests/integration/panel_base_smoke.py --measure-lite
+          python3 -I -B tests/integration/panel_base_smoke.py --dashboard-lite
+      - name: Disponibilizar pacote experimental aprovado pelo CI
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: vps-control-qa-${{ github.sha }}
+          path: /tmp/dist/
+          if-no-files-found: error
+          retention-days: 14
+
+  fresh-install-systemd:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 14
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+      - name: Construir ambiente Debian 13 sem estado do painel
+        run: docker build -f tests/integration/Dockerfile.install-qa -t cdns-install-qa:fixture tests/integration
+      - name: Empacotar a revisão exata em ambiente de build descartável
+        run: |
+          root="$RUNNER_TEMP/cdns-install-qa"
+          mkdir -m 0700 "$root"
+          # Composer may reach its reviewed locked dependencies in this build
+          # step only. The actual installation container is network-none.
+          docker run --rm --mount type=bind,src="$GITHUB_WORKSPACE",dst=/repo,readonly --mount type=bind,src="$root",dst=/out --entrypoint /bin/bash -e COMPOSER_ALLOW_SUPERUSER=1 cdns-install-qa:fixture /repo/installer/debian/package.sh /out/dist
+      - name: Instalar pacote pelo menu Essencial e conferir isolamento
+        run: |
+          docker run -d --name cdns-install-qa --privileged --network none --sysctl net.ipv4.ip_unprivileged_port_start=1024 --cgroupns=private --memory=1g --memory-swap=1g --tmpfs /run --tmpfs /run/lock --tmpfs /tmp --mount type=bind,src="$GITHUB_WORKSPACE",dst=/repo,readonly --mount type=bind,src="$RUNNER_TEMP/cdns-install-qa/dist",dst=/bundle,readonly cdns-install-qa:fixture
+          ready=0
+          for attempt in $(seq 1 60); do
+            state=$(docker exec cdns-install-qa systemctl is-system-running 2>/dev/null || true)
+            case "$state" in running|degraded) ready=1; break;; esac
+            sleep 1
+          done
+          test "$ready" -eq 1
+          docker exec -e VPS_CONTROL_CI_DISPOSABLE=1 -e CDNS_FIXTURE_REVISION="$GITHUB_SHA" cdns-install-qa python3 -I -B /repo/tests/integration/fresh_install_systemd_smoke.py setup
+      - name: Reiniciar somente a fixture e verificar persistência
+        run: |
+          docker restart -t 15 cdns-install-qa
+          ready=0
+          for attempt in $(seq 1 60); do
+            state=$(docker exec cdns-install-qa systemctl is-system-running 2>/dev/null || true)
+            case "$state" in running|degraded) ready=1; break;; esac
+            sleep 1
+          done
+          test "$ready" -eq 1
+          docker exec -e VPS_CONTROL_CI_DISPOSABLE=1 cdns-install-qa python3 -I -B /repo/tests/integration/fresh_install_systemd_smoke.py after-restart
+      - name: Homologar publicação e retirada de dois sites PHP sintéticos
+        run: docker exec -e VPS_CONTROL_CI_DISPOSABLE=1 cdns-install-qa python3 -I -B /repo/tests/integration/fresh_publication_removal_smoke.py
+      - name: Diagnosticar somente serviços do container descartável
+        if: failure()
+        run: |
+          docker logs --tail 60 cdns-install-qa || true
+          docker exec cdns-install-qa journalctl --no-pager -n 60 -u vps-control-panel-web.service -u vps-control-panel-fpm.service -u vps-control-agent.service -u vps-control-backups.service || true
+      - name: Retirar somente a fixture descartável
+        if: always()
+        run: docker rm -f cdns-install-qa || true
