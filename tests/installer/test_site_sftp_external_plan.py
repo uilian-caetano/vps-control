@@ -43,4 +43,16 @@ class FirewallCandidate(unittest.TestCase):
         for x in (proposal(enabled=False),{**v,"clients":["0.0.0.0/0"]},{**v,"approval":"wrong"},{**v,"listen":["127.0.0.1:2222","0.0.0.0:2222"]}):
             with self.assertRaises(ValueError):firewall_candidate(x)
 
+class TimedFixture(unittest.TestCase):
+    def test_exclusive_timeout(self):
+        from site_sftp_external_plan import timed_fixture_batch
+        p=proposal(enabled=True,address="192.0.2.10",observed_addresses=["192.0.2.10"],clients=["198.51.100.7"])
+        body=timed_fixture_batch(p,3)
+        self.assertTrue(body.startswith("create table inet cdns_sftp_ingress_fixture\n"))
+        self.assertIn("flags timeout; timeout 3s;",body)
+        self.assertIn("198.51.100.7 timeout 3s",body)
+        self.assertIn("tcp dport 2222 counter drop",body)
+        for n in (0,1,901,True,"3s"):
+            with self.assertRaises(ValueError):timed_fixture_batch(p,n)
+
 if __name__=="__main__":unittest.main()

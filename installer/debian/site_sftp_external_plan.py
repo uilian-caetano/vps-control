@@ -64,3 +64,25 @@ def firewall_candidate(value):
             "    tcp dport 2222 counter drop\n"
             "  }\n"
             "}\n")
+
+def timed_fixture_batch(value, seconds):
+    """Exclusive disposable table setup with kernel-expiring origins.
+
+    A production executor does not exist here. On expiry, the unchanged
+    chain still drops port 2222 from external traffic; loopback stays valid.
+    """
+    firewall_candidate(value)
+    if type(seconds) is not int or not 2<=seconds<=900:
+        raise ValueError("prazo de ensaio inválido")
+    prefix="inet cdns_sftp_ingress_fixture"
+    addr=value["listen"][1].removesuffix(":2222")
+    elements=", ".join(c.removesuffix("/32")+" timeout "+str(seconds)+"s" for c in value["clients"])
+    return "\n".join([
+        "create table "+prefix,
+        "add set "+prefix+" clients4 { type ipv4_addr; flags timeout; timeout "+str(seconds)+"s; }",
+        "add element "+prefix+" clients4 { "+elements+" }",
+        "add chain "+prefix+" input { type filter hook input priority -10; policy accept; }",
+        'add rule '+prefix+' input iifname "lo" ip daddr 127.0.0.1 tcp dport 2222 counter return',
+        "add rule "+prefix+" input ip daddr "+addr+" ip saddr @clients4 tcp dport 2222 counter return",
+        "add rule "+prefix+" input tcp dport 2222 counter drop",
+    ])+"\n"

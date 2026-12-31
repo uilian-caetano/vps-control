@@ -16,7 +16,8 @@ import threading
 import time
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[2]/"installer/debian"))
-from site_sftp_external_plan import proposal,firewall_candidate
+from site_sftp_external_plan import proposal,firewall_candidate,timed_fixture_batch
+from site_sftp_external_guard_probe import prove as prove_guard
 from site_sftp_external_projection import scoped_users
 
 TABLE="cdns_sftp_ingress_fixture"
@@ -224,6 +225,8 @@ def main():
         body=firewall_candidate(plan)
         run("nft","-c","-f","-",body=body)
         run("nft","-f","-",body=body);table=True
+        exact=prove_guard(run("nft","-j","-n","list","table","inet",TABLE).stdout,plan)
+        print("OK exact nft JSON table, set, chain, rules and handles verified.",flush=True)
         # Only after the guard is installed create the synthetic listeners.
         sockets.append(listener(SERVER,PORT,socket.AF_INET,seen))
         sockets.append(listener("127.0.0.1",PORT,socket.AF_INET,seen))
@@ -246,6 +249,26 @@ def main():
         while run("ss","-H","-ltn","sport = :2222").stdout.strip():
             require(time.monotonic()<deadline,"mock listener did not close");time.sleep(.05)
         exercise_ssh()
+        require(prove_guard(run("nft","-j","-n","list","table","inet",TABLE).stdout,plan)==exact,
+                "guard ownership or expression changed")
+        require(not run("ss","-H","-ltn","sport = :2222").stdout.strip(),"real fixture listener not closed")
+        run("nft","delete","table","inet",TABLE);table=False
+        # Second exact disposable table: kernel expiration, no manual rule
+        # removal or timer needed to refuse external source.
+        timed=timed_fixture_batch(plan,5)
+        run("nft","-c","-f","-",body=timed)
+        run("nft","-f","-",body=timed);table=True
+        print("timed guard initial JSON:",run("nft","-j","-n","list","table","inet",TABLE).stdout,flush=True)
+        sockets.append(listener(SERVER,PORT,socket.AF_INET,seen))
+        sockets.append(listener("127.0.0.1",PORT,socket.AF_INET,seen))
+        sockets.append(listener(SERVER,PORT+1,socket.AF_INET,seen))
+        probe(NAMES[0],SERVER,PORT,True)
+        time.sleep(6)
+        probe(NAMES[0],SERVER,PORT,False)
+        probe(None,"127.0.0.1",PORT,True)
+        probe(NAMES[1],SERVER,PORT+1,True)
+        print("timed guard expired JSON:",run("nft","-j","-n","list","table","inet",TABLE).stdout,flush=True)
+        print("OK kernel source timeout closes external traffic without changing local or other ports.",flush=True)
         # Close listeners BEFORE removing the admission barrier.
     finally:
         for sock in sockets:sock.close()
