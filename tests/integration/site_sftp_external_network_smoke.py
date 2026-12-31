@@ -17,6 +17,7 @@ import time
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[2]/"installer/debian"))
 from site_sftp_external_plan import proposal,firewall_candidate
+from site_sftp_external_projection import scoped_users
 
 TABLE="cdns_sftp_ingress_fixture"
 NAMES=("cdns-sftp-allowed","cdns-sftp-denied")
@@ -67,33 +68,41 @@ def exercise_ssh():
     The deployed SFTP worker is not touched. This intentionally uses a
     separate synthetic account, generated hostkey and password.
     """
-    name="cdns-sftp-net-fixture"
-    try:pwd.getpwnam(name);raise RuntimeError("synthetic user collision")
-    except KeyError:pass
+    name="qaexternal";other="qaother"
+    for login in (name,other):
+        try:pwd.getpwnam(login);raise RuntimeError("synthetic user collision")
+        except KeyError:pass
     root=Path(tempfile.mkdtemp(prefix="cdns-sftp-external-",dir="/opt"))
     root.chmod(0o755)
-    made=False;daemon=None;log=None
+    made=[];daemon=None;log=None
     try:
-        run("useradd","--system","--user-group","--no-create-home","--shell","/usr/sbin/nologin",name);made=True
-        owner=pwd.getpwnam(name)
+        for login in (name,other):
+            run("useradd","--system","--user-group","--no-create-home","--shell","/usr/sbin/nologin",login);made.append(login)
+        owner=pwd.getpwnam(name);other_owner=pwd.getpwnam(other)
         password=secrets.token_urlsafe(24)
-        run("chpasswd",body=name+":"+password+"\n")
+        run("chpasswd",body=name+":"+password+"\n"+other+":"+secrets.token_urlsafe(24)+"\n")
         private=root/"private";private.mkdir(mode=0o700)
         chroot=root/"chroot";chroot.mkdir(mode=0o755)
         public=chroot/"public";public.mkdir(mode=0o750);os.chown(public,owner.pw_uid,owner.pw_gid)
+        other_chroot=root/"other-chroot";other_chroot.mkdir(mode=0o755)
+        other_public=other_chroot/"public";other_public.mkdir(mode=0o750);os.chown(other_public,other_owner.pw_uid,other_owner.pw_gid)
         run("ssh-keygen","-q","-t","ed25519","-N","","-f",str(private/"host"))
         run("ssh-keygen","-q","-t","ed25519","-N","","-f",str(private/"client"))
         key=root/"authorized_keys";key.write_bytes((private/"client.pub").read_bytes());key.chmod(0o644)
-        known=private/"known";known.write_text("["+SERVER+"]:2222 "+(private/"host.pub").read_text().strip()+"\n");known.chmod(0o600)
+        known=private/"known";host_public=(private/"host.pub").read_text().strip();known.write_text("["+SERVER+"]:2222 "+host_public+"\n[127.0.0.1]:2222 "+host_public+"\n");known.chmod(0o600)
         askpass=private/"askpass";askpass.write_text('#!/bin/sh\nprintf "%s\\n" "$CDNS_SFTP_TEST_PASSWORD"\n');askpass.chmod(0o700)
         # The container mounts /run and /tmp noexec; keep the synthetic
         # askpass in the private /opt fixture and verify it without output.
         test_env=dict(os.environ,CDNS_SFTP_TEST_PASSWORD=password)
         askcheck=subprocess.run([str(askpass)],capture_output=True,text=True,timeout=3,env=test_env)
         require(askcheck.returncode==0 and askcheck.stdout==password+"\n","fixture askpass cannot execute")
+        endpoint=proposal(enabled=True,address=SERVER,observed_addresses=[SERVER],clients=[ALLOWED])
+        names={name:(name+".test",owner.pw_uid,owner.pw_gid,name),other:(other+".test",other_owner.pw_uid,other_owner.pw_gid,other)}
+        users=" ".join(scoped_users(names,endpoint,{name:[ALLOWED]}))
         cfg=private/"sshd_config"
         cfg.write_text(f"""Port 2222
 ListenAddress {SERVER}
+ListenAddress 127.0.0.1
 AddressFamily inet
 HostKey {private/'host'}
 PidFile {private/'pid'}
@@ -106,7 +115,7 @@ AuthenticationMethods publickey password
 PubkeyAcceptedAlgorithms ssh-ed25519
 PermitEmptyPasswords no
 StrictModes yes
-AllowUsers {name}
+AllowUsers {users}
 AuthorizedKeysFile {key}
 ChrootDirectory {chroot}
 DisableForwarding yes
@@ -123,6 +132,8 @@ LoginGraceTime 20
 MaxStartups 3:30:10
 Subsystem sftp internal-sftp
 ForceCommand internal-sftp -d /public -u 0077 -P symlink,hardlink
+Match User {other}
+    ChrootDirectory {other_chroot}
 """);cfg.chmod(0o600)
         Path("/run/sshd").mkdir(mode=0o755,exist_ok=True)
         run("/usr/sbin/sshd","-t","-f",str(cfg))
@@ -140,14 +151,15 @@ ForceCommand internal-sftp -d /public -u 0077 -P symlink,hardlink
         download=private/"download"
         opts=["-o","IdentitiesOnly=yes","-o","StrictHostKeyChecking=yes","-o","UserKnownHostsFile="+str(known),
               "-o","GlobalKnownHostsFile=/dev/null","-o","ConnectTimeout=2","-o","ConnectionAttempts=1"]
-        def client(ns, commands, *, use_password=False, success=True):
+        def client(ns, commands, *, use_password=False, success=True, login=name, address=SERVER):
             options=list(opts);env=os.environ.copy()
             if use_password:
                 options+=["-o","BatchMode=no","-o","PreferredAuthentications=password","-o","PubkeyAuthentication=no",
                           "-o","KbdInteractiveAuthentication=no","-o","NumberOfPasswordPrompts=1"]
                 env.update(SSH_ASKPASS=str(askpass),SSH_ASKPASS_REQUIRE="force",DISPLAY=":99",CDNS_SFTP_TEST_PASSWORD=password)
             else:options+=["-o","BatchMode=yes","-o","PreferredAuthentications=publickey","-i",str(private/"client"),"-b","-"]
-            r=subprocess.run(["ip","netns","exec",ns,"/usr/bin/sftp","-P","2222",*options,name+"@"+SERVER],
+            prefix=["ip","netns","exec",ns] if ns else []
+            r=subprocess.run(prefix+["/usr/bin/sftp","-P","2222",*options,login+"@"+address],
                               input=commands,text=True,capture_output=True,timeout=12,env=env)
             if (r.returncode==0)!=success:
                 print("synthetic SFTP client status",r.returncode,"password mode",use_password,
@@ -161,6 +173,13 @@ ForceCommand internal-sftp -d /public -u 0077 -P symlink,hardlink
                 and (public/"synthetic.txt").read_bytes()==upload.read_bytes(),"key transfer mismatch")
         out=client(NAMES[0],"pwd\nls -1 /\nbye\n",use_password=True)
         require("/public" in out,"password login did not prove chroot")
+        # The second valid key/account works locally with its own chroot,
+        # but remains denied from the allowed external source solely by
+        # the per-site AllowUsers source policy; firewall permits source.
+        second=client(None,"pwd\nls -1 /public\nbye\n",login=other,address="127.0.0.1")
+        require("/public" in second and "synthetic.txt" not in second,"local second chroot not isolated")
+        client(NAMES[0],"pwd\n",login=other,success=False)
+        print("OK allowed external source cannot authenticate a different local-only site.",flush=True)
         client(NAMES[0],"ls /data\n",success=False)
         client(NAMES[1],"pwd\n",success=False)
         shell=run("ip","netns","exec",NAMES[0],"/usr/bin/ssh","-T","-p","2222",*opts,
@@ -175,7 +194,7 @@ ForceCommand internal-sftp -d /public -u 0077 -P symlink,hardlink
             try:daemon.wait(timeout=5)
             except subprocess.TimeoutExpired:daemon.kill();daemon.wait(timeout=5)
         if log is not None:log.close()
-        if made:run("userdel",name)
+        for login in reversed(made):run("userdel",login)
         # No recursive unlink of unmanaged paths: this folder is created
         # exclusively here, fixed under /opt and only synthetic material.
         require(root.parent==Path("/opt") and root.name.startswith("cdns-sftp-external-") and root.resolve()==root,"fixture path diverged")

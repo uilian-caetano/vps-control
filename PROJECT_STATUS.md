@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Admissão SFTP externa por site e origem — build 000309
+
+308 aprovada nos cinco fluxos disparados, incluindo prova real de rede descartável no kernel, autenticação senha/chave, transferência, chroot e shell bloqueado, instalada automaticamente 13h49 BRT; Caetano permanece com senha e listener local preservados. 309 acrescenta projeção pura baseada no candidato canônico de login privado: duas diretivas globais somente, endereço explícito e AllowUsers usuário@origem; loopback permanece para todas as contas, externas somente os slugs e IPs selecionados, união exata com o filtro e hash vinculado a identidade. Match User/auth/chroot ficam idênticos. Fixture real acrescenta segunda conta/chroot sintético que autentica por chave localmente mas é recusada na mesma origem externa autorizada para outro site. Corrige gatilhos CI push/PR para a nova fixture. Sem ativação externa real, arquivo de configuração vivo, porta, credenciais ou privilégio adicional. CI e coordenador de firewall, rollback, reboot e autorização ainda obrigatórios.
+
 ## Fixture de senha externa em caminho executável — build 000308
 
 307 recusada na última fixture externa em ambas as suítes systemd: prova real de admissão de origem no kernel passou (IPv4 permitido, origem/IPv6 negados, outra porta intacta), assim como a transferência externa por chave. A primeira autenticação por senha falhou no cliente sintético sem diagnóstico específico; a fixture havia colocado askpass em /run tmpfs do Docker, potencialmente noexec. 308 usa diretório descartável root em /opt e prova execução e saída do askpass sem revelar a senha, mantém proteção do filtro e autenticação, imprime somente diagnóstico sanitizado do cliente/sshd sintético em erro. CI obrigatório; sem mudança na implementação real, credenciais ou portas da VPS.
