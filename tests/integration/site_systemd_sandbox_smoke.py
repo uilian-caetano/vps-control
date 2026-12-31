@@ -551,12 +551,30 @@ def active_backup():
     run("/usr/sbin/useradd","--system","--user-group","--no-create-home","--shell","/usr/sbin/nologin",spec.user)
     account=pwd.getpwnam(spec.user);www=grp.getgrnam("www-data").gr_gid
     root=Path(spec.root).parent;root.mkdir(mode=0o750);os.chown(root,account.pw_uid,www)
-    for p,g,m in ((root/"public",www,0o750),(root/"data",account.pw_gid,0o700)):
+    for p,g,m in ((root/"public",www,0o750),(root/"data",account.pw_gid,0o700),(root/"log",account.pw_gid,0o700)):
         p.mkdir(mode=m);p.chmod(m);os.chown(p,account.pw_uid,g)
     index=root/"public/index.php";fixed(index,"<?php echo 'active fixture';",0o640);os.chown(index,account.pw_uid,www)
     db=root/"data/demo.sqlite3"
-    with sqlite3.connect(db) as conn:conn.execute("CREATE TABLE fixture(x INTEGER)");conn.execute("INSERT INTO fixture VALUES(11)")
-    db.chmod(0o600);os.chown(db,account.pw_uid,account.pw_gid)
+    # Independent backup fixture uses the same synthetic application marker.
+    # A clean close/checkpoint is mandatory: active backup rejects leftover
+    # SQLite sidecars instead of silently losing committed WAL transactions.
+    code="""import os,sqlite3,sys
+from pathlib import Path
+root=Path(sys.argv[1]);os.umask(0o077)
+db=sqlite3.connect(root/'data/demo.sqlite3')
+db.execute('CREATE TABLE fixture(x INTEGER)');db.execute('INSERT INTO fixture VALUES(11)');db.commit()
+assert db.execute('PRAGMA journal_mode=WAL').fetchone()==('wal',)
+db.execute('PRAGMA wal_autocheckpoint=0')
+db.execute('CREATE TABLE application_marker(text)')
+db.execute('INSERT INTO application_marker VALUES (?)',('cdns committed WAL application row',));db.commit()
+assert db.execute('PRAGMA wal_checkpoint(TRUNCATE)').fetchone()[0]==0
+assert db.execute('PRAGMA journal_mode=DELETE').fetchone()==('delete',)
+db.close()
+(root/'log/application.log').write_text('synthetic log\\n')
+"""
+    subprocess.run(["/usr/bin/python3","-I","-B","-c",code,str(root)],check=True,timeout=10,
+                   user=account.pw_uid,group=account.pw_gid,extra_groups=[],env=ENV)
+    require(not any(db.with_name(db.name+s).exists() for s in ("-wal","-shm","-journal")),"backup fixture SQLite ainda possui sidecar")
     name="vps-site-activefixture.conf"
     nginx=Path("/etc/nginx/sites-available")/name;fixed(nginx,_public_server(spec,["8.8.8.8"]))
     fixed(Path("/etc/php/8.4/fpm/pool.d")/name,spec.fpm_pool(workers=1))
@@ -615,7 +633,18 @@ def active_restore_archive():
     # backup is real, encrypted, and belongs to this fixture's site.
     root=Path("/srv/vps-control/sites/activefixture")
     index=root/"public/index.php";index.write_text("<?php echo 'changed after backup';")
-    with sqlite3.connect(root/"data/demo.sqlite3") as db:db.execute("UPDATE fixture SET x=77")
+    log=root/"log/application.log";log_inode=log.stat().st_ino
+    account=pwd.getpwnam("vps-site-activefixture")
+    code="""import sqlite3,sys
+from pathlib import Path
+root=Path(sys.argv[1])
+db=sqlite3.connect(root/'data/demo.sqlite3')
+db.execute('UPDATE fixture SET x=77')
+db.execute('UPDATE application_marker SET text=?',('changed after backup',));db.commit();db.close()
+with (root/'log/application.log').open('a') as f:f.write('after backup\\n')
+"""
+    subprocess.run(["/usr/bin/python3","-I","-B","-c",code,str(root)],check=True,timeout=10,
+                   user=account.pw_uid,group=account.pw_gid,extra_groups=[],env=ENV)
     for name in ("site_backup_systemd_active_restore_runtime_smoke.py","site_backup_systemd_active_restore_dispatch_smoke.py"):
         fixed(APP/"tests"/name,(BASE/"tests/integration"/name).read_text())
     parent="vps-control-hosting-worker.service";child="vps-control-site-active-restore-worker.service"
@@ -628,8 +657,20 @@ def active_restore_archive():
         for svc in (parent,child):print(run("/usr/bin/journalctl","--no-pager","-n","60","-u",svc,timeout=10,success=None).stdout,flush=True)
         path.write_text(old);run("/usr/bin/systemctl","daemon-reload")
     require(index.read_text()=="<?php echo 'active fixture';","arquivo autenticado não restaurado")
-    with sqlite3.connect(root/"data/demo.sqlite3") as db:require(db.execute("SELECT x FROM fixture").fetchone()==(11,),"SQLite autenticado não restaurado")
+    code="""import sqlite3,sys
+from pathlib import Path
+root=Path(sys.argv[1])
+db=sqlite3.connect('file:'+str(root/'data/demo.sqlite3')+'?mode=ro',uri=True)
+assert db.execute('SELECT x FROM fixture').fetchone()==(11,)
+assert db.execute('SELECT text FROM application_marker').fetchone()==('cdns committed WAL application row',)
+db.close()
+assert (root/'log/application.log').read_text()=='synthetic log\\nafter backup\\n'
+"""
+    subprocess.run(["/usr/bin/python3","-I","-B","-c",code,str(root)],check=True,timeout=10,
+                   user=account.pw_uid,group=account.pw_gid,extra_groups=[],env=ENV)
+    require(log.stat().st_ino==log_inode,"log ativo substituído na restauração")
     print("OK active archive restored original PHP and SQLite content.",flush=True)
+    print("OK authenticated site archive restored the checkpointed application row; live diagnostic log preserved outside restore.",flush=True)
 
 def active_restore_scope():
     # Reuse the already exercised synthetic active PHP site. The child is

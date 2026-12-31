@@ -23,6 +23,24 @@ class Scope(unittest.TestCase):
         db=sqlite3.connect(self.stage/'data'/'sample.sqlite3')
         self.assertEqual(db.execute('select a from t').fetchall(),[('ok',)]);db.close()
         self.assertEqual((self.stage/'logs'/'application.log').read_text(),'test log\n')
+    def test_committed_wal_snapshot(self):
+        source=self.root/'data'/'sample.sqlite3'
+        marker='cdns committed WAL application row'
+        writer=sqlite3.connect(source)
+        try:
+            self.assertEqual(writer.execute('PRAGMA journal_mode=WAL').fetchone(),('wal',))
+            writer.execute('PRAGMA wal_autocheckpoint=0')
+            writer.execute('insert into t values (?)',(marker,));writer.commit()
+            wal=source.with_name(source.name+'-wal')
+            before=(source.read_bytes(),wal.read_bytes())
+            self.assertNotIn(marker.encode(),before[0]);self.assertIn(marker.encode(),before[1])
+            self.run_capture(['sample.sqlite3'],['application.log'])
+            copied=self.stage/'data'/'sample.sqlite3'
+            with sqlite3.connect('file:'+str(copied)+'?mode=ro',uri=True) as db:
+                self.assertEqual(db.execute('select a from t order by rowid').fetchall(),[('ok',),(marker,)])
+            self.assertEqual((source.read_bytes(),wal.read_bytes()),before)
+            self.assertEqual((self.stage/'logs'/'application.log').read_text(),'test log\n')
+        finally:writer.close()
     def test_invalid_names(self):
         for db,log in [(['../sample'],[]),(['sample.sqlite3','sample.sqlite3'],[]),([],['/var/log/syslog'])]:
             with self.assertRaises(RuntimeError):check_names(db,log)

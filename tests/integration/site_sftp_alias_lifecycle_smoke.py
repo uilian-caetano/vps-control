@@ -144,29 +144,42 @@ root=pathlib.Path(sys.argv[1]);os.umask(0o077)
 (root/'data').mkdir(mode=0o700,exist_ok=True)
 (root/'log').mkdir(mode=0o700,exist_ok=True)
 db=sqlite3.connect(root/'data'/'sample.db')
-db.execute('create table if not exists sample (text)');db.execute('insert into sample values (?)',('synthetic only',));db.commit();db.close()
+db.execute('create table if not exists sample (text)');db.execute('insert into sample values (?)',('synthetic only',));db.commit()
+assert db.execute('PRAGMA journal_mode=WAL').fetchone()==('wal',)
+db.execute('PRAGMA wal_autocheckpoint=0')
+db.execute('insert into sample values (?)',('cdns committed WAL application row',));db.commit()
 (root/'log'/'application.log').write_text('synthetic log\\n')
+# Simulate a stopped writer without a clean checkpoint: the committed WAL
+# remains, with no extra process or lock kept alive by this fixture.
+os._exit(0)
 """
         subprocess.run(["/usr/bin/python3","-I","-B","-c",app_code,str(source)],check=True,timeout=10,
                        user=bu,group=bg,extra_groups=[],env=ENV)
         from site_sftp_private_runtime import refresh,clear,metadata,STAGING
         import hashlib,sqlite3
         db_path=source/"data"/"sample.db";log_path=source/"log"/"application.log"
-        source_hash=hashlib.sha256(db_path.read_bytes()).hexdigest()
+        wal_path=db_path.with_name(db_path.name+"-wal");marker=b"cdns committed WAL application row"
+        require(marker not in db_path.read_bytes() and marker in wal_path.read_bytes(),"commit exclusivamente WAL não comprovado")
+        def original_hashes():
+            return tuple(hashlib.sha256(p.read_bytes()).hexdigest() for p in (db_path,wal_path))
+        source_hash=original_hashes()
         require(refresh(B,bu,bg,"2caaf000-1111-4444-aaaa-000000000021",lambda:prove(owner),cap=1<<20),"exporte privado recusado")
         require(metadata(B,bu,bg)["files"]==2 and not any(STAGING.iterdir()),"recibo de exporte divergente")
         client("aliassecond","get /private/data/sample.db "+str(ROOT/"db-download")+"\nget /private/logs/application.log "+str(ROOT/"log-download")+"\nquit\n",password=secret)
-        with sqlite3.connect(ROOT/"db-download") as db:require(db.execute("select text from sample").fetchall()==[("synthetic only",)],"SQLite exportado divergente")
+        with sqlite3.connect(ROOT/"db-download") as db:require(db.execute("select text from sample").fetchall()==[("synthetic only",),("cdns committed WAL application row",)],"SQLite/WAL exportado divergente")
         require((ROOT/"log-download").read_text()=="synthetic log\n","log exportado divergente")
+        client("aliassecond","get /private/data/sample.db-wal "+str(ROOT/"wal-download")+"\n",password=secret,success=None)
+        require(not (ROOT/"wal-download").exists(),"WAL bruto não deve ser exportado")
+        print("OK committed WAL-only application row in standalone real SFTP SQLite snapshot; raw WAL unavailable.",flush=True)
         client("aliasfirst","get /private/data/sample.db "+str(ROOT/"private-foreign")+"\n",success=False)
         client("aliassecond","put "+str(ROOT/"upload")+" /private/data/foreign.txt\nrm /private/data/sample.db\nquit\n",password=secret,success=None)
         idle()
         require(not (ROOT/"private-foreign").exists() and metadata(B,bu,bg)["files"]==2
-                and hashlib.sha256(db_path.read_bytes()).hexdigest()==source_hash,"escrita ou acesso cruzado em exporte privado")
+                and original_hashes()==source_hash,"escrita ou acesso cruzado em exporte privado")
         require(refresh(B,bu,bg,"2caaf000-1111-4444-aaaa-000000000022",lambda:prove(owner),cap=1<<20),"refresh privado recusado")
         require(clear(B,bu,bg,"2caaf000-1111-4444-aaaa-000000000023",lambda:prove(owner)) and metadata(B,bu,bg) is None,"retirada privada recusada")
         require(refresh(B,bu,bg,"2caaf000-1111-4444-aaaa-000000000024",lambda:prove(owner),cap=1<<20),"nova projeção privada recusada")
-        require(hashlib.sha256(db_path.read_bytes()).hexdigest()==source_hash and log_path.read_text()=="synthetic log\n","originais privados mudaram")
+        require(original_hashes()==source_hash and log_path.read_text()=="synthetic log\n","originais privados mudaram")
         print("OK private site SQLite/log export, real SFTP download, write/cross-site denied, refresh and clear preserve originals.",flush=True)
         # The normal restricted worker continues holding its native locks.
         # Separate full-root transient helper is permitted ONLY inside this
@@ -196,7 +209,7 @@ db.execute('create table if not exists sample (text)');db.execute('insert into s
         require(invoke(first,{},4)=={"status":"done","changed":True},"revogação de senha falhou")
         from site_sftp_plan import ROOT as SFTP_ROOT
         require(not (Path(SFTP_ROOT)/B.user).exists() and db_path.exists() and log_path.exists()
-                and hashlib.sha256(db_path.read_bytes()).hexdigest()==source_hash,
+                and original_hashes()==source_hash,
                 "revogação privada não preservou originais")
         print("OK private projection removed on SFTP revocation; site SQLite/log originals preserved.",flush=True)
         client("aliasfirst","ls /public\n");idle()

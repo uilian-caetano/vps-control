@@ -50,6 +50,8 @@ error_log('Evento da aplicação' . PHP_EOL, 3, __DIR__ . '/../log/application.l
 
 Use nomes simples e extensões `.sqlite3`, `.sqlite` ou `.db`. O SQLite em uso continua na pasta real; não o edite pelo FileZilla. A transferência mostra `/private/data` e `/private/logs` com cópias somente leitura, atualizadas sob demanda, não um espelho ao vivo. Os registros admitidos são restritos ao próprio site e aos últimos 64 KiB por arquivo. O log de erros PHP pode exigir ativação controlada na aba Logs. **Retirar cópias** remove somente a área derivada; revogar SFTP também a retira, preservando originais.
 
+A cópia SQLite para consulta usa a API de backup SQLite, não uma cópia bruta dos arquivos WAL/SHM. O backup completo do site tem uma fronteira diferente: exige ausência de escritores e de arquivos auxiliares SQLite; se houver WAL/SHM/journal residual, recusa em vez de ignorar transações. Para o fluxo de homologação, encerre a escrita da aplicação de forma controlada e confirme o checkpoint/fechamento antes de solicitar o backup; nunca apague esses arquivos manualmente. Os logs diagnósticos em `log/` são omitidos do arquivo de recuperação por projeto e preservados durante a restauração; para consulta use a cópia privada de logs.
+
 O fluxo depende do worker SFTP previamente homologado e instalado; em uma instalação existente que ainda tenha o modelo antigo do worker, a build 319+ inclui uma correção administrativa estrita, não automática: apenas após homologação e aprovação, o instalador independente permite ajustar o UID padrão do worker. Não edite unidades systemd manualmente nem abra portas para contornar recusas.
 
 ## Ainda não disponível integralmente
