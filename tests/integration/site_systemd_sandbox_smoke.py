@@ -322,6 +322,14 @@ def sftp_recovery():
     fixed(APP/"tests/site_sftp_recovery_smoke.py",(BASE/"tests/integration/site_sftp_recovery_smoke.py").read_text())
     run("/usr/bin/env","VPS_CONTROL_CI_DISPOSABLE=1","/usr/bin/python3","-I","-B",
         str(APP/"tests/site_sftp_recovery_smoke.py"),"stage",timeout=70)
+    # The original daemon can survive manager reloads performed during
+    # panel updates. The restricted worker must prove the same PID even
+    # when systemd resets only its ExecStart execution metadata.
+    from site_sftp_systemd import property_value
+    before=property_value("MainPID");require(before.isdigit() and int(before)>1,"fixture daemon absent")
+    run("/usr/bin/systemctl","daemon-reload")
+    require(property_value("MainPID")==property_value("ExecMainPID")==before,"daemon PID changed across reload")
+    print("OK real active SFTP survives daemon-reload; manager PID proof retained.",flush=True)
     proc=run("/usr/bin/systemd-run","--wait","--pipe","--collect","--setenv=VPS_CONTROL_CI_DISPOSABLE=1",
              "--property=CapabilityBoundingSet=CAP_CHOWN CAP_DAC_OVERRIDE CAP_DAC_READ_SEARCH CAP_FOWNER CAP_SETUID CAP_SETGID CAP_AUDIT_WRITE",
              "--property=NoNewPrivileges=yes","/usr/bin/python3","-I","-B",

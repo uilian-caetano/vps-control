@@ -131,13 +131,22 @@ def restricted_process(pid):
     return fields[19]
 
 
-def manager_start(value,pid,*,alias=False):
+def manager_start(value,pid,*,alias=False,exec_main_pid=None):
     if alias:
         from site_sftp_alias_unit import COMMAND
         prefix="{ path=/usr/bin/python3 ; argv[]="+COMMAND+" ; ignore_errors=no ; "
     else:prefix="{ path=/usr/sbin/sshd ; argv[]=/usr/sbin/sshd -D -e -f /etc/vps-control-sftp/sshd_config ; ignore_errors=no ; "
-    require(value.startswith(prefix) and re.search(r"(?:^| ; )pid="+str(pid)+r" ; code=",value)
-            and value.count("path=")==1 and value.count("argv[]=")==1,
+    # Debian 13 systemd 257 may retain a running MainPID and ExecMainPID
+    # after daemon-reload while resetting the ExecStart execution record
+    # to its exact unexecuted metadata. Accept that representation only
+    # when a caller independently proved both manager PIDs are identical.
+    # The canonical executable/argv and additional cgroup, UID, kernel
+    # socket and process-start proof remain mandatory in the caller.
+    reset="start_time=[n/a] ; stop_time=[n/a] ; pid=0 ; code=(null) ; status=0/0 }"
+    require(type(pid) is int and pid>1
+            and value.startswith(prefix) and value.count("path=")==1 and value.count("argv[]=")==1
+            and (re.search(r"(?:^| ; )pid="+str(pid)+r" ; code=",value) is not None
+                 or (type(exec_main_pid) is int and exec_main_pid==pid and value==prefix+reset)),
             "comando SFTP systemd divergente")
     return True
 
@@ -146,7 +155,9 @@ def verify_service_identity(*,alias=False):
     require(property_value('FragmentPath')==str(UNIT_ROOT/SERVICE) and not property_value('DropInPaths'),'unidade SFTP nao gerenciada')
     require(property_value('ControlGroup')=='/system.slice/'+SERVICE,'cgroup SFTP divergente')
     value=property_value('MainPID');require(value.isdigit() and int(value)>1,'PID SFTP invalido');pid=int(value)
-    if alias:manager_start(property_value('ExecStart'),pid,alias=True)
+    if alias:
+        require(property_value('ExecMainPID')==str(pid),'processo SFTP systemd divergente')
+        manager_start(property_value('ExecStart'),pid,alias=True,exec_main_pid=pid)
     try:executable=os.readlink(Path('/proc')/str(pid)/'exe')
     except PermissionError:
         # The worker deliberately lacks CAP_SYS_PTRACE. Linux suppresses
@@ -155,7 +166,7 @@ def verify_service_identity(*,alias=False):
         # cgroup/inode/UID with before/after PID/start-time verification.
         require(property_value('ExecMainPID')==str(pid) and property_value('User') in ('','root')
                 and property_value('Group') in ('','root'),'processo SFTP systemd divergente')
-        manager_start(property_value('ExecStart'),pid,alias=alias)
+        manager_start(property_value('ExecStart'),pid,alias=alias,exec_main_pid=pid)
         before=restricted_process(pid)
         fallback_listener(run('/usr/bin/ss','-H','-ltnpe','sport = :2222').stdout,Path('/proc/net/tcp').read_text())
         require(property_value('MainPID')==str(pid) and property_value('ExecMainPID')==str(pid)
@@ -163,6 +174,7 @@ def verify_service_identity(*,alias=False):
     else:
         require(Path(executable)==EXE.resolve(),'processo SFTP divergente')
         verify_listener(listeners(),pid)
+        if alias:require(property_value('MainPID')==str(pid) and property_value('ExecMainPID')==str(pid),'processo SFTP mudou durante verificacao')
     return pid
 
 

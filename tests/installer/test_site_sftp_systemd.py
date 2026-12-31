@@ -26,6 +26,15 @@ class SystemdPolicyTests(unittest.TestCase):
         for bad in (start.replace("pid=1234","pid=1235"),start.replace("sshd_config","other")):
             with self.assertRaises(RuntimeError):system.manager_start(bad,1234)
 
+    def test_reloaded_systemd_execstart_requires_independent_mainpid(self):
+        value="{ path=/usr/sbin/sshd ; argv[]=/usr/sbin/sshd -D -e -f /etc/vps-control-sftp/sshd_config ; ignore_errors=no ; start_time=[n/a] ; stop_time=[n/a] ; pid=0 ; code=(null) ; status=0/0 }"
+        self.assertTrue(system.manager_start(value,330135,exec_main_pid=330135))
+        for evidence in (None,0,330136,"330135",True):
+            with self.assertRaises(RuntimeError):system.manager_start(value,330135,exec_main_pid=evidence)
+        for bad in (value.replace("sshd_config","foreign"),value.replace("pid=0","pid=330136"),
+                    value.replace("start_time=[n/a]","start_time=unknown"),
+                    value.replace("status=0/0","status=1/0"),value+" extra"):
+            with self.assertRaises(RuntimeError):system.manager_start(bad,330135,exec_main_pid=330135)
     def test_sessions_require_idle_exact_cgroup(self):
         self.assertTrue(parse_pids('1234\n',1234));self.assertTrue(no_connections(''))
         for given in ('1234\n5555\n','5555','garbage',''):

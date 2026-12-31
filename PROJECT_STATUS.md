@@ -1,5 +1,11 @@
 # Estado do projeto
 
+## Identidade SFTP após releitura do systemd — build 000299
+
+298 SHA 69f6f981ac89c34ed25f4296ab276273f397f8ac aprovada nos oito fluxos CI, atualização automática 09h00 BRT. Ajuste autorizado da fixture de 2 para 1 processo aplicado no painel e comprovado por SSH; outro site inalterado, saúde e HTTPS200, capacidade para backup 554 MiB, disponível 583–600 MiB. Plano ativo ainda recusado: verificação administrativa somente leitura localizou projeção residual de senha da primeira tentativa SFTP em revisão (registro anterior vazio, acesso nunca confirmado). Mantenedor autorizou recuperação exclusiva; fila recusou antes de qualquer rollback, journal reportou comando systemd divergente. Verificações root de projeção exata, daemon, ausência de sessões, política PAM e SSH administrativo passaram; no daemon antigo após atualizações, MainPID e ExecMainPID são idênticos porém ExecStart do systemd 257 tem start/stop n/a, pid=0, code=(null), status=0/0.
+
+299 reconhece unicamente essa representação exata com prova independente de MainPID/ExecMainPID, comando canônico, cgroup/UID/processo e socket kernel antes/depois no worker restrito; demais variantes recusadas. Não acrescenta capacidades, não modifica credenciais nem expõe porta. Regressão negativa e fixture descartável com daemon-reload antes da recuperação real. CI pendente. Após aprovação e instalação, confirmar precondições e repetir uma única vez a recuperação já autorizada, sem mudança no SSH administrativo, e só então retomar o backup. Nenhuma cópia ou restauração real feita ainda.
+
 ## Ajuste protegido da concorrência PHP por site — build 000298
 
 297 SHA 139d8cdecccf4b2c5ca9b9229965c4ce5fad7119 aprovada nos oito fluxos CI e instalada automaticamente 08h29 BRT. Plano Python real aprovado; instalação exata autorizada e verificada 08h33, Python 3.13.5/Gunicorn 23/Uvicorn 0.32, quatro unidades globais mascaradas; SSH/painel/teste HTTPS200. Chave de backup inédita criada pelo painel para fixture PHP após plano aprovado; mantenedor confirmou novo snapshot às 08h45. Ensaio local Python recusado por capacidade: três workers PHP e 704 MiB disponíveis exigidos; plano de cópia ativa de 1 MiB recusado, capacidade medida 568–609 MiB vs mínimo 618 MiB. Site permanece online, nenhuma cópia ou restauração realizada.
