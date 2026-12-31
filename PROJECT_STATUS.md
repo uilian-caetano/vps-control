@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Registro da homologação e guia de instalação — build 000296
+
+295 SHA 79d8aae71a91b6f4825ac7837985e2e0a88d1bfb aprovada nos oito fluxos CI e instalada automaticamente 21h23 BRT; healthz/login295/teste HTTPS200. Mantenedor confirmou snapshot. Preparação real do armazenamento de backup para o site teste concluída pela fila; chave e backup ainda pendentes. Simulação Python recusada 21h28 pelo diagnóstico específico de origem APT não reconhecida; exige inspeção administrativa somente leitura antes de mudar qualquer política. 296 atualiza o guia experimental de instalação e registro de validação, sem habilitar novas operações nem alterar código/guardas.
+
 ## Diagnóstico de simulação APT dos componentes — build 000295
 
 294 SHA 03a7d3f77a505bb3a53760a64ba0b82c78119380 aprovada nos oito fluxos CI e instalada automaticamente 21h08 BRT. Painel autenticado: novo direcionamento de recuperação SFTP confirmado. Worker de backup retorna not-prepared e plano real somente leitura de inicialização para o site teste aprovado, aguardando snapshot/confirmação explícita (não fornecidos). Healthz/login294/teste HTTPS200. Plano Python somente leitura 21h03 recusado com motivo genérico; 295 diferencia falha do comando APT, origem, revisão de runtime, escopo, formato e rechecagem, por códigos fechados, sem projetar exceção/saída ou relaxar política de dependências. CI pendente; nenhuma instalação executada.

@@ -1,6 +1,6 @@
-# Entrega alpha para teste controlado — build 000070
+# CDNS VPS Control — instalação e homologação QA
 
-A preparação desta entrega experimental é encerrada por decisão do mantenedor. A homologação real será feita na Etapa 2. Não é uma entrega estável nem integral. Use somente QA isolada, com dados fictícios e snapshot recuperável. O pacote não expõe o painel à internet (HTTPS em 127.0.0.1:18443). Para navegador remoto, use túnel SSH ou console seguro conforme o ambiente; HTTPS público e 2FA devem ser homologados antes de exposição. Não altere DNS de produção.
+Esta entrega experimental está em desenvolvimento e homologação. Não é uma entrega estável nem integral. Use somente QA isolada, com dados fictícios e snapshot recuperável. O pacote não expõe o painel à internet (HTTPS em 127.0.0.1:18443). Para navegador remoto, use túnel SSH ou console seguro conforme o ambiente; HTTPS público e 2FA devem ser homologados antes de exposição. Não altere DNS de produção.
 
 ## Pacote
 
@@ -10,7 +10,7 @@ Obtenha o artefato vps-control-qa-* da suíte Testes da base da Fase 02 do commi
 
     bash install.sh --qa-status
 
-Se existir painel anterior, use --doctor para diagnóstico e preserve os dados. O update atual mantém unidades existentes e não atualiza agente: NÃO use como migração completa. Se houver instalação parcial ou Lite antiga, preserve snapshot e inventário e utilize uma VM/VPS Debian 13 limpa separada para testar esta entrega. Não apague instalação anterior.
+Se existir painel anterior, use --doctor para diagnóstico e preserve os dados. A instalação gerenciada utiliza o atualizador QA com revisão exata e rollback de código; não use o setup como migração completa. Se houver instalação parcial ou Lite antiga, preserve snapshot e inventário e utilize uma VM/VPS Debian 13 limpa separada para testar esta entrega. Não apague instalação anterior.
 
 ## Instalação limpa, somente com autorização e snapshot
 
@@ -24,18 +24,21 @@ O fluxo prepara a base após confirmação, mostra menu de análise e instalaç�
 
 Confirme o acesso HTTPS local, senha administrativa e cadastro TOTP. Preserve as chaves de backup e MFA fora da VPS. Não exponha o painel sem validar controles e certificado. A instalação pode falhar: consulte logs e restaure snapshot quando necessário, sem repetir APT às cegas.
 
-## Recursos implementados para testar
+## Recursos disponíveis e limites atuais
 
-- Preflight, recomendação separada da instalação, modos essenciais/personalizados, diagnóstico e manutenção limitada.
-- Login, TOTP, sessões e recuperação; dashboard, métricas e saúde.
-- Central: preparação Python (venv), MariaDB, Redis e Certbot, sem ativação automática. Dependências fixas, análise de capacidade, confirmação TOTP e estado de revisão; pacotes instalados não significam serviço operacional.
-- Inventário de sites, provisionamento PHP e Python preparado pelas CLIs, ativação Python pelo painel quando unidades previamente configuradas.
-- Arquivos e SQLite: operações delimitadas via CLI e painel, backup consistente e restauração em banco novo; limite web 2 KiB. Backup local criptografado do painel.
-- Atualização, reparação e rollback de código no mesmo esquema e conjunto de unidades gerenciadas.
+A interface é distribuída por Visão geral, Sites, Domínios e DNS, Arquivos/SFTP, Bancos, Logs, Componentes, Backups, Segurança, Configurações e Atualizações. A disponibilidade de cada ação depende dos serviços e da capacidade detectada.
 
-## Funcionalidades ainda não implementadas integralmente
+- **Perfil 1 GB:** use Essencial (modo 2), SQLite e um domínio principal; novos domínios, subdomínios e runtimes passam pela trava de memória real. MariaDB requer pelo menos 1800 MiB de RAM total. Não instale opcionais incompatíveis.
+- **Painel:** login por senha e TOTP, sessão protegida, métricas e alertas. A instalação limpa inicia HTTPS administrativo em loopback. O acesso público de QA em 8443 que foi validado na VPS de testes é uma configuração separada; não é automaticamente exposto pelo instalador.
+- **Sites:** contas, pastas e runtimes isolados; cadastro de PHP/HTML com publicação HTTP/TLS e zona Cloudflare configurada. Certificados dependem de DNS propagado e disponibilidade do ACME. Prefira tokens restritos por zona, cadastrados pelo painel. Python WSGI/ASGI requer preparar e homologar dependências antes do cadastro; não remover proteção se o plano APT for recusado.
+- **Arquivos e bancos:** SQLite está disponível no perfil leve, com operações web limitadas. SFTP permite chave ou senha de pelo menos dez caracteres, inclusive nome curto quando as releases e o estado estiverem compatíveis, mas fica restrito a loopback 127.0.0.1:2222 até implantação externa revisada. Não confundir com FTP sem criptografia nem SSH administrativo. MariaDB e Redis exigem homologação e capacidade própria.
+- **Backups:** cópia diária criptografada do SQLite administrativo. Backup e restauração de sites PHP/SQLite aprovados em ambiente descartável, incluindo manutenção de site ativo, retomada e preservação dos originais. Na nova instalação é necessária preparação de armazenamento e criação de chave do site com snapshot/confirmação; não confundir plano de leitura com execução.
+- **Logs:** registros PHP/Python privados, fora do conteúdo público; sites existentes podem precisar de ativação controlada. Não são auditoria universal de todas as consultas SQL, apenas erros que o runtime ou aplicação registram.
+- **Segurança:** firewall possui diagnóstico real de leitura; bloqueio/desbloqueio de IPs foi testado em laboratório, mas a alteração real de regras e sua exposição na interface não estão homologadas. Não usar como firewall integral.
 
-Não são simples pendências de validação: ativação/configuração de opcionais no painel; MySQL nativo e gerenciamento MariaDB/MySQL; editor SQL/CRUD; provisionamento e publicação completos PHP/Python pelo painel; integração DNS Cloudflare; firewall administrativo, RBAC por projeto, cron, migração, e-mail, Telegram, backups externos e atualização assinada. Atualização do agente e inclusão de unidades novas em instalação anterior também exigem desenvolvimento ou procedimento revisado. Não anuncie esses recursos como prontos.
+## Ainda não disponível integralmente
+
+Não trate como simples verificações manuais: exposição SFTP externa, backup remoto/off-site, captura de aplicação Python ativa, administração integral de firewall, MySQL nativo, gerenciamento completo SQL, RBAC por projeto, Cron Jobs, migração, e-mail, Telegram e atualização com assinatura de release independente. A atualização QA já usa revisão exata GitHub, aprovação CI e verificação SHA-256; isso não é assinatura de origem própria. Não habilitar atualização QA em produção.
 
 ## Homologação
 
@@ -49,6 +52,6 @@ O TOTP permanece no login/cadastro inicial do autenticador. Depois de autenticad
 
 A partir da build 168, em QA, a própria VPS verifica a CI e baixa o artefato de uma revisão exata do repositório; backup, validação e rollback de código ocorrem no servidor. No painel, **Sites → Atualizações → Buscar atualização aprovada**; busca não instala. Confira a **versão instalada**, selecione a build aprovada, marque a confirmação na sessão autenticada. Não use token de escrita. A credencial fine-grained de leitura é cadastrada diretamente no painel (Actions Read, Metadata Read, apenas o repositório), nunca no chat ou Git.
 
-A partir da build 172, a opção **Ativar atualização automática** exige autorização expressa na sessão autenticada; somente QA, consulta a cada 15 minutos, evita operações concorrentes, verifica margem de disco e pausa diante de falha/interrupção. A instalação é feita pela própria VPS, não pelo navegador ou PC conectado. A opção Desativar também exige confirmação explícita. O modo manual permanece. Não habilitar em produção nem tratar um pacote aprovado como uma entrega estável.
+A partir da build 172, a opção **Ativar atualização automática** exige autorização expressa na sessão autenticada; somente QA, consulta a cada 15 minutos durante os testes ou em horário diário configurado em Brasília, evita operações concorrentes, verifica margem de disco e pausa diante de falha/interrupção. A instalação é feita pela própria VPS, não pelo navegador ou PC conectado. A opção Desativar também exige confirmação explícita. O modo manual permanece. Não habilitar em produção nem tratar um pacote aprovado como uma entrega estável.
 
 O desenvolvimento pode ser realizado em checkout na nuvem, com publicação revisada na branch `feature/lite-qa`. Para acompanhar por celular/tablet, basta entrar no painel e conferir a versão instalada e a última verificação. A opção automática não concede SSH administrativo à nuvem; diagnósticos root ainda dependem de acesso autorizado ao servidor. Nunca copie a chave privada SSH para outro ambiente nem cole token/TOTP em chat. Se aparecer revisão necessária, preserve o estado e analise antes de reativar; não repita a mesma build às cegas.
