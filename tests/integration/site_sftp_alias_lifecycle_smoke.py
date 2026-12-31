@@ -177,6 +177,8 @@ def external():
     from site_sftp_external_projection import projected_config
     from site_sftp_external_transaction import material,digest
     from site_sftp_external_lease import marker
+    from site_sftp_external_receipt import verify as verify_external
+    import hashlib
     from site_sftp_mixed_inventory import site_for
     require(not os.path.lexists(LEASE) and LIVE_TABLE not in run("/usr/sbin/nft","-j","-n","list","tables"),"fixture externa ocupada")
     saved=committed();records=read_registry(STATE);require(saved["records"]==records and len(records)==2,"geração fixture divergente")
@@ -217,6 +219,10 @@ def external():
         else:raise RuntimeError("listener externo dedicado ausente")
         pid=system.property_value("MainPID")
         require(pid.isdigit() and all("pid="+pid+"," in r[5] for r in lines),"listener não pertence ao daemon")
+        proof={"listen":plan["listen"],"allow_users":projected["allow_users"],"lease":digest(row["marker"]),
+               "config_sha256":hashlib.sha256(projected["config"].encode("ascii")).hexdigest()}
+        require(verify_external(saved,{"marker":row,"guard":g,"proof":proof})["pid"]==int(pid),"recibo externo PID divergente")
+        print("OK live external lease receipt bound to exact startup generation, marker, kernel guard and daemon PID.",flush=True)
         try:system.verify_service_identity(alias=True)
         except RuntimeError:pass
         else:raise RuntimeError("verificador somente local aceitou externo")

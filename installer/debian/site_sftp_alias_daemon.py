@@ -124,6 +124,9 @@ def main():
     require(recheck(external,selected),"lease de partida não comprovado")
     from site_sftp_alias_receipt import publish
     require(publish(selected) is True,"recibo de geração não comprovado")
+    if external is not None:
+        from site_sftp_external_receipt import publish as publish_external
+        require(publish_external(selected,external),"recibo externo não comprovado")
     require(scope()==current and recheck(external,selected),"namespace ou lease mudou antes do listener")
     os.execv("/usr/sbin/sshd",["/usr/sbin/sshd","-D","-e","-f",str(CONFIG)])
 
