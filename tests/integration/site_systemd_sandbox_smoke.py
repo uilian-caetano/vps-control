@@ -340,14 +340,21 @@ def sftp_alias_lifecycle():
     script=APP/"tests/site_sftp_alias_lifecycle_smoke.py"
     fixed(script,(BASE/"tests/integration/site_sftp_alias_lifecycle_smoke.py").read_text())
     run("/usr/bin/env","VPS_CONTROL_CI_DISPOSABLE=1","/usr/bin/python3","-I","-B",str(script),"setup",timeout=60)
-    result=run("/usr/bin/systemd-run","--unit=vps-control-sftp-worker.service","--wait","--pipe","--collect",
+    proof=run("/usr/bin/systemd-run","--unit=cdns-sftp-worker-uid-proof.service","--wait","--pipe","--collect",
                "--setenv=VPS_CONTROL_CI_DISPOSABLE=1","--property=Group=vps-control-agent",
                "--property=CapabilityBoundingSet=CAP_CHOWN CAP_DAC_OVERRIDE CAP_DAC_READ_SEARCH CAP_FOWNER CAP_SETUID CAP_SETGID CAP_AUDIT_WRITE",
                "--property=NoNewPrivileges=yes","--property=PrivateTmp=yes","--property=PrivateDevices=yes","--property=ProtectHome=yes",
                "--property=ProtectSystem=strict","--property=UMask=0077",
-               "--property=ReadWritePaths=/etc/vps-control-sftp /etc/systemd/system /srv/vps-control /var/lib/vps-control-sftp /var/lib/vps-control-agent-jobs /var/lib/vps-control-sites/.lock /run/lock /opt/cdns-sftp-lifecycle-fixture",
+               "--property=ReadWritePaths=/etc/vps-control-sftp /etc/systemd/system /srv/vps-control /var/lib/vps-control-sftp /var/lib/vps-control-agent-jobs /var/lib/vps-control-sites/.lock /run/lock",
                "--property=RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK",
-               "/usr/bin/python3","-I","-B",str(script),"exercise",timeout=300,success=None)
+               "/usr/bin/python3","-I","-B",str(script),"uidproof",timeout=30,success=True)
+    print(proof.stdout,flush=True)
+    # Lifecycle fixture must observe newly-created host bind mounts. The separate
+    # UID probe above matches the complete production sandbox without mutating mounts.
+    result=run("/usr/bin/systemd-run","--unit=vps-control-sftp-worker.service","--wait","--pipe","--collect",
+               "--setenv=VPS_CONTROL_CI_DISPOSABLE=1","--property=Group=vps-control-agent",
+               "--property=CapabilityBoundingSet=CAP_CHOWN CAP_DAC_OVERRIDE CAP_DAC_READ_SEARCH CAP_FOWNER CAP_SETUID CAP_SETGID CAP_AUDIT_WRITE",
+               "--property=NoNewPrivileges=yes","/usr/bin/python3","-I","-B",str(script),"exercise",timeout=300,success=None)
     print(result.stdout[-3000:],flush=True)
     if result.returncode:
         # Only synthetic unit logs, no plaintext or hashes in commands/errors.

@@ -362,6 +362,27 @@ def cleanup():
     boundary();require(require_stopped() and read_registry(STATE)==[],"fixture ativa")
     DATABASE.unlink();MANIFEST.unlink()
 
+def uidproof():
+    boundary()
+    require(Path("/proc/self/cgroup").read_text().strip()=="0::/system.slice/cdns-sftp-worker-uid-proof.service",
+            "unidade de prova UID divergente")
+    from site_backup_child import spawn
+    _,uid,gid=live_identity(B.slug)
+    cap=dict(line.split(":",1) for line in Path("/proc/self/status").read_text().splitlines() if ":" in line)
+    require(os.getegid()==pwd.getpwnam("vps-control-agent").pw_gid and cap["NoNewPrivs"].strip()=="1"
+            and all(int(cap[k],16)==0x200000cf for k in ("CapPrm","CapEff","CapBnd"))
+            and all(int(cap[k],16)==0 for k in ("CapInh","CapAmb")),"capacidade do worker divergente")
+    code="""import os,sys,json
+fields=dict(l.split(':',1) for l in open('/proc/self/status') if ':' in l)
+print(json.dumps({'uid':os.geteuid(),'gid':os.getegid(),'groups':os.getgroups(),'nnp':int(fields['NoNewPrivs']),'caps':[int(fields[k],16) for k in ('CapEff','CapPrm','CapInh','CapAmb')]}))
+"""
+    child=spawn((uid,gid),(),("/usr/bin/python3","-I","-B","-c",code),limit=65536,stdout=subprocess.PIPE)
+    data,_=child.communicate(timeout=5)
+    require(child.returncode==0 and json.loads(data)=={'uid':uid,'gid':gid,'groups':[],'nnp':1,'caps':[0,0,0,0]},
+            "filho UID sob sandbox real divergente")
+    print("OK exact hardened SFTP worker default root and bounded capabilities; child site UID/GID, no capabilities or extra groups.",flush=True)
+
+
 if __name__=="__main__":
-    require(len(sys.argv)==2 and sys.argv[1] in {"setup","exercise","cleanup","external"},"ação sintética inválida")
-    {"setup":setup,"exercise":exercise,"cleanup":cleanup,"external":external}[sys.argv[1]]()
+    require(len(sys.argv)==2 and sys.argv[1] in {"setup","exercise","cleanup","external","uidproof"},"ação sintética inválida")
+    {"setup":setup,"exercise":exercise,"cleanup":cleanup,"external":external,"uidproof":uidproof}[sys.argv[1]]()
